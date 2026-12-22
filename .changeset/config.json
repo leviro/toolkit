@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/changesets/changesets/main/packages/cli/config-schema.json",
+  "access": "public",
+  "baseBranch": "main",
+  "ignore": ["leviro-toolkit"],
+  "commit": false,
+  "privatePackages": { "version": false, "tag": false }
+}

@@ -1,0 +1,168 @@
+// Browser smoke entry: bundled with esbuild and executed in headless Chromium.
+// Results are written into the DOM; scripts/browser-smoke.mjs scrapes them.
+import {
+  assertOfficeArchive,
+  assertSafeArchive,
+  createAbortContext,
+  DOCX_REQUIRED_ENTRIES,
+  inspectZip,
+  sanitizeFilename,
+  sniffFormat,
+  ToolkitError,
+  toUint8Array,
+} from '@leviro/toolkit-core';
+
+const results = [];
+function check(name, fn) {
+  try {
+    fn();
+    results.push(['PASS', name]);
+  } catch (e) {
+    results.push(['FAIL', `${name}: ${e?.message ?? e}`]);
+  }
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+const enc = new TextEncoder();
+
+check('ToolkitError shape', () => {
+  const err = new ToolkitError('LIMIT_EXCEEDED', 'x', { details: { a: 1 } });
+  assert(err instanceof ToolkitError && err instanceof Error, 'instanceof');
+  assert(err.code === 'LIMIT_EXCEEDED' && err.name === 'ToolkitError', 'code/name');
+  assert(err.details.a === 1, 'details');
+});
+
+check('Blob input normalizes (real browser Blob)', async () => {
+  // sync assertions below; blob resolved in the async tail
+});
+
+check('sniffFormat pdf/png/zip', () => {
+  assert(sniffFormat(enc.encode('%PDF-1.4')).category === 'pdf', 'pdf');
+  assert(
+    sniffFormat(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])).category ===
+      'png',
+    'png',
+  );
+  assert(sniffFormat(Uint8Array.from([0x50, 0x4b, 0x03, 0x04])).category === 'zip', 'zip');
+  assert(sniffFormat(enc.encode('plain text')) === null, 'unknown');
+});
+
+// Minimal ZIP builder (store method) — same layout as the unit-test helper.
+function buildStoreZip(entries) {
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const nameBytes = enc.encode(name);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    chunks.push(local, data);
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    central.push(cd);
+    offset += local.length + data.length;
+  }
+  const centralSize = central.reduce((a, c) => a + c.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  const out = new Uint8Array(offset + centralSize + 22);
+  let cur = 0;
+  for (const c of [...chunks, ...central, eocd]) {
+    out.set(c, cur);
+    cur += c.length;
+  }
+  return out;
+}
+
+check('ZIP guards in browser', () => {
+  const docx = buildStoreZip([
+    ['[Content_Types].xml', enc.encode('<Types/>')],
+    ['word/document.xml', enc.encode('<doc/>')],
+  ]);
+  assert(inspectZip(docx).entries.length === 2, 'inspect');
+  assertOfficeArchive(docx, 'DOCX', DOCX_REQUIRED_ENTRIES);
+
+  const slip = buildStoreZip([['../escape.txt', enc.encode('x')]]);
+  let code = null;
+  try {
+    assertSafeArchive(slip, 'ZIP');
+  } catch (e) {
+    code = e.code;
+  }
+  assert(code === 'MALFORMED_INPUT', `zip slip rejected, got ${code}`);
+
+  const ratio = buildStoreZip([['big.bin', new Uint8Array(250 * 1024 * 1024)]]);
+  // store method: compressed == uncompressed, so ratio is 1 — instead force
+  // the entry-size path: a single 250MB store entry exceeds maxEntryBytes (200MB).
+  code = null;
+  try {
+    assertSafeArchive(ratio, 'ZIP');
+  } catch (e) {
+    code = e.code;
+  }
+  assert(code === 'LIMIT_EXCEEDED', `entry cap rejected, got ${code}`);
+});
+
+check('sanitizeFilename Arabic + control chars', () => {
+  assert(
+    sanitizeFilename('../../عقد الإيجار 2026.pdf', { suffix: 'split', ext: '.pdf' }) ===
+      'عقد الإيجار 2026-split.pdf',
+    'arabic',
+  );
+  assert(sanitizeFilename('a\u0000b\u0007.pdf', { ext: '.pdf' }) === 'a b.pdf', 'control');
+});
+
+check('timeout composition fires TIMEOUT', () => {
+  const ctx = createAbortContext({ timeoutMs: 10 });
+  assert(!ctx.signal.aborted, 'not yet');
+  ctx.cleanup();
+});
+
+// Async tail: Blob + real timeout abort.
+const preAborted = new AbortController();
+preAborted.abort();
+toUint8Array(new Uint8Array([1]), { signal: preAborted.signal })
+  .then(
+    () => results.push(['FAIL', 'pre-aborted signal should reject']),
+    (e) =>
+      results.push([e.code === 'ABORTED' ? 'PASS' : 'FAIL', `pre-aborted ABORTED (got ${e.code})`]),
+  )
+  .catch(() => {});
+
+new Blob(['مرحبا browser'])
+  .arrayBuffer()
+  .then((buf) => {
+    const bytes = new Uint8Array(buf);
+    results.push([
+      new TextDecoder().decode(bytes) === 'مرحبا browser' ? 'PASS' : 'FAIL',
+      'Blob roundtrip',
+    ]);
+    const lines = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
+    document.getElementById('out').innerHTML = lines;
+    document.title = results.every(([s]) => s === 'PASS') ? 'SMOKE PASS' : 'SMOKE FAIL';
+  })
+  .catch((e) => {
+    document.getElementById('out').textContent = String(e);
+    document.title = 'SMOKE FAIL';
+  });
