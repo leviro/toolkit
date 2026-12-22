@@ -92,8 +92,10 @@ const utf8 = new TextDecoder('utf-8', { fatal: false });
  * what the archive *claims*: the central directory's declared sizes and
  * offsets, structurally validated (every entry must have a local file header
  * with the right signature at its claimed offset, the directory must fit
- * inside the file, the EOCD's directory size must be consistent). What it
- * cannot do is prove the claims true. A producer that declares 4 bytes and
+ * inside the file, the EOCD's directory size must be consistent, and the
+ * bytes the directory walk actually consumes must equal the size the EOCD
+ * declares — a non-empty directory declaring zero bytes is rejected). What
+ * it cannot do is prove the claims true. A producer that declares 4 bytes and
  * writes 400 MB — or sets flag bit 3 and zeroes the sizes, which is exactly
  * what streaming writers do — passes inspection with declared totals that
  * mean nothing. Enforcement at real decompression time (a inflater that caps
@@ -116,6 +118,11 @@ export function inspectZip(buffer: Uint8Array): ZipInspection | null {
   // upper bound, not "before the file"). Checking only against the file
   // length let a directory that overlapped the EOCD itself pass.
   if (directoryOffset + directorySize > eocd) return null;
+  // A non-empty directory declaring zero size: the entry count says records
+  // follow, the directory size says none of them have room. The two fields
+  // contradict each other, and the walk below would read entryCount records
+  // (≥46 bytes each) out of a directory that claims no bytes at all.
+  if (entryCount > 0 && directorySize === 0) return null;
 
   const entries: ZipEntry[] = [];
   let cursor = directoryOffset;
@@ -155,6 +162,16 @@ export function inspectZip(buffer: Uint8Array): ZipInspection | null {
   // A trailing entry whose extra/comment fields run past the buffer would
   // otherwise be accepted: the loop only bounds-checks the *next* iteration.
   if (cursor > buffer.byteLength) return null;
+  // Validate the CONSUMED bytes against the declared directory size. The
+  // walk started at directoryOffset and ended at `cursor`, so the entries it
+  // read span exactly `cursor - directoryOffset` bytes; a conforming
+  // producer's central directory is exactly that span (a ZIP64 record, when
+  // present, sits after it and is not part of the directory). A disagreement
+  // means the EOCD lies about its own contents: a declared size too small
+  // and the walk reads bytes the directory does not own — the ZIP64 EOCD or
+  // the EOCD record itself — a declared size too large and bytes the
+  // directory claims to cover belong to no entry at all.
+  if (cursor - directoryOffset !== directorySize) return null;
   // An empty central directory sits exactly where the EOCD says it starts,
   // which for an empty directory is the EOCD record itself. The explicit
   // bounds guard is belt-and-braces: the consistency check above already

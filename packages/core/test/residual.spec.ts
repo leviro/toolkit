@@ -101,6 +101,73 @@ describe('inspectZip — RangeError leakage and EOCD consistency', () => {
   });
 });
 
+describe('inspectZip — consumed central-directory bytes vs declared size', () => {
+  const twoEntryZip = (): Uint8Array =>
+    buildZip([
+      { name: 'a.txt', data: enc.encode('hi') },
+      { name: 'b.txt', data: enc.encode('yo') },
+    ]);
+
+  it('a non-empty directory declaring zero size is rejected', () => {
+    // entryCount stays 2 while the directory size field says zero: two
+    // records that claim room for none of their own bytes. The old check
+    // only bounded the directory by the EOCD position (offset + 0 ≤ eocd
+    // always passes) and inspected the archive as if nothing were wrong.
+    const zip = twoEntryZip();
+    const view = new DataView(zip.buffer);
+    const eocd = zip.length - 22;
+    view.setUint32(eocd + 12, 0, true); // directory size — zero
+    expect(inspectZip(zip)).toBeNull();
+    expect(() => assertSafeArchive(zip, 'docx')).toThrowError(
+      expect.objectContaining({ code: 'MALFORMED_INPUT' }),
+    );
+  });
+
+  it('entries that overflow the declared directory size are rejected', () => {
+    // The walk reads both central records (46 + name bytes each); the EOCD
+    // declares 10 bytes fewer than they consume, so the last bytes read
+    // belong to a directory that does not own them.
+    const zip = twoEntryZip();
+    const view = new DataView(zip.buffer);
+    const eocd = zip.length - 22;
+    const declared = view.getUint32(eocd + 12, true);
+    view.setUint32(eocd + 12, declared - 10, true);
+    expect(inspectZip(zip)).toBeNull();
+  });
+
+  it('a directory declaring more bytes than its entries consume is rejected', () => {
+    // Raw fixture: one central record of exactly 50 bytes (46 + 4-byte
+    // name) at offset 30; the EOCD declares 60. The walk ends at
+    // directoryOffset + 50 — the 10 declared-but-unconsumed bytes belong to
+    // no entry. directoryOffset + 60 = 90 still fits before the EOCD at
+    // 178, so the old EOCD-position check accepted it.
+    const buf = new Uint8Array(200);
+    const view = new DataView(buf.buffer);
+    view.setUint32(0, 0x04034b50, true); // local sig at 0
+    const eocd = 200 - 22;
+    view.setUint32(eocd, 0x06054b50, true);
+    view.setUint16(eocd + 8, 1, true); // entries on this disk
+    view.setUint16(eocd + 10, 1, true); // total entries
+    view.setUint32(eocd + 12, 60, true); // directory size — 10 bytes of padding
+    view.setUint32(eocd + 16, 30, true); // CD at 30
+    const cv = new DataView(buf.buffer, 30);
+    cv.setUint32(0, 0x02014b50, true); // central sig
+    cv.setUint16(28, 4, true); // name len 4
+    cv.setUint32(42, 0, true); // local offset 0
+    buf.set(enc.encode('test'), 76); // name at CD + 46
+    expect(inspectZip(buf)).toBeNull();
+  });
+
+  it('an exact-size directory — consumed bytes equal to the declared size — still inspects', () => {
+    // The negative checks above must not reject the conforming shape: a
+    // walk that ends exactly at directoryOffset + directorySize.
+    const zip = twoEntryZip();
+    const inspected = inspectZip(zip);
+    expect(inspected).not.toBeNull();
+    expect(inspected!.entries.length).toBe(2);
+  });
+});
+
 describe('timeout mapping — unified across every core API', () => {
   const timeoutSignal = (): AbortSignal => {
     const controller = new AbortController();

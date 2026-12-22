@@ -358,4 +358,43 @@ describe('markdownToWhatsapp — incremental output budgets', () => {
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
   });
+
+  it('counts repeated inline placeholders per occurrence, not once per body', () => {
+    // Table conversion repeats the header cell's placeholder once per data
+    // row, so `s` holds N occurrences of ONE code body. The budget must see
+    // all N: counting each body once under-counts by (N-1) × (body+2) and
+    // lets the expansion allocate past the budget before the final length
+    // check notices. The discriminating window: the pre-expansion count
+    // exceeds the final length by exactly N placeholder-widths (3 chars
+    // each here), so a budget inside that window must throw — a per-body
+    // count converts the same document without complaint.
+    const body = 'K'.repeat(100);
+    const rows = Array.from({ length: 2000 }, () => '| a | x |').join('\n');
+    const doc = `| \`${body}\` | v |\n|---|---|\n${rows}`;
+    const baseline = markdownToWhatsapp(doc, { rowLabel: label, maxOutputChars: 10_000_000 });
+    // 2000 occurrences × 3-char placeholders = 6000 chars of window; a
+    // budget 3000 above the final length sits inside it.
+    const budget = baseline.length + 3_000;
+    expect(() => markdownToWhatsapp(doc, { rowLabel: label, maxOutputChars: budget })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    // Sanity: the same document converts under the full expanded cost.
+    const out = markdownToWhatsapp(doc, { rowLabel: label, maxOutputChars: budget + 10_000 });
+    expect(out).toContain(`\`${body}\``);
+  });
+
+  it('counts repeated fenced-code placeholders per occurrence', () => {
+    // Same mechanism for CODEB: the fenced block in the header cell is
+    // restored once per row, each time at body + 6 backticks.
+    const body = 'z'.repeat(100_000);
+    const rows = Array.from({ length: 200 }, () => '| a | x |').join('\n');
+    const doc = `| \`\`\`${body}\`\`\` | v |\n|---|---|\n${rows}`;
+    const baseline = markdownToWhatsapp(doc, { rowLabel: label, maxOutputChars: 50_000_000 });
+    // 200 × 3-char placeholders = 600-char window; budget 300 above the
+    // final length is inside it.
+    const budget = baseline.length + 300;
+    expect(() => markdownToWhatsapp(doc, { rowLabel: label, maxOutputChars: budget })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
 });

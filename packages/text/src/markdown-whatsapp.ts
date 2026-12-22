@@ -899,12 +899,30 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
   // 15. Restore code. The budget is checked BEFORE the expansion allocates:
   // every placeholder is about to be replaced by its body plus backticks, and
   // the bodies were pulled out of `s` at step 1 — the restored document can be
-  // far larger than the string being replaced into. The bound is conservative
-  // (it counts each body plus its full backtick delimiters against the current
-  // length); the exact check at the end of the function still applies.
+  // far larger than the string being replaced into. The count is over the
+  // ACTUAL placeholder occurrences in `s`, not over the extracted bodies:
+  // table conversion (step 5) repeats a cell's placeholder once per data row,
+  // and each occurrence restores to its body plus backticks. A header cell
+  // holding a 100 KB code block rendered over 1000 rows expands to 100 MB of
+  // backticked text; counting each body once under-counts by the number of
+  // repeats and lets the expansion allocate past the budget before the final
+  // length check notices. (The exact check at the end of the function still
+  // applies — this one exists so the rejection lands before the allocation.)
+  const inlineRe = new RegExp(`${CODEI}(\\d+)${CODEI}`, 'g');
+  const blockRe = new RegExp(`${CODEB}(\\d+)${CODEB}`, 'g');
   let expansionChars = s.length;
-  for (const body of codeBlocks) expansionChars += body.length + 6;
-  for (const body of inlineCodes) expansionChars += body.length + 2;
+  for (const match of s.matchAll(inlineRe)) {
+    const body = inlineCodes[Number(match[1])];
+    // The replacement is the body wrapped in backticks. An out-of-range
+    // index is unreachable today — indices come from step 1 and nothing
+    // rewrites them — but if one ever appears, the replacement stringifies
+    // to "undefined", which is what it will actually cost.
+    expansionChars += (body ?? 'undefined').length + 2;
+  }
+  for (const match of s.matchAll(blockRe)) {
+    const body = codeBlocks[Number(match[1])];
+    expansionChars += (body ?? 'undefined').length + 6;
+  }
   if (expansionChars > outputBudget) {
     throw new ToolkitError(
       'LIMIT_EXCEEDED',
@@ -912,14 +930,8 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
       { details: { outputChars: expansionChars, maxOutputChars: outputBudget } },
     );
   }
-  s = s.replace(
-    new RegExp(`${CODEI}(\\d+)${CODEI}`, 'g'),
-    (_m: string, idx: string): string => `\`${inlineCodes[+idx]}\``,
-  );
-  s = s.replace(
-    new RegExp(`${CODEB}(\\d+)${CODEB}`, 'g'),
-    (_m: string, idx: string): string => `\`\`\`${codeBlocks[+idx]}\`\`\``,
-  );
+  s = s.replace(inlineRe, (_m: string, idx: string): string => `\`${inlineCodes[+idx]}\``);
+  s = s.replace(blockRe, (_m: string, idx: string): string => `\`\`\`${codeBlocks[+idx]}\`\`\``);
 
   // 16. Collapse 3+ blank lines into 2
   s = s.replace(/\n{3,}/g, '\n\n').trim();
