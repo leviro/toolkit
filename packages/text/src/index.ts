@@ -14,3 +14,4 @@ export {
 } from './markdown-whatsapp.js';
 export type { CountTextStatsOptions, TextStats } from './stats.js';
 export { countTextStats, DEFAULT_READING_WPM } from './stats.js';
+export { countUnicodeEscapes, decodeUnicodeEscapes, hasUnicodeEscapes } from './unicode.js';
