@@ -3,6 +3,7 @@
   "access": "public",
   "baseBranch": "main",
   "ignore": ["leviro-toolkit"],
+  "format": false,
   "commit": false,
   "privatePackages": { "version": false, "tag": false }
 }
