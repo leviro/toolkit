@@ -19,7 +19,7 @@
     "audit": "pnpm audit --audit-level=high",
     "licenses": "node scripts/license-check.mjs",
     "changeset": "changeset",
-    "version-packages": "changeset version && biome format --write \"packages/*/CHANGELOG.md\"",
+    "version-packages": "changeset version && biome format --write packages/*/CHANGELOG.md",
     "release": "changeset publish"
   },
   "devDependencies": {
