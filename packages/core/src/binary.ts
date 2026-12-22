@@ -73,7 +73,17 @@ export async function toUint8Array(
 }
 
 function enforceMaxBytes(size: number, maxBytes?: number): void {
-  if (maxBytes !== undefined && size > maxBytes) {
+  if (maxBytes === undefined) return;
+  // The old `size > maxBytes` comparison was false for NaN, silently
+  // disabling the limit on a typo'd budget. Invalid is an error, not "off".
+  if (typeof maxBytes !== 'number' || !Number.isFinite(maxBytes) || maxBytes <= 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `maxBytes must be a positive finite number, got ${String(maxBytes)}.`,
+      { details: { maxBytes } },
+    );
+  }
+  if (size > maxBytes) {
     throw new ToolkitError(
       'LIMIT_EXCEEDED',
       `Input of ${size} bytes exceeds the limit of ${maxBytes} bytes.`,

@@ -44,7 +44,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm --filter @leviro/toolkit-core lint:pack
+      - run: pnpm test:pack
       - run: pnpm test:consumer
 
   browser:
