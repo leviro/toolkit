@@ -31,6 +31,10 @@ export interface ZipSpecEntry {
   /** Override what the central directory claims (for ZIP64 sentinels). */
   claimedCompressed?: number;
   claimedUncompressed?: number;
+  /** General-purpose flags (central directory), e.g. 0x08 for data descriptor. */
+  flags?: number;
+  /** Override the local header offset the central directory records. */
+  localOffset?: number;
 }
 
 export function buildZip(entries: ZipSpecEntry[]): Uint8Array {
@@ -67,7 +71,7 @@ export function buildZip(entries: ZipSpecEntry[]): Uint8Array {
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0, true);
+    cv.setUint16(8, entry.flags ?? 0, true);
     cv.setUint16(10, useDeflate ? 8 : 0, true);
     cv.setUint16(12, 0, true);
     cv.setUint16(14, 0x21 * 24, true);
@@ -80,7 +84,7 @@ export function buildZip(entries: ZipSpecEntry[]): Uint8Array {
     cv.setUint16(34, 0, true);
     cv.setUint16(36, 0, true);
     cv.setUint32(38, 0, true);
-    cv.setUint32(42, offset, true);
+    cv.setUint32(42, entry.localOffset ?? offset, true);
     cd.set(nameBytes, 46);
     central.push(cd);
 

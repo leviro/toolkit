@@ -13,6 +13,7 @@ import {
 } from '@leviro/toolkit-core';
 import {
   countTextStats,
+  decodeUnicodeEscapes,
   detectScript,
   markdownToWhatsapp,
   normalizeArabic,
@@ -182,6 +183,12 @@ check('toolkit-text: stats + limits', () => {
     code = e.code;
   }
   assertEqual(code, 'LIMIT_EXCEEDED');
+});
+
+check('toolkit-text: unicode escape decoding in browser', () => {
+  assertEqual(decodeUnicodeEscapes('\\u0627\\u0633\\u0627\\u0645\\u0629'), 'اسامة');
+  assertEqual(decodeUnicodeEscapes('\\ud83d\\ude00'), '😀');
+  assertEqual(decodeUnicodeEscapes('no escapes'), 'no escapes');
 });
 
 // Async tail: Blob + real timeout abort.

@@ -52,6 +52,13 @@ export interface ZipEntry {
   name: string;
   compressedBytes: number;
   uncompressedBytes: number;
+  /**
+   * General-purpose flag bit 3: sizes live in a trailing data descriptor, so
+   * the central directory's size fields are placeholders the producer filled
+   * in after the fact (or, for a lying producer, not at all). See the trust
+   * model note on `inspectZip`.
+   */
+  hasDataDescriptor: boolean;
 }
 
 export interface ZipInspection {
@@ -64,11 +71,14 @@ export interface ZipInspection {
 
 const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
+const LOCAL_SIGNATURE = 0x04034b50;
 const EOCD_MIN_SIZE = 22;
 /** A ZIP comment is a uint16 length, so the EOCD sits within this of the end. */
 const MAX_COMMENT = 0xffff;
 /** uint32 saturation: the real value lives in a ZIP64 extra field. */
 const ZIP64_SENTINEL = 0xffffffff;
+/** General-purpose flag bit 3: sizes follow the entry data, not the header. */
+const DATA_DESCRIPTOR_FLAG = 0x0008;
 
 const utf8 = new TextDecoder('utf-8', { fatal: false });
 
@@ -77,6 +87,21 @@ const utf8 = new TextDecoder('utf-8', { fatal: false });
  *
  * Returns `null` when the buffer is not a readable ZIP — the caller decides
  * whether that is a rejection or simply "not an archive".
+ *
+ * TRUST MODEL — metadata inspection, not decompression safety. This reads
+ * what the archive *claims*: the central directory's declared sizes and
+ * offsets, structurally validated (every entry must have a local file header
+ * with the right signature at its claimed offset, the directory must fit
+ * inside the file, the EOCD's directory size must be consistent, and the
+ * bytes the directory walk actually consumes must equal the size the EOCD
+ * declares — a non-empty directory declaring zero bytes is rejected). What
+ * it cannot do is prove the claims true. A producer that declares 4 bytes and
+ * writes 400 MB — or sets flag bit 3 and zeroes the sizes, which is exactly
+ * what streaming writers do — passes inspection with declared totals that
+ * mean nothing. Enforcement at real decompression time (a inflater that caps
+ * bytes emitted per entry and per archive) is the consumer's job; this module
+ * gives it the numbers to enforce against and the `hasDataDescriptor` flag to
+ * decide when those numbers are lies.
  */
 export function inspectZip(buffer: Uint8Array): ZipInspection | null {
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
@@ -85,7 +110,19 @@ export function inspectZip(buffer: Uint8Array): ZipInspection | null {
 
   const entryCount = view.getUint16(eocd + 10, true);
   const directoryOffset = view.getUint32(eocd + 16, true);
+  const directorySize = view.getUint32(eocd + 12, true);
   if (directoryOffset >= buffer.byteLength) return null;
+  // The EOCD records the central directory's byte size, and the directory
+  // sits immediately before the EOCD record (a ZIP64 archive places its
+  // 56-byte ZIP64 EOCD between them, so "before the EOCD" is the correct
+  // upper bound, not "before the file"). Checking only against the file
+  // length let a directory that overlapped the EOCD itself pass.
+  if (directoryOffset + directorySize > eocd) return null;
+  // A non-empty directory declaring zero size: the entry count says records
+  // follow, the directory size says none of them have room. The two fields
+  // contradict each other, and the walk below would read entryCount records
+  // (≥46 bytes each) out of a directory that claims no bytes at all.
+  if (entryCount > 0 && directorySize === 0) return null;
 
   const entries: ZipEntry[] = [];
   let cursor = directoryOffset;
@@ -94,21 +131,55 @@ export function inspectZip(buffer: Uint8Array): ZipInspection | null {
     if (cursor + 46 > buffer.byteLength) return null;
     if (view.getUint32(cursor, true) !== CENTRAL_SIGNATURE) return null;
 
+    const flags = view.getUint16(cursor + 8, true);
     const compressedBytes = view.getUint32(cursor + 20, true);
     const uncompressedBytes = view.getUint32(cursor + 24, true);
     const nameLength = view.getUint16(cursor + 28, true);
     const extraLength = view.getUint16(cursor + 30, true);
     const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
     const nameEnd = cursor + 46 + nameLength;
     if (nameEnd > buffer.byteLength) return null;
+
+    // Structural validation the old version skipped entirely: the entry must
+    // point at a real local file header. Without this, a central directory
+    // full of entries whose offsets point anywhere — into the middle of
+    // another entry, past EOF, at the EOCD — inspected fine, and whatever
+    // consumed the offsets downstream read garbage.
+    if (localOffset + 30 > buffer.byteLength) return null;
+    if (view.getUint32(localOffset, true) !== LOCAL_SIGNATURE) return null;
 
     entries.push({
       name: utf8.decode(buffer.subarray(cursor + 46, nameEnd)),
       compressedBytes,
       uncompressedBytes,
+      hasDataDescriptor: (flags & DATA_DESCRIPTOR_FLAG) !== 0,
     });
 
     cursor = nameEnd + extraLength + commentLength;
+  }
+
+  // A trailing entry whose extra/comment fields run past the buffer would
+  // otherwise be accepted: the loop only bounds-checks the *next* iteration.
+  if (cursor > buffer.byteLength) return null;
+  // Validate the CONSUMED bytes against the declared directory size. The
+  // walk started at directoryOffset and ended at `cursor`, so the entries it
+  // read span exactly `cursor - directoryOffset` bytes; a conforming
+  // producer's central directory is exactly that span (a ZIP64 record, when
+  // present, sits after it and is not part of the directory). A disagreement
+  // means the EOCD lies about its own contents: a declared size too small
+  // and the walk reads bytes the directory does not own — the ZIP64 EOCD or
+  // the EOCD record itself — a declared size too large and bytes the
+  // directory claims to cover belong to no entry at all.
+  if (cursor - directoryOffset !== directorySize) return null;
+  // An empty central directory sits exactly where the EOCD says it starts,
+  // which for an empty directory is the EOCD record itself. The explicit
+  // bounds guard is belt-and-braces: the consistency check above already
+  // forces directoryOffset ≤ eocd, but this read must not be the thing that
+  // throws a raw DataView RangeError if that ever changes.
+  if (entryCount === 0) {
+    if (directoryOffset + 4 > buffer.byteLength) return null;
+    if (view.getUint32(directoryOffset, true) !== EOCD_SIGNATURE) return null;
   }
 
   const totalCompressed = entries.reduce((a, e) => a + e.compressedBytes, 0);
@@ -143,6 +214,20 @@ export function assertSafeArchive(
   label: string,
   limits: ArchiveLimits = OFFICE_ARCHIVE_LIMITS,
 ): ZipInspection {
+  // A NaN or negative limit compares false against every size, silently
+  // disabling the check it was supposed to be — the same trap as a NaN
+  // maxBytes. Invalid limits are an error, not "unlimited".
+  for (const key of ['maxEntries', 'maxTotalBytes', 'maxEntryBytes', 'maxRatio'] as const) {
+    const value = limits[key];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `Archive limit ${key} must be a positive finite number, got ${String(value)}.`,
+        { details: { [key]: value } },
+      );
+    }
+  }
+
   const zip = inspectZip(buffer);
   if (!zip) {
     throw new ToolkitError('MALFORMED_INPUT', `Could not read this ${label} file.`);

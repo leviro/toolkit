@@ -38,3 +38,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+          # Owner gate: scripts/publish-gate.mjs no-ops (exit 0, nothing
+          # published) unless this repository variable is exactly "true".
+          TOOLKIT_PUBLISH_ENABLED: ${{ vars.TOOLKIT_PUBLISH_ENABLED }}

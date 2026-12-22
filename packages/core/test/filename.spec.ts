@@ -73,3 +73,37 @@ describe('sourceStem', () => {
     expect(sourceStem('...')).toBe('');
   });
 });
+
+describe('sanitizeFilename — ReDoS regression (CodeQL js/polynomial-redos)', () => {
+  // The old `/[\s.]+$/` trim backtracked quadratically: on n tabs followed by
+  // a non-matching character, every start position inside the tab run was
+  // tried and backtracked in O(n). 200k tabs took seconds; the linear trim
+  // scans take microseconds.
+  it('trims a 200k-tab run followed by a letter in linear time', () => {
+    const name = `${'x'.repeat(100)}.${'\t'.repeat(200_000)}y.pdf`;
+    const t = performance.now();
+    const out = sanitizeFilename(name, { ext: '.pdf' });
+    const ms = performance.now() - t;
+    expect(ms).toBeLessThan(250);
+    expect(out.endsWith('.pdf')).toBe(true);
+    expect(out).not.toContain('\t');
+  });
+
+  it('trims a 200k-space run between stem and extension', () => {
+    const name = `report${' '.repeat(200_000)}.pdf`;
+    const t = performance.now();
+    const out = sanitizeFilename(name, { ext: '.pdf' });
+    expect(performance.now() - t).toBeLessThan(250);
+    expect(out).toBe('report.pdf');
+  });
+
+  it('trailing dot/space trim still matches the old regex semantics', () => {
+    expect(sanitizeFilename('name...   ', { ext: '.pdf' })).toBe('name.pdf');
+    // sourceStem cuts at the LAST dot: '...name' leaves just '.', which is all
+    // trimmable → empty stem → fallback. Identical before and after the fix.
+    expect(sanitizeFilename('...name', { ext: '.pdf' })).toBe('download.pdf');
+    // Whitespace collapses first, so the tab becomes a space, then the
+    // trailing dots trim: 'a. b.. ' → 'a. b'.
+    expect(sanitizeFilename('a.\t b..', { ext: '' })).toBe('a. b');
+  });
+});

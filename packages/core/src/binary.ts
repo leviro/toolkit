@@ -11,14 +11,22 @@ import { ToolkitError } from './errors.js';
 export type BinaryInput = Uint8Array | ArrayBuffer | ArrayBufferView | Blob;
 
 /**
- * Cooperative cancellation check. Converts the DOMException into a Toolkit
- * error so consumers only ever catch one class.
+ * Cooperative cancellation check — the ONE abort→ToolkitError mapping in the
+ * core, used by every API (this was not true before: `toUint8Array` checked
+ * its signal through this function, which mapped every abort to `ABORTED`,
+ * while `throwIfAbortedWithContext` mapped a `TimeoutError` reason to
+ * `TIMEOUT`. A timeout that aborted a Blob read came out as a bare
+ * cancellation. Both entry points now share this mapping.)
  */
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
-    throw new ToolkitError('ABORTED', 'Operation aborted.', {
-      details: { reason: signal.reason },
-    });
+    const reason = signal.reason as { name?: string } | undefined;
+    const timedOut = reason?.name === 'TimeoutError';
+    throw new ToolkitError(
+      timedOut ? 'TIMEOUT' : 'ABORTED',
+      timedOut ? 'Operation timed out.' : 'Operation aborted.',
+      { details: { reason: signal.reason } },
+    );
   }
 }
 
@@ -73,7 +81,17 @@ export async function toUint8Array(
 }
 
 function enforceMaxBytes(size: number, maxBytes?: number): void {
-  if (maxBytes !== undefined && size > maxBytes) {
+  if (maxBytes === undefined) return;
+  // The old `size > maxBytes` comparison was false for NaN, silently
+  // disabling the limit on a typo'd budget. Invalid is an error, not "off".
+  if (typeof maxBytes !== 'number' || !Number.isFinite(maxBytes) || maxBytes <= 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `maxBytes must be a positive finite number, got ${String(maxBytes)}.`,
+      { details: { maxBytes } },
+    );
+  }
+  if (size > maxBytes) {
     throw new ToolkitError(
       'LIMIT_EXCEEDED',
       `Input of ${size} bytes exceeds the limit of ${maxBytes} bytes.`,

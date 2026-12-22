@@ -94,7 +94,7 @@ console.log('ESM consumer OK');
   // text package, ESM: depends on core via the packed tarballs.
   writeFileSync(
     join(esmDir, 'text.mjs'),
-    `import { markdownToWhatsapp, removeTashkeel, normalizeArabic, normalizeDigits, detectScript, countTextStats } from '@leviro/toolkit-text';
+    `import { markdownToWhatsapp, removeTashkeel, normalizeArabic, normalizeDigits, detectScript, countTextStats, decodeUnicodeEscapes } from '@leviro/toolkit-text';
 import { ToolkitError } from '@leviro/toolkit-core';
 import assert from 'node:assert';
 
@@ -110,6 +110,8 @@ const stats = countTextStats('Hello world.\\n\\nSecond para.');
 assert.equal(stats.words, 4);
 assert.equal(stats.paragraphs, 2);
 assert.throws(() => countTextStats('x'.repeat(600), { maxChars: 100 }), (e) => e instanceof ToolkitError && e.code === 'LIMIT_EXCEEDED');
+assert.equal(decodeUnicodeEscapes('\\\\u0627\\\\u0633\\\\u0627\\\\u0645\\\\u0629'), 'اسامة');
+assert.equal(decodeUnicodeEscapes('plain \\\\u0041\\\\u0042'), 'plain AB');
 
 console.log('text ESM consumer OK');
 `,
