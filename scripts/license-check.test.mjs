@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateLicenses } from './license-check.mjs';
+import { checkCoverage, evaluateLicenses, extractWorkspaceDependencies } from './license-check.mjs';
 
 const pkg = (name, license, version = '1.0.0') => ({
   name,
@@ -92,10 +92,27 @@ test('multiple versions of one package are audited separately', () => {
   assert.match(problems[0], /dual@2\.0\.0/);
 });
 
-test('an empty payload passes with zero packages', () => {
+test('an empty payload FAILS CLOSED — zero audited packages is not a pass', () => {
+  // The gate's original sin was passing on an audit that never happened.
+  // An empty payload means exactly that now.
   const { problems, packageCount } = evaluateLicenses({});
-  assert.deepEqual(problems, []);
   assert.equal(packageCount, 0);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /zero packages/);
+});
+
+test('a malformed payload fails closed', () => {
+  for (const bad of [null, 'not-an-object', 42, [pkg('a', 'MIT')]]) {
+    const { problems } = evaluateLicenses(bad);
+    assert.equal(problems.length, 1, String(bad));
+    assert.match(problems[0], /malformed audit payload/);
+  }
+});
+
+test('an all-non-array payload yields zero packages and fails', () => {
+  const { problems } = evaluateLicenses({ MIT: 'oops', ISC: 5 });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /zero packages/);
 });
 
 test('non-array license groups are skipped, not crashed on', () => {
@@ -117,4 +134,92 @@ test('a realistic mixed payload reports exactly the violations', () => {
   assert.match(text, /d@1\.0\.0: banned license GPL-3\.0-or-later/);
   assert.match(text, /e@1\.0\.0: WTFPL not on allowlist/);
   assert.match(text, /f@1\.0\.0: UNKNOWN license/);
+});
+
+// --- Coverage: every workspace importer's direct deps must be audited ---
+
+const LOCK = `importers:
+
+  .:
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.2.7
+        version: 2.6.11
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.4
+
+  packages/core:
+    dependencies:
+      whatwg-mimetype:
+        specifier: 4.0.0
+        version: 4.0.0
+
+  packages/text:
+    dependencies:
+      '@leviro/toolkit-core':
+        specifier: workspace:*
+        version: link:../core
+      whatwg-mimetype:
+        specifier: 4.0.0
+        version: 4.0.0
+
+settings:
+  autoInstallPeers: true
+`;
+
+test('extractWorkspaceDependencies parses importers and their direct deps', () => {
+  const importers = extractWorkspaceDependencies(LOCK);
+  assert.deepEqual([...importers.keys()], ['.', 'packages/core', 'packages/text']);
+  assert.deepEqual(importers.get('.'), [
+    { name: '@biomejs/biome', version: '2.6.11' },
+    { name: 'vitest', version: '3.2.4' },
+  ]);
+  assert.deepEqual(importers.get('packages/text'), [
+    { name: '@leviro/toolkit-core', version: 'link:../core' },
+    { name: 'whatwg-mimetype', version: '4.0.0' },
+  ]);
+});
+
+test('coverage passes when every direct dep was audited; workspace links are skipped', () => {
+  const audited = new Set(['@biomejs/biome', 'vitest', 'whatwg-mimetype', 'totally-unrelated']);
+  // @leviro/toolkit-core is a link: dependency — not a registry package, so
+  // its absence from the audit is correct, not a coverage gap.
+  assert.deepEqual(checkCoverage(LOCK, audited), []);
+});
+
+test('coverage fails when a workspace dep is missing from the audit', () => {
+  const audited = new Set(['@biomejs/biome', 'vitest']); // whatwg-mimetype vanished
+  const problems = checkCoverage(LOCK, audited);
+  // Both packages/core and packages/text declare it directly.
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /packages\/core: dependency whatwg-mimetype missing/);
+  assert.match(problems[1], /packages\/text: dependency whatwg-mimetype missing/);
+});
+
+test('coverage fails closed on a lockfile with no importers', () => {
+  const problems = checkCoverage('settings:\n  autoInstallPeers: true\n', new Set(['x']));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /no importers/);
+});
+
+test('the real lockfile and the real audit agree on coverage', async () => {
+  // The integration assertion: run the actual gate. If pnpm's licenses output
+  // ever stops covering a workspace importer's direct deps, this fails.
+  const { execFileSync } = await import('node:child_process');
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const out = execFileSync('pnpm', ['licenses', 'list', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const data = JSON.parse(out.slice(out.indexOf('{')));
+  const { problems, names } = evaluateLicenses(data);
+  assert.deepEqual(problems, []);
+  assert.ok(names.size > 100, `expected a real audit, got ${names.size} packages`);
+  const lock = readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8');
+  const coverage = checkCoverage(lock, names);
+  assert.deepEqual(coverage, [], `coverage gaps: ${coverage.join('; ')}`);
 });

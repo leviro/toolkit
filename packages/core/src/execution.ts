@@ -115,18 +115,14 @@ function composeWithoutAny(
 /**
  * Check a signal, mapping a timeout reason to `TIMEOUT` instead of `ABORTED`
  * so consumers can tell "user cancelled" from "took too long".
+ *
+ * Thin alias over the core's single mapping in `binary.ts`: every API —
+ * `toUint8Array` included — now produces the same error for the same signal
+ * state, so a timeout is a TIMEOUT everywhere and not just where the
+ * context-aware variant happens to be used.
  */
 export function throwIfAbortedWithContext(signal?: AbortSignal): void {
-  if (!signal?.aborted) return;
-  const reason = signal.reason as { name?: string } | undefined;
-  const timedOut = reason?.name === 'TimeoutError';
-  throw new ToolkitError(
-    timedOut ? 'TIMEOUT' : 'ABORTED',
-    timedOut ? 'Operation timed out.' : 'Operation aborted.',
-    {
-      details: { reason: signal.reason },
-    },
-  );
+  throwIfAborted(signal);
 }
 
 /** Emit a progress event, tolerating a throwing listener. */

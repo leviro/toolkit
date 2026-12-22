@@ -110,10 +110,12 @@ export function inspectZip(buffer: Uint8Array): ZipInspection | null {
   const directoryOffset = view.getUint32(eocd + 16, true);
   const directorySize = view.getUint32(eocd + 12, true);
   if (directoryOffset >= buffer.byteLength) return null;
-  // The EOCD records the central directory's byte size; a directory that
-  // does not fit in the file is a corrupt or hostile archive, and every
-  // offset read below would otherwise run off the end of meaningful data.
-  if (directoryOffset + directorySize > buffer.byteLength) return null;
+  // The EOCD records the central directory's byte size, and the directory
+  // sits immediately before the EOCD record (a ZIP64 archive places its
+  // 56-byte ZIP64 EOCD between them, so "before the EOCD" is the correct
+  // upper bound, not "before the file"). Checking only against the file
+  // length let a directory that overlapped the EOCD itself pass.
+  if (directoryOffset + directorySize > eocd) return null;
 
   const entries: ZipEntry[] = [];
   let cursor = directoryOffset;
@@ -154,8 +156,14 @@ export function inspectZip(buffer: Uint8Array): ZipInspection | null {
   // otherwise be accepted: the loop only bounds-checks the *next* iteration.
   if (cursor > buffer.byteLength) return null;
   // An empty central directory sits exactly where the EOCD says it starts,
-  // which for an empty directory is the EOCD record itself.
-  if (entryCount === 0 && view.getUint32(directoryOffset, true) !== EOCD_SIGNATURE) return null;
+  // which for an empty directory is the EOCD record itself. The explicit
+  // bounds guard is belt-and-braces: the consistency check above already
+  // forces directoryOffset ≤ eocd, but this read must not be the thing that
+  // throws a raw DataView RangeError if that ever changes.
+  if (entryCount === 0) {
+    if (directoryOffset + 4 > buffer.byteLength) return null;
+    if (view.getUint32(directoryOffset, true) !== EOCD_SIGNATURE) return null;
+  }
 
   const totalCompressed = entries.reduce((a, e) => a + e.compressedBytes, 0);
   const totalUncompressed = entries.reduce((a, e) => a + e.uncompressedBytes, 0);

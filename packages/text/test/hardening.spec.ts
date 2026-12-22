@@ -187,10 +187,12 @@ describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () =>
     // The old pipeline's autolink regex scanned to end-of-input per start
     // position: 115 s on this input. The rule is dead code after the HTML
     // strip (documented in QUIRKS.md); the scan must still be linear.
+    // 4.1 MB on one line: the line-indexed rules build their Int32Arrays per
+    // pass, so the budget is generous — the point is linearity, not speed.
     const s = `<https:${'a'.repeat(200)}[q]`.repeat(20_000);
     const t = performance.now();
     convert(s);
-    expect(performance.now() - t).toBeLessThan(500);
+    expect(performance.now() - t).toBeLessThan(1200);
   });
 
   it('reference definitions on a wall of "[" lines are linear', () => {

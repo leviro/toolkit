@@ -15,9 +15,14 @@
  * backtrack over long unterminated runs — `<a` repeated 60k times took 4.5 s,
  * and the autolink rule took 115 s on 4 MB. Each is now a single-pass scanner
  * with a `DelimiterIndex` for monotonic terminator lookup, so pathological
- * input costs O(n) instead of O(n²). The emphasis rules stay regexes: their
- * body classes exclude the terminator, so their scans are bounded by the
- * distance to the next `*`/`_`/newline and cannot blow up.
+ * input costs O(n) instead of O(n²). The line-anchored rules (horizontal
+ * rules, headings, blockquotes, list markers, task checkboxes) were quadratic
+ * in a second way: every line start's greedy `\s*` rescanned the whole
+ * remaining whitespace run (60k blank lines: 11.4 s, 120k: 46.5 s). They are
+ * scanners over precomputed line indexes now — O(1) per line start. The
+ * emphasis rules stay regexes: their body classes exclude the terminator, so
+ * their scans are bounded by the distance to the next `*`/`_`/newline and
+ * cannot blow up.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 
@@ -301,47 +306,31 @@ function convertInlineLinks(s: string): string {
  * after `^` may cross newlines (so a match can start on an earlier blank
  * line), and the url run `\S+` may also cross them. The label is everything
  * to the first `]` and must be non-empty; a `:` must follow it.
+ *
+ * The whitespace-run lookup is the precomputed `f` index: scanning the run
+ * from scratch at every line start was quadratic on a wall of blank lines
+ * (60k of them cost 28 s here alone — the run gets rescanned once per line).
  */
 function stripReferenceDefinitions(s: string): string {
   if (!s.includes('[') || !s.includes(']')) return s;
+  const idx = buildLineIndexes(s);
   const closes = new DelimiterIndex(s, (ch) => ch === ']');
-  const out: string[] = [];
-  let i = 0;
-
-  while (i < s.length) {
-    // i is a line start; the regex's ^ matches there (or at string start).
-    let w = i;
-    while (w < s.length && WS.test(s[w]!)) w++;
-
-    let matched = false;
-    if (w < s.length && s[w] === '[') {
-      const j = closes.next(w + 1);
-      if (j !== -1 && j > w + 1 && s[j + 1] === ':') {
-        let u = j + 2;
-        while (u < s.length && WS.test(s[u]!)) u++;
-        if (u < s.length && !WS.test(s[u]!)) {
-          let e = u;
-          while (e < s.length && s[e] !== '\n') e++;
-          // The match — leading whitespace run included — is deleted.
-          i = e;
-          matched = true;
-        }
-      }
-    }
-    if (matched) continue;
-
-    // No match on this line start: emit the line, newline included.
-    let e = i;
-    while (e < s.length && s[e] !== '\n') e++;
-    if (e < s.length) {
-      out.push(s.slice(i, e + 1));
-      i = e + 1;
-    } else {
-      out.push(s.slice(i));
-      break;
-    }
-  }
-  return out.join('');
+  return rewriteAtLineStarts(s, idx, (i) => {
+    const w = idx.f[i]!;
+    if (s[w] !== '[') return null;
+    const j = closes.next(w + 1);
+    if (j === -1 || j === w + 1) return null; // label must be non-empty
+    if (s[j + 1] !== ':') return null;
+    // `\s*\S+`: whitespace (may cross newlines), then at least one
+    // non-whitespace character.
+    const u = idx.f[j + 2]!;
+    if (u >= s.length || isWsChar(s[u])) return null;
+    // `.*$`: the match ends at the first line terminator at or after the url
+    // run — `.` excludes \n, \r, \u2028 and \u2029 just like the regex.
+    let e = u;
+    while (e < s.length && !isLineTerminator(s[e])) e++;
+    return { end: e, replace: '' };
+  });
 }
 
 /**
@@ -439,6 +428,228 @@ function isSeparatorRow(cells: string[]): boolean {
   return cells.length > 0 && cells.every((cell) => SEPARATOR_CELL.test(cell));
 }
 
+/** JS line boundaries: `^`/`$` in multiline mode and `.` all treat these as line breaks. */
+function isLineTerminator(ch: string | undefined): boolean {
+  return ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029';
+}
+
+function isWsChar(ch: string | undefined): boolean {
+  return ch !== undefined && WS.test(ch);
+}
+
+/**
+ * Per-pass line indexes, each O(n) to build and O(1) to query.
+ *
+ * The line-anchored rules (`^…$` with the `m` flag) were quadratic on
+ * whitespace-heavy input: `^\s*(?:---+|…)\s*$` retried at every line start,
+ * and each attempt's greedy `\s*` rescanned the whole remaining whitespace run
+ * before failing — 60k blank lines cost 11 s, 120k cost 46 s (a clean ×4 per
+ * doubling). With these indexes every attempt is O(1): the whitespace run end,
+ * the same-character run end, and the largest terminator position at or below
+ * any index are all precomputed.
+ */
+interface LineIndexes {
+  /** f[i]: first position ≥ i that is not whitespace (n if none). */
+  f: Int32Array;
+  /** runEnd[i]: end of the run of the character at i, repeated. */
+  runEnd: Int32Array;
+  /** termMax[i]: greatest line-terminator position ≤ i, or -1. */
+  termMax: Int32Array;
+  /** Every position where `^` can match: 0 and just after each terminator. */
+  starts: Int32Array;
+}
+
+function buildLineIndexes(s: string): LineIndexes {
+  const n = s.length;
+  const f = new Int32Array(n + 1);
+  const runEnd = new Int32Array(n);
+  const termMax = new Int32Array(n + 1);
+  f[n] = n;
+  for (let i = n - 1; i >= 0; i--) f[i] = isWsChar(s[i]) ? f[i + 1]! : i;
+  // Runs computed forward so the total is O(n), not O(Σ run²).
+  let i = 0;
+  while (i < n) {
+    const ch = s[i]!;
+    let j = i + 1;
+    while (j < n && s[j] === ch) j++;
+    for (let k = i; k < j; k++) runEnd[k] = j;
+    i = j;
+  }
+  termMax[0] = -1;
+  for (let k = 0; k < n; k++) termMax[k + 1] = isLineTerminator(s[k]) ? k : termMax[k]!;
+  const starts: number[] = [0];
+  for (let k = 0; k < n; k++) if (isLineTerminator(s[k]) && k + 1 < n) starts.push(k + 1);
+  return { f, runEnd, termMax, starts: Int32Array.from(starts) };
+}
+
+/**
+ * Run a line-anchored rewrite with the exact semantics of the global
+ * multiline regex engine: attempts happen at every `^` position in order;
+ * after a match ending at p, the next attempt is the first line start ≥ p.
+ */
+function rewriteAtLineStarts(
+  s: string,
+  idx: LineIndexes,
+  tryMatch: (i: number) => { end: number; replace: string } | null,
+): string {
+  const out: string[] = [];
+  let last = 0;
+  for (let k = 0; k < idx.starts.length; k++) {
+    const i = idx.starts[k]!;
+    if (i < last) continue; // consumed by the previous match
+    const m = tryMatch(i);
+    if (m) {
+      out.push(s.slice(last, i), m.replace);
+      last = m.end;
+    }
+  }
+  out.push(s.slice(last));
+  return out.join('');
+}
+
+/**
+ * Step 6 — horizontal rules `---` / `***` / `___` (3+ identical chars on a
+ * line of their own) are deleted. Mirrors `/^\s*(?:---+|\*\*\*+|___+)\s*$/gm`
+ * including its cross-line `\s*`: the rule's leading whitespace run may span
+ * blank lines, and the trailing one stops at the greatest line-end position
+ * before the record ends (a `$` in multiline mode).
+ */
+function stripHorizontalRules(s: string): string {
+  if (!/[-*_]/.test(s)) return s;
+  const idx = buildLineIndexes(s);
+  return rewriteAtLineStarts(s, idx, (i) => {
+    const w = idx.f[i]!;
+    if (w >= s.length) return null;
+    const c = s[w]!;
+    if (c !== '-' && c !== '*' && c !== '_') return null;
+    const r = idx.runEnd[w]!;
+    if (r - w < 3) return null;
+    // Trailing `\s*$`: the run ends at f[r]; the match ends at the greatest
+    // line-end position within [r, f[r]] — f[r] itself when it is a line end
+    // or the string end, else the greatest terminator inside the run.
+    const e0 = idx.f[r]!;
+    if (e0 === s.length) return { end: e0, replace: '' };
+    const p = idx.termMax[e0]!;
+    return p >= r ? { end: p, replace: '' } : null;
+  });
+}
+
+/**
+ * Step 7 — headings `# Title` become bold. Mirrors
+ * `/^\s{0,3}#{1,6}\s+(.*?)\s*#\s*$/gm` with its backtracking order:
+ *
+ * - at most 3 leading whitespace chars, then 1–6 `#` (a run longer than 6,
+ *   or one not followed by whitespace, fails the rule);
+ * - `\s+` is greedy and may cross newlines, giving back one char at a time;
+ * - the title is lazy, so the shortest title whose tail matches wins;
+ * - the tail `\s*#\s*$` reaches the greatest line-end position obtainable by
+ *   whitespace, an optional `#` run, then whitespace — which is what eats the
+ *   blank line after a heading (the pinned Toolbay quirk, QUIRKS.md #2).
+ */
+function convertHeadings(s: string): string {
+  if (!s.includes('#')) return s;
+  const idx = buildLineIndexes(s);
+  return rewriteAtLineStarts(s, idx, (i) => {
+    const wsEnd = idx.f[i]!;
+    const maxC = Math.min(3, wsEnd - i);
+    let h0 = -1;
+    for (let c = maxC; c >= 0; c--) {
+      if (s[i + c] === '#') {
+        h0 = i + c;
+        break;
+      }
+    }
+    if (h0 === -1) return null;
+    const hashesEnd = idx.runEnd[h0]!;
+    if (hashesEnd - h0 > 6) return null;
+    if (!isWsChar(s[hashesEnd])) return null; // `\s+` needs ≥1 whitespace
+    const titleStartMax = idx.f[hashesEnd]!; // greedy `\s+` consumed to here
+    for (let j = titleStartMax; j >= hashesEnd + 1; j--) {
+      // `.` excludes line terminators, so the title ends at the first one.
+      let e = j;
+      while (e < s.length && !isLineTerminator(s[e])) e++;
+      for (let t = j; t <= e; t++) {
+        const p = headingTailEnd(s, idx, t);
+        if (p !== -1) {
+          const title = s.slice(j, t).trim();
+          return { end: p, replace: `${BOLD}${title}${BOLD}` };
+        }
+      }
+    }
+    return null;
+  });
+}
+
+/** `\s*#\s*$` from q: the greatest reachable line-end position, or -1. */
+function headingTailEnd(s: string, idx: LineIndexes, q: number): number {
+  let p = idx.f[q]!; // \s*
+  if (s[p] === '#') p = idx.runEnd[p]!; // #*
+  p = idx.f[p]!; // \s*
+  if (p === s.length) return p;
+  const term = idx.termMax[p]!;
+  return term >= q ? term : -1;
+}
+
+/**
+ * Step 8 — blockquote markers unwrap. Mirrors `/^\s*>\s?/gm`: the leading
+ * whitespace run may span blank lines, and one optional whitespace follows
+ * the `>`.
+ */
+function unwrapBlockquotes(s: string): string {
+  if (!s.includes('>')) return s;
+  const idx = buildLineIndexes(s);
+  return rewriteAtLineStarts(s, idx, (i) => {
+    const w = idx.f[i]!;
+    if (s[w] !== '>') return null;
+    let end = w + 1;
+    if (isWsChar(s[end])) end++;
+    return { end, replace: '' };
+  });
+}
+
+/**
+ * Step 12 — `*`/`+` list markers become `- `. Mirrors `/^(\s*)[*+]\s+/gm`:
+ * the captured indent is the (possibly multi-line) whitespace run, and the
+ * marker's trailing `\s+` runs greedily to the next non-whitespace.
+ */
+function normalizeListMarkers(s: string): string {
+  if (!s.includes('*') && !s.includes('+')) return s;
+  const idx = buildLineIndexes(s);
+  return rewriteAtLineStarts(s, idx, (i) => {
+    const w = idx.f[i]!;
+    const c = s[w];
+    if (c !== '*' && c !== '+') return null;
+    if (!isWsChar(s[w + 1])) return null; // `\s+` needs ≥1
+    const end = idx.f[w + 1]!;
+    return { end, replace: `${s.slice(i, w)}- ` };
+  });
+}
+
+/**
+ * Step 13 — task checkboxes become ☐/☑. Mirrors `/^(\s*-\s+)\[\s]\s+/gm` and
+ * `/^(\s*-\s+)\[[xX]\]\s+/gm`, run in that order over the same input.
+ */
+function convertTaskCheckboxes(s: string, checked: boolean): string {
+  if (!s.includes('[')) return s;
+  const idx = buildLineIndexes(s);
+  return rewriteAtLineStarts(s, idx, (i) => {
+    const w = idx.f[i]!;
+    if (s[w] !== '-') return null;
+    if (!isWsChar(s[w + 1])) return null; // `(\s*-\s+)` needs ≥1 whitespace
+    const w2 = idx.f[w + 1]!;
+    if (s[w2] !== '[') return null;
+    if (checked) {
+      const x = s[w2 + 1];
+      if ((x !== 'x' && x !== 'X') || s[w2 + 2] !== ']') return null;
+    } else if (!isWsChar(s[w2 + 1]) || s[w2 + 2] !== ']') {
+      return null;
+    }
+    if (!isWsChar(s[w2 + 3])) return null; // trailing `\s+` needs ≥1
+    const end = idx.f[w2 + 3]!;
+    return { end, replace: `${s.slice(i, w2)}${checked ? '☑' : '☐'} ` };
+  });
+}
+
 /**
  * Turn one table into a block per data row.
  *
@@ -459,8 +670,11 @@ function renderTable(
   headers: string[],
   rows: string[][],
   rowLabel: (index: number) => string,
+  maxOutputChars: number,
+  startChars: number,
 ): string {
   const blocks: string[] = [];
+  let chars = startChars;
 
   for (const cells of rows) {
     const lines: string[] = [];
@@ -481,6 +695,20 @@ function renderTable(
       throw new ToolkitError(
         'INVALID_INPUT',
         `rowLabel must return a string, got ${typeof heading}.`,
+      );
+    }
+    // The budget is enforced per row, BEFORE the block is assembled: this is
+    // the pipeline's amplification point (every column header is repeated
+    // once per data row), so a 1 KB header over 100k rows is a 100 MB
+    // document and the check must land before the allocation, not after.
+    let rowChars = heading.length + 1; // heading + its newline
+    for (const line of lines) rowChars += line.length + 1;
+    chars += rowChars;
+    if (chars > maxOutputChars) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Converted output exceeds the limit of ${maxOutputChars} characters.`,
+        { details: { outputChars: chars, maxOutputChars } },
       );
     }
     blocks.push(`${BOLD}${heading}${BOLD}\n${lines.join('\n')}`);
@@ -533,7 +761,7 @@ function convertTables(
       cursor++;
     }
 
-    const rendered = renderTable(headers, rows, rowLabel);
+    const rendered = renderTable(headers, rows, rowLabel, maxOutputChars, renderedChars);
     renderedChars += rendered.length;
     if (renderedChars > maxOutputChars) {
       throw new ToolkitError(
@@ -605,17 +833,14 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
   s = convertTables(s, rowLabel, outputBudget);
 
   // 6. Strip horizontal rules
-  s = s.replace(/^\s*(?:---+|\*\*\*+|___+)\s*$/gm, '');
+  s = stripHorizontalRules(s);
 
   // 7. Headings: '# Title' -> '*Title*' (bold). Use placeholder for safety.
-  s = s.replace(
-    /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/gm,
-    (_m: string, title: string): string => `${BOLD}${title.trim()}${BOLD}`,
-  );
+  s = convertHeadings(s);
 
   // 8. Blockquotes: '> text' -> '> text' (WhatsApp shows it as plain text)
   // Leave as-is; just unwrap leading '> ' so it reads naturally
-  s = s.replace(/^\s*>\s?/gm, '');
+  s = unwrapBlockquotes(s);
 
   // 9. Bold: **x** or __x__ -> placeholder so we don't double-process
   s = s.replace(
@@ -646,16 +871,16 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
 
   // 12. Ordered lists: keep "1. " etc. WhatsApp keeps them as plain text.
   // Unordered lists with *, + -> '- ' (WhatsApp accepts '- ')
-  s = s.replace(/^(\s*)[*+]\s+/gm, '$1- ');
+  s = normalizeListMarkers(s);
 
   // 13. Task list checkboxes [ ] / [x] -> Unicode boxes
-  s = s.replace(/^(\s*-\s+)\[\s]\s+/gm, '$1☐ ');
+  s = convertTaskCheckboxes(s, false);
   // Toolkit fix during extraction: Toolbay's original was `\[xX]\s+` — `xX`
   // are two literal characters, not a class, and there is no closing bracket,
   // so the rule only ever matched the literal line "- [xX] ..." and real
-  // "- [x] done" shipped untouched. `\[\s]` above works by accident because
-  // the class there happens to contain the closing bracket.
-  s = s.replace(/^(\s*-\s+)\[[xX]\]\s+/gm, '$1☑ ');
+  // "- [x] done" shipped untouched. The scanner below requires the closing
+  // bracket, which is the documented divergence (QUIRKS.md #5).
+  s = convertTaskCheckboxes(s, true);
 
   // 14. Convert placeholders back to WhatsApp markers
   s = s
@@ -671,7 +896,22 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
     .map((part: string, i: number): string => (i % 2 === 1 ? `~${part}~` : part))
     .join('');
 
-  // 15. Restore code
+  // 15. Restore code. The budget is checked BEFORE the expansion allocates:
+  // every placeholder is about to be replaced by its body plus backticks, and
+  // the bodies were pulled out of `s` at step 1 — the restored document can be
+  // far larger than the string being replaced into. The bound is conservative
+  // (it counts each body plus its full backtick delimiters against the current
+  // length); the exact check at the end of the function still applies.
+  let expansionChars = s.length;
+  for (const body of codeBlocks) expansionChars += body.length + 6;
+  for (const body of inlineCodes) expansionChars += body.length + 2;
+  if (expansionChars > outputBudget) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `Converted output exceeds the limit of ${outputBudget} characters.`,
+      { details: { outputChars: expansionChars, maxOutputChars: outputBudget } },
+    );
+  }
   s = s.replace(
     new RegExp(`${CODEI}(\\d+)${CODEI}`, 'g'),
     (_m: string, idx: string): string => `\`${inlineCodes[+idx]}\``,
