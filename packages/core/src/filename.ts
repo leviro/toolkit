@@ -107,7 +107,32 @@ export function sanitizeFilename(
  * Written as a scan rather than a character-class regex on purpose: the class
  * would have to contain literal control characters, which is unreadable in a
  * diff and easy to mangle in an editor that trims them.
+ *
+ * The leading/trailing `[\s.]` trims are scans too, not `/^[\s.]+/` and
+ * `/[\s.]+$/`: CodeQL's js/polynomial-redos is right about the anchored pair —
+ * on a string of n tabs followed by a non-matching character, the engine tries
+ * every start position inside the tab run and backtracks each one in O(n), so
+ * `/[\s.]+$/` is O(n²). The scans below are linear by construction.
  */
+const TRIMMABLE = (ch: string): boolean => ch === '.' || /\s/.test(ch);
+
+/**
+ * Leading dots hide the file on Unix; the trailing trim exists because trailing
+ * dots and spaces are silently dropped by Windows, which turns two distinct
+ * names into one. Both trims cover whitespace and dots in a single linear scan.
+ */
+function trimLeadingDotsAndSpace(value: string): string {
+  let start = 0;
+  while (start < value.length && TRIMMABLE(value[start]!)) start++;
+  return start === 0 ? value : value.slice(start);
+}
+
+function trimTrailingDotsAndSpace(value: string): string {
+  let end = value.length;
+  while (end > 0 && TRIMMABLE(value[end - 1]!)) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function tidy(value: string): string {
   let out = '';
   for (const ch of value) {
@@ -115,20 +140,13 @@ function tidy(value: string): string {
     const isControl = code < 0x20 || (code >= 0x7f && code <= 0x9f);
     out += isControl || RESERVED.has(ch) ? ' ' : ch;
   }
-  return (
-    out
-      .replace(/\s+/g, ' ')
-      // Leading dots hide the file on Unix; trailing dots and spaces are
-      // silently dropped by Windows, which turns two distinct names into one.
-      .replace(/^[\s.]+/, '')
-      .replace(/[\s.]+$/, '')
-  );
+  return trimTrailingDotsAndSpace(trimLeadingDotsAndSpace(out.replace(/\s+/g, ' ')));
 }
 
 /** Cap the stem well short of any filesystem's per-name limit. */
 function clamp(stem: string): string {
   if (stem.length <= MAX_STEM) return stem;
-  return stem.slice(0, MAX_STEM).replace(/[\s.]+$/, '');
+  return trimTrailingDotsAndSpace(stem.slice(0, MAX_STEM));
 }
 
 function normaliseExt(ext: string): string {
