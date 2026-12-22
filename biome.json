@@ -1,7 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/coverage", "!fixtures/adversarial/out", "!scripts/.tmp"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/coverage",
+      "!fixtures/adversarial/out",
+      "!scripts/.tmp",
+      "!.changeset"
+    ]
   },
   "formatter": {
     "enabled": true,
