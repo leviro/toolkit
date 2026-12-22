@@ -12,6 +12,12 @@ const convert = (md: string) => markdownToWhatsapp(md, { rowLabel: label });
  */
 function legacySteps234(md: string): string {
   let s = md;
+  // Test-harness only: this mirrors the LEGACY regex verbatim for
+  // differential comparison, and its output is WhatsApp plain text, never
+  // HTML — a `<script` without `>` survives as literal characters the
+  // recipient's chat app renders as text. The production scanner
+  // (stripHtmlTags) has the same behaviour, pinned as a quirk in QUIRKS.md.
+  // codeql[js/incomplete-multi-character-sanitization]
   s = s.replace(/<\/?[a-zA-Z][^>]*>/g, '');
   s = s.replace(/!\[[^\]]*]\([^)]*\)/g, '');
   s = s.replace(
