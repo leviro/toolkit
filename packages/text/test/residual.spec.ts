@@ -25,8 +25,7 @@ function legacySteps234(md: string): string {
   // HTML — a `<script` without `>` survives as literal characters the
   // recipient's chat app renders as text. The production scanner
   // (stripHtmlTags) has the same behaviour, pinned as a quirk in QUIRKS.md.
-  // codeql[js/incomplete-multi-character-sanitization]
-  s = s.replace(/<\/?[a-zA-Z][^>]*>/g, '');
+  s = s.replace(/<\/?[a-zA-Z][^>]*>/g, ''); // codeql[js/incomplete-multi-character-sanitization]
   s = s.replace(/!\[[^\]]*]\([^)]*\)/g, '');
   s = s.replace(
     /\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
