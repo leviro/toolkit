@@ -44,6 +44,11 @@ if (!coreTarball) throw new Error(`core tarball not found among: ${tarballs.join
 const coreTgz = join(PACK_DIR, coreTarball);
 console.log(`packed: ${coreTarball}`);
 
+const textTarball = tarballs.find((f) => f.startsWith('leviro-toolkit-text-'));
+if (!textTarball) throw new Error(`text tarball not found among: ${tarballs.join(', ')}`);
+const textTgz = join(PACK_DIR, textTarball);
+console.log(`packed: ${textTarball}`);
+
 const work = mkdtempSync(join(tmpdir(), 'toolkit-smoke-'));
 
 try {
@@ -86,6 +91,35 @@ console.log('ESM consumer OK');
   const esmOut = sh('node', ['index.mjs'], { cwd: esmDir });
   console.log(`  ${esmOut.trim()}`);
 
+  // text package, ESM: depends on core via the packed tarballs.
+  writeFileSync(
+    join(esmDir, 'text.mjs'),
+    `import { markdownToWhatsapp, removeTashkeel, normalizeArabic, normalizeDigits, detectScript, countTextStats } from '@leviro/toolkit-text';
+import { ToolkitError } from '@leviro/toolkit-core';
+import assert from 'node:assert';
+
+assert.equal(
+  markdownToWhatsapp('| A | B |\\n|---|---|\\n| 1 | 2 |', { rowLabel: (n) => \`عنصر \${n}\` }),
+  '*عنصر 1*\\n- A: 1\\n- B: 2',
+);
+assert.equal(removeTashkeel('السَّلَامُ عَلَيْكُمْ'), 'السلام عليكم');
+assert.equal(normalizeArabic('الإدارة'), normalizeArabic('الادارة'));
+assert.equal(normalizeDigits('٢٠٢١'), '2021');
+assert.equal(detectScript('مرحبا React 2026'), 'mixed');
+const stats = countTextStats('Hello world.\\n\\nSecond para.');
+assert.equal(stats.words, 4);
+assert.equal(stats.paragraphs, 2);
+assert.throws(() => countTextStats('x'.repeat(600), { maxChars: 100 }), (e) => e instanceof ToolkitError && e.code === 'LIMIT_EXCEEDED');
+
+console.log('text ESM consumer OK');
+`,
+  );
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, textTgz], {
+    cwd: esmDir,
+  });
+  const textEsmOut = sh('node', ['text.mjs'], { cwd: esmDir });
+  console.log(`  ${textEsmOut.trim()}`);
+
   // --- 2. Node CJS consumer -------------------------------------------------
   const cjsDir = join(work, 'cjs');
   mkdirSafe(cjsDir);
@@ -93,6 +127,7 @@ console.log('ESM consumer OK');
   writeFileSync(
     join(cjsDir, 'index.cjs'),
     `const { ToolkitError, toUint8Array, sniffFormat, sanitizeFilename } = require('@leviro/toolkit-core');
+const { markdownToWhatsapp, removeTashkeel, detectScript, countTextStats } = require('@leviro/toolkit-text');
 const assert = require('node:assert');
 
 (async () => {
@@ -105,11 +140,21 @@ const assert = require('node:assert');
   assert.equal(sniffFormat(bytes).category, 'png');
   assert.equal(sanitizeFilename('تقرير.docx', { ext: '.docx' }), 'تقرير.docx');
 
+  assert.equal(removeTashkeel('مُحَمَّدٌ'), 'محمد');
+  assert.equal(detectScript('Hello world'), 'en');
+  assert.equal(countTextStats('one two three').words, 3);
+  assert.equal(
+    markdownToWhatsapp('# Title', { rowLabel: (n) => 'Item ' + n }),
+    '*Title*',
+  );
+
   console.log('CJS consumer OK');
 })().catch((e) => { console.error(e); process.exit(1); });
 `,
   );
-  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz], { cwd: cjsDir });
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, textTgz], {
+    cwd: cjsDir,
+  });
   const cjsOut = sh('node', ['index.cjs'], { cwd: cjsDir });
   console.log(`  ${cjsOut.trim()}`);
 
@@ -120,18 +165,26 @@ const assert = require('node:assert');
   writeFileSync(
     join(seaDir, 'entry.mjs'),
     `import { ToolkitError, sniffFormat, sanitizeFilename, createAbortContext } from '@leviro/toolkit-core';
+import { markdownToWhatsapp, removeTashkeel, normalizeDigits } from '@leviro/toolkit-text';
 const ctx = createAbortContext({ timeoutMs: 5000 });
 const bytes = new TextEncoder().encode('%PDF-1.7');
 if (sniffFormat(bytes).category !== 'pdf') throw new Error('sniff failed');
 if (sanitizeFilename('خ.pdf', { ext: '.pdf' }) !== 'خ.pdf') throw new Error('sanitize failed');
 if (!(new ToolkitError('TIMEOUT', 'x') instanceof ToolkitError)) throw new Error('error failed');
+if (removeTashkeel('السَّلَامُ') !== 'السلام') throw new Error('tashkeel failed');
+if (normalizeDigits('٢٠٢٦') !== '2026') throw new Error('digits failed');
+if (!markdownToWhatsapp('| A |\\n|---|\\n| 1 |', { rowLabel: (n) => 'Item ' + n }).includes('Item 1')) throw new Error('whatsapp failed');
 ctx.cleanup();
 console.log('SEA bundle OK');
 `,
   );
-  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, 'esbuild'], {
-    cwd: seaDir,
-  });
+  run(
+    'npm',
+    ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, textTgz, 'esbuild'],
+    {
+      cwd: seaDir,
+    },
+  );
   // The esbuild bin inside a pnpm-installed project can be the raw native
   // binary, not the JS shim — invoke the workspace root's copy directly.
   execFileSync(

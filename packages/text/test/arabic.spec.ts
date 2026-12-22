@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import {
+  arabicLetterRatio,
+  detectScript,
+  normalizeArabic,
+  normalizeDigits,
+  removeTashkeel,
+} from '../src/arabic.js';
+
+describe('detectScript', () => {
+  it('detects pure Arabic', () => {
+    expect(detectScript('مرحبا بالعالم هذا نص عربي')).toBe('ar');
+  });
+
+  it('detects pure English', () => {
+    expect(detectScript('Hello world, this is plain English text')).toBe('en');
+  });
+
+  it('detects mixed Arabic prose over Latin technology names', () => {
+    // The Gulf-market CV case: Arabic sentences dotted with Latin tech names.
+    expect(detectScript('استخدمت React و TypeScript و AWS في تطوير الـ dashboard بالكامل')).toBe(
+      'mixed',
+    );
+  });
+
+  it('returns unknown when there are no letters at all', () => {
+    expect(detectScript('12345 !!! --- ٢٠٢٦')).toBe('unknown');
+    expect(detectScript('')).toBe('unknown');
+  });
+
+  it('digits and punctuation do not count toward the ratio', () => {
+    // A table of numbers is not a language.
+    expect(arabicLetterRatio('١٢٣ ٤٥٦ !!! ---')).toBeNull();
+    expect(detectScript('1000 2000 3000')).toBe('unknown');
+  });
+
+  it('respects the ratio thresholds at the boundaries', () => {
+    // 7/10 Arabic letters → ar (>= 0.7).
+    expect(detectScript('ععععععععabd')).toBe('ar');
+    // 1/10 Arabic letters → en (<= 0.15).
+    expect(detectScript('abcdefghijع')).toBe('en');
+    // 5/10 → mixed.
+    expect(detectScript('عععععabcde')).toBe('mixed');
+  });
+
+  it('enforces the input limit', () => {
+    expect(() => detectScript('ن'.repeat(100), { maxChars: 50 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+});
+
+describe('normalizeDigits', () => {
+  it('rewrites Arabic-Indic digits as ASCII', () => {
+    expect(normalizeDigits('السنة ٢٠٢١')).toBe('السنة 2021');
+  });
+
+  it('rewrites Extended (Persian) digits as ASCII too', () => {
+    expect(normalizeDigits('۱۲۳۴۵۶۷۸۹۰')).toBe('1234567890');
+  });
+
+  it('mixes both ranges and leaves ASCII untouched', () => {
+    expect(normalizeDigits('٢٠٢٦-2021۱')).toBe('2026-20211');
+  });
+
+  it('is a no-op on digit-free text', () => {
+    expect(normalizeDigits('مرحبا React!')).toBe('مرحبا React!');
+  });
+});
+
+describe('normalizeArabic', () => {
+  it('strips tashkeel and tatweel', () => {
+    expect(normalizeArabic('السَّلَامُ')).toBe('السلام');
+    expect(normalizeArabic('عــربـي')).toBe('عربي');
+  });
+
+  it('folds alef variants, alef maqsura, and ta marbuta', () => {
+    expect(normalizeArabic('أحمد إبراهيم آيةٱ')).toBe('احمد ابراهيم ايهٱ'.replace('ٱ', 'ا'));
+    expect(normalizeArabic('مصطفى')).toBe('مصطفي');
+    expect(normalizeArabic('الإدارة')).toBe('الاداره');
+    expect(normalizeArabic('الادارة')).toBe('الاداره');
+  });
+
+  it('makes OCR variants match', () => {
+    expect(normalizeArabic('مستشفي')).toBe(normalizeArabic('مستشفى'));
+    expect(normalizeArabic('محمد')).toBe(normalizeArabic('مُحَمَّد'));
+  });
+
+  it('leaves Latin and digits alone', () => {
+    expect(normalizeArabic('React 2026')).toBe('React 2026');
+  });
+});
+
+describe('removeTashkeel', () => {
+  it('strips harakat, tanwin, shadda, sukun', () => {
+    expect(removeTashkeel('السَّلَامُ عَلَيْكُمْ')).toBe('السلام عليكم');
+    expect(removeTashkeel('مُحَمَّدٌ')).toBe('محمد');
+  });
+
+  it('keeps tatweel by default (mirrors the Toolbay component toggle)', () => {
+    expect(removeTashkeel('عــربـي')).toBe('عــربـي');
+  });
+
+  it('strips tatweel on request', () => {
+    expect(removeTashkeel('عــربـي', { tatweel: true })).toBe('عربي');
+  });
+
+  it('does not fold letter variants — that is normalizeArabic’s job', () => {
+    expect(removeTashkeel('الإدارة')).toBe('الإدارة');
+    expect(removeTashkeel('مصطفى')).toBe('مصطفى');
+  });
+
+  it('is a no-op on Latin text and empty input', () => {
+    expect(removeTashkeel('Hello World')).toBe('Hello World');
+    expect(removeTashkeel('')).toBe('');
+  });
+});

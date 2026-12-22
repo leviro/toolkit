@@ -15,7 +15,7 @@
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "typecheck": "pnpm -r --filter \"./packages/*\" typecheck",
-    "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm --filter @leviro/toolkit-core size && pnpm test:consumer && pnpm test:browser",
+    "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm --filter @leviro/toolkit-core size && pnpm --filter @leviro/toolkit-text size && pnpm test:consumer && pnpm test:browser",
     "audit": "pnpm audit --audit-level=high",
     "licenses": "node scripts/license-check.mjs",
     "changeset": "changeset",

@@ -11,6 +11,14 @@ import {
   ToolkitError,
   toUint8Array,
 } from '@leviro/toolkit-core';
+import {
+  countTextStats,
+  detectScript,
+  markdownToWhatsapp,
+  normalizeArabic,
+  normalizeDigits,
+  removeTashkeel,
+} from '@leviro/toolkit-text';
 
 const results = [];
 function check(name, fn) {
@@ -23,6 +31,12 @@ function check(name, fn) {
 }
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
+}
+function assertEqual(actual, expected, msg) {
+  if (actual !== expected)
+    throw new Error(
+      `${msg ?? 'mismatch'}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`,
+    );
 }
 
 const enc = new TextEncoder();
@@ -137,6 +151,37 @@ check('timeout composition fires TIMEOUT', () => {
   const ctx = createAbortContext({ timeoutMs: 10 });
   assert(!ctx.signal.aborted, 'not yet');
   ctx.cleanup();
+});
+
+check('toolkit-text: WhatsApp table conversion in browser', () => {
+  const out = markdownToWhatsapp('| المنتج | السعر |\n|---|---|\n| قمح | ١٠٠ |', {
+    rowLabel: (n) => `البند ${n}`,
+  });
+  assert(out.includes('*البند 1*\n- المنتج: قمح\n- السعر: ١٠٠'), out);
+  assert(!out.includes('|'), 'pipes remain');
+});
+
+check('toolkit-text: Arabic helpers', () => {
+  assertEqual(removeTashkeel('السَّلَامُ عَلَيْكُمْ'), 'السلام عليكم');
+  assertEqual(normalizeArabic('الإدارة'), normalizeArabic('الادارة'));
+  assertEqual(normalizeDigits('٢٠٢١'), '2021');
+  assertEqual(detectScript('Hello world'), 'en');
+  assertEqual(detectScript('مرحبا React 2026'), 'mixed');
+  assertEqual(detectScript('123 !!!'), 'unknown');
+});
+
+check('toolkit-text: stats + limits', () => {
+  const stats = countTextStats('Hello world.\n\nSecond para.');
+  assertEqual(stats.words, 4);
+  assertEqual(stats.paragraphs, 2);
+  assertEqual(stats.sentences, 2);
+  let code = null;
+  try {
+    countTextStats('x'.repeat(600), { maxChars: 100 });
+  } catch (e) {
+    code = e.code;
+  }
+  assertEqual(code, 'LIMIT_EXCEEDED');
 });
 
 // Async tail: Blob + real timeout abort.

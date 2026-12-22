@@ -67,6 +67,7 @@ execFileSync(
     '--platform=browser',
     '--target=chrome116',
     `--alias:@leviro/toolkit-core=${join(ROOT, 'packages', 'core', 'dist', 'index.mjs')}`,
+    `--alias:@leviro/toolkit-text=${join(ROOT, 'packages', 'text', 'dist', 'index.mjs')}`,
     `--outfile=${bundle}`,
   ],
   { cwd: ROOT, stdio: 'inherit' },

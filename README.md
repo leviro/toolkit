@@ -9,6 +9,7 @@ Zero-dependency-first TypeScript toolkit extracted from [Leviro Toolbay](https:/
 | Package                                   | Version | Deps     | Contents                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@leviro/toolkit-core`](./packages/core) | 0.1.0   | **none** | `ToolkitError` + stable error codes, `toUint8Array` binary contract, `sniffFormat` magic bytes, ZIP-bomb / Zip Slip / ZIP64 / office-polyglot guards (`inspectZip`, `assertSafeArchive`, `assertOfficeArchive`), `sanitizeFilename`, abort/timeout/progress contracts, `ToolDescriptor` types. |
+| [`@leviro/toolkit-text`](./packages/text) | 0.1.0   | core     | `markdownToWhatsapp` (locale-neutral table blocks), `removeTashkeel`, `normalizeArabic`, `normalizeDigits`, `detectScript`/`arabicLetterRatio`, `countTextStats`.                                                                                                                              |
 
 ## Install
 

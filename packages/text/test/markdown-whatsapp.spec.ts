@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest';
+import { markdownToWhatsapp } from '../src/markdown-whatsapp.js';
+
+/**
+ * Regression suite ported from Toolbay's `scripts/markdown-whatsapp.test.mjs`
+ * (31 executable cases; its two Toolbay-UI-wiring cases — component source
+ * scan and next-intl message check — do not apply to a pure package).
+ * Expected outputs are the literals Toolbay's suite pins, so any behavioral
+ * drift in the port shows up here as a diff.
+ */
+
+const label = (n: number) => `Item ${n}`;
+const convert = (md: string) => markdownToWhatsapp(md, { rowLabel: label });
+
+const TABLE = [
+  '| Name | Price | Stock |',
+  '|------|------:|------:|',
+  '| iPhone | 1000 | 5 |',
+  '| Samsung | 800 | 3 |',
+].join('\n');
+
+describe('markdownToWhatsapp — the shape the feature exists to produce', () => {
+  it('a table becomes one labelled block per data row', () => {
+    expect(convert(TABLE)).toBe(
+      [
+        '*Item 1*',
+        '- Name: iPhone',
+        '- Price: 1000',
+        '- Stock: 5',
+        '',
+        '*Item 2*',
+        '- Name: Samsung',
+        '- Price: 800',
+        '- Stock: 3',
+      ].join('\n'),
+    );
+  });
+
+  it('the header row labels the values and is never itself a block', () => {
+    const out = convert(TABLE);
+    expect(out.match(/- Name:/g)).toHaveLength(2);
+    expect(out).not.toContain('- Name: Name');
+    expect(out).not.toContain('|');
+  });
+
+  it('the block heading is WhatsApp bold, not italic', () => {
+    const out = convert(TABLE);
+    expect(out).toContain('*Item 1*');
+    expect(out).not.toContain('_Item 1_');
+  });
+
+  it('numbering restarts for each table in a document', () => {
+    const two = `${TABLE}\n\nSome prose.\n\n| City |\n|------|\n| Cairo |`;
+    const out = convert(two);
+    expect(out).toContain('*Item 1*\n- Name: iPhone');
+    expect(out).toContain('*Item 1*\n- City: Cairo');
+    expect(out.match(/\*Item 1\*/g)).toHaveLength(2);
+  });
+
+  it('the row label is the caller’s, so the block heading can be localised', () => {
+    const out = markdownToWhatsapp(TABLE, { rowLabel: (n) => `عنصر ${n}` });
+    expect(out).toContain('*عنصر 1*');
+    expect(out).toContain('*عنصر 2*');
+    expect(out).not.toContain('Item');
+  });
+});
+
+describe('markdownToWhatsapp — what is and is not a table', () => {
+  it('every alignment syntax is recognised as a delimiter row, never as data', () => {
+    for (const delimiter of [
+      '|---|---|',
+      '| --- | --- |',
+      '|:---|---:|',
+      '|:---:|:---:|',
+      '| :--- | ---: |',
+      '|-|-|',
+    ]) {
+      const out = convert(`| A | B |\n${delimiter}\n| 1 | 2 |`);
+      expect(out).toBe('*Item 1*\n- A: 1\n- B: 2');
+    }
+  });
+
+  it('a table without the outer pipes is still a table', () => {
+    expect(convert('A | B\n--- | ---\n1 | 2')).toBe('*Item 1*\n- A: 1\n- B: 2');
+  });
+
+  it('a single-column table works', () => {
+    expect(convert('| City |\n|------|\n| Cairo |\n| Dubai |')).toBe(
+      '*Item 1*\n- City: Cairo\n\n*Item 2*\n- City: Dubai',
+    );
+  });
+
+  it('a horizontal rule is not a delimiter row', () => {
+    expect(convert('Before\n\n---\n\nAfter')).toBe('Before\n\nAfter');
+  });
+
+  it('a setext heading underline is not a delimiter row', () => {
+    const out = convert('Title\n---\nBody');
+    expect(out).toContain('Title');
+    expect(out).toContain('Body');
+    expect(out).not.toContain('Item 1');
+  });
+
+  it('prose containing a pipe is left alone', () => {
+    const md = 'Run `a | b` in the shell.\nIt pipes a into b.';
+    expect(convert(md)).toBe('Run `a | b` in the shell.\nIt pipes a into b.');
+  });
+
+  it('a header and delimiter with no data rows leaves nothing behind', () => {
+    expect(convert('Before\n\n| A | B |\n|---|---|\n\nAfter')).toBe('Before\n\nAfter');
+  });
+});
+
+describe('markdownToWhatsapp — cell edge cases', () => {
+  it('an empty cell contributes no line rather than a dangling label', () => {
+    const out = convert('| Name | Price | Stock |\n|---|---|---|\n| iPhone |  | 5 |');
+    expect(out).toBe('*Item 1*\n- Name: iPhone\n- Stock: 5');
+    expect(out).not.toContain('- Price:');
+  });
+
+  it('a row whose cells are all empty takes no block and no number', () => {
+    const out = convert('| A | B |\n|---|---|\n| 1 | 2 |\n|  |  |\n| 3 | 4 |');
+    expect(out).toBe('*Item 1*\n- A: 1\n- B: 2\n\n*Item 2*\n- A: 3\n- B: 4');
+  });
+
+  it('a value with no header is emitted without a label', () => {
+    expect(convert('| A |\n|---|\n| 1 | 2 |')).toBe('*Item 1*\n- A: 1\n- 2');
+  });
+
+  it('a row shorter than the header only reports the cells it has', () => {
+    expect(convert('| A | B | C |\n|---|---|---|\n| 1 | 2 |')).toBe('*Item 1*\n- A: 1\n- B: 2');
+  });
+
+  it('an empty header cell leaves its value unlabelled', () => {
+    expect(convert('| A |  |\n|---|---|\n| 1 | 2 |')).toBe('*Item 1*\n- A: 1\n- 2');
+  });
+
+  it('an escaped pipe stays inside its cell', () => {
+    const out = convert('| Cmd | Note |\n|---|---|\n| a \\| b | pipes |');
+    expect(out).toBe('*Item 1*\n- Cmd: a | b\n- Note: pipes');
+  });
+
+  it('surrounding whitespace in cells is trimmed', () => {
+    expect(convert('|  A  |   B |\n|---|---|\n|   1 | 2   |')).toBe('*Item 1*\n- A: 1\n- B: 2');
+  });
+});
+
+describe('markdownToWhatsapp — pipeline neighbours', () => {
+  it('Markdown inside a cell is still converted', () => {
+    const out = convert('| Item | Note |\n|---|---|\n| **Tea** | ~~gone~~ |');
+    expect(out).toBe('*Item 1*\n- Item: *Tea*\n- Note: ~gone~');
+  });
+
+  it('a link inside a cell collapses to its URL', () => {
+    const out = convert('| Doc |\n|---|\n| [read](https://example.com/d) |');
+    expect(out).toBe('*Item 1*\n- Doc: https://example.com/d');
+  });
+
+  it('inline code inside a cell survives intact', () => {
+    const out = convert('| Cmd |\n|---|\n| `npm i` |');
+    expect(out).toBe('*Item 1*\n- Cmd: `npm i`');
+  });
+
+  it('a table between paragraphs keeps both, separated by one blank line', () => {
+    const out = convert(`Before\n\n${TABLE}\n\nAfter`);
+    expect(out.startsWith('Before\n\n*Item 1*')).toBe(true);
+    expect(out.endsWith('- Stock: 3\n\nAfter')).toBe(true);
+    expect(/\n{3,}/.test(out)).toBe(false);
+  });
+
+  it('a table inside a fenced code block is left as source', () => {
+    const md = '```md\n| A |\n|---|\n| 1 |\n```';
+    expect(convert(md)).toBe(md);
+  });
+});
+
+describe('markdownToWhatsapp — everything outside tables is unchanged', () => {
+  it('headings, emphasis, lists and quotes are unaffected', () => {
+    const md = [
+      '# Title',
+      '',
+      'Some **bold** and *italic* and ~~struck~~ text.',
+      '',
+      '* one',
+      '+ two',
+      '',
+      '> quoted',
+    ].join('\n');
+    // The two blank lines that disappear are pre-existing Toolbay pipeline
+    // quirks, pinned here so a future rule change is a diff, not a surprise.
+    expect(convert(md)).toBe(
+      [
+        '*Title*',
+        'Some *bold* and _italic_ and ~struck~ text.',
+        '',
+        '- one',
+        '- two',
+        'quoted',
+      ].join('\n'),
+    );
+  });
+
+  it('images and inline HTML are still stripped', () => {
+    expect(convert('<div class="x">kept</div>\n\n![alt](a.png)').trim()).toBe('kept');
+  });
+
+  it('empty input converts to empty output', () => {
+    expect(convert('')).toBe('');
+  });
+});
+
+describe('markdownToWhatsapp — Toolkit additions', () => {
+  it('task list checkboxes become Unicode boxes', () => {
+    expect(convert('- [ ] todo\n- [x] done')).toBe('- ☐ todo\n- ☑ done');
+  });
+
+  it('links collapse to bare URLs; angle-bracket autolinks are stripped as HTML', () => {
+    expect(convert('See [docs](https://example.com) now')).toBe('See https://example.com now');
+    // Toolbay pipeline order, pinned: the HTML-tag strip (step 2) runs before
+    // the autolink rule (step 4), so `<https://x>` is removed as a tag and the
+    // line goes empty. WhatsApp auto-links bare URLs anyway; consumers who
+    // want the URL preserved should not wrap it in angle brackets.
+    expect(convert('<https://example.com/a>')).toBe('');
+  });
+
+  it('reference-style links keep their text', () => {
+    expect(convert('Read [the guide][g]\n\n[g]: https://example.com')).toBe('Read the guide');
+  });
+
+  it('oversized input throws LIMIT_EXCEEDED before processing', () => {
+    expect(() =>
+      markdownToWhatsapp('x'.repeat(1000), { rowLabel: label, maxChars: 500 }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+  });
+
+  it('Arabic documents with Arabic row labels are locale-neutral end to end', () => {
+    const ar = [
+      '# التقرير',
+      '',
+      '| المنتج | السعر |',
+      '|---|---|',
+      '|قمح | ١٠٠ |',
+      '| أرز | ٢٥٠ |',
+    ].join('\n');
+    const out = markdownToWhatsapp(ar, { rowLabel: (n) => `البند ${n}` });
+    expect(out).toContain('*التقرير*');
+    expect(out).toContain('*البند 1*\n- المنتج: قمح\n- السعر: ١٠٠');
+    expect(out).toContain('*البند 2*');
+    expect(out).not.toMatch(/Item/);
+  });
+});
