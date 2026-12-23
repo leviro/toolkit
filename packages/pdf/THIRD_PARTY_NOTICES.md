@@ -35,6 +35,17 @@ misrepresented; altered versions marked; notice not removed from source
 distributions — satisfied by keeping this file in the tarball and source
 distribution unaltered).
 
+pako is a port of the zlib compression library, and the Zlib declaration
+carries the copyright of that original work:
+
+```
+Copyright (C) 1995-2017 Jean-loup Gailly and Mark Adler
+```
+
+Both copyright holders are attributed here per the upstream zlib notice;
+pako's own copyright ("Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei
+Tuputcyn") is attributed in the table above.
+
 ## MIT License text (applies to pdf-lib, @pdf-lib/standard-fonts, @pdf-lib/upng)
 
 ```

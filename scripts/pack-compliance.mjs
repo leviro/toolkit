@@ -91,10 +91,12 @@ const EXPECTED_NOTICES = {
     'pako',
     '1.0.11',
     'Vitaly Puzrin and Andrei Tuputcyn',
-    // pako declares "(MIT AND Zlib)" — BOTH license texts must ship.
+    // pako declares "(MIT AND Zlib)" — BOTH license texts AND both copyright
+    // attributions must ship (zlib: Jean-loup Gailly and Mark Adler).
     '(MIT AND Zlib)',
     'This software is provided',
     'Altered source versions must be plainly marked as such',
+    'Jean-loup Gailly and Mark Adler',
     // tslib — 0BSD
     'tslib',
     '1.14.1',
