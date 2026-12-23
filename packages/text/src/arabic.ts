@@ -129,11 +129,26 @@ export function normalizeForMatching(text: string, options?: { maxChars?: number
  * keywords. `+`, `#` and `.` are kept inside tokens (hashtags, tech terms,
  * dotted identifiers) and only stripped from token edges.
  */
+/**
+ * Strip leading/trailing dots from a token — the linear replacement for
+ * `w.replace(/^[.]+|[.]+$/g, '')`, which CodeQL correctly flags as slow:
+ * `[.]+$` re-scans the dot run to the end from every start position, so a
+ * token like `a..........` (dots ARE token-internal here) costs O(k²).
+ * Same output, single forward scan per edge.
+ */
+function stripEdgeDots(w: string): string {
+  let start = 0;
+  let end = w.length;
+  while (start < end && w[start] === '.') start += 1;
+  while (end > start && w[end - 1] === '.') end -= 1;
+  return start === 0 && end === w.length ? w : w.slice(start, end);
+}
+
 export function tokenize(text: string, options?: { maxChars?: number }): string[] {
   enforceCharLimit(text, options?.maxChars);
   return normalizeForMatching(text, options)
     .split(/[^\p{L}\p{N}+#.]+/u)
-    .map((w) => w.replace(/^[.]+|[.]+$/g, ''))
+    .map(stripEdgeDots)
     .filter((w) => w.length > 0);
 }
 

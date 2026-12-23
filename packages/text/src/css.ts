@@ -31,14 +31,43 @@ export interface CssOptions {
 }
 
 /**
+ * Remove complete block comments — the linear replacement for the lazy
+ * regex `/\/\*[\s\S]*?\*\//g`, which CodeQL flags as slow: on input like
+ * `/*` + `a/*`.repeat(n) (no closing marker) the lazy quantifier scans to
+ * the end from EVERY `/*` start, an O(n²) DoS on server-side use.
+ *
+ * Semantics are identical to the regex, including the documented edge case:
+ * an unterminated comment is KEPT (the regex never matches it).
+ */
+function stripCssComments(css: string): string {
+  if (!css.includes('/*')) return css;
+  const chunks: string[] = [];
+  let i = 0;
+  for (;;) {
+    const open = css.indexOf('/*', i);
+    if (open === -1) {
+      chunks.push(css.slice(i));
+      break;
+    }
+    chunks.push(css.slice(i, open));
+    const close = css.indexOf('*/', open + 2);
+    if (close === -1) {
+      chunks.push(css.slice(open)); // unterminated: kept, regex parity
+      break;
+    }
+    i = close + 2;
+  }
+  return chunks.join('');
+}
+
+/**
  * Minify CSS: strip comments, collapse whitespace, tighten around `: ; { } ,`.
  */
 export function minifyCss(css: string, options?: CssOptions): string {
   requireString(css, 'css');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(css, limits, 'minifyCss input');
-  const out = css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+  const out = stripCssComments(css)
     .replace(/\s+/g, ' ')
     .replace(/\s*([:;{},])\s*/g, '$1')
     .replace(/;}/g, '}')
@@ -71,7 +100,10 @@ export function beautifyCss(css: string, options?: CssOptions): string {
   const trimTrailing = () => {
     while (chunks.length > 0) {
       const last = chunks[chunks.length - 1] as string;
-      const trimmed = last.replace(/\s+$/, '');
+      // trimEnd, not /\s+$/ — the regex form is flagged as slow on long
+      // whitespace runs (re-scan from every position); trimEnd is a single
+      // scan with the same semantics on the whitespace set \s defines.
+      const trimmed = last.trimEnd();
       if (trimmed === '') chunks.pop();
       else {
         chunks[chunks.length - 1] = trimmed;

@@ -99,11 +99,89 @@ const NEWLINE_BEFORE = new Set([
 
 const INDENT_AFTER = new Set(['AND', 'OR', 'ON', 'WHEN']);
 
-/** Split SQL into words/strings/comments/punctuation, preserving quoted literals. */
+const PUNCTUATION = new Set(['(', ')', ',', ';']);
+
+function isWordBreak(c: string): boolean {
+  return /\s/.test(c) || PUNCTUATION.has(c);
+}
+
+/**
+ * Split SQL into words/strings/comments/punctuation, preserving quoted
+ * literals.
+ *
+ * Hand-rolled scanner, NOT the obvious one-regex version: the regex
+ * `'(?:[^']|'')*'|…|\/\*[\s\S]*?\*\/|…` is fine on well-formed SQL but
+ * quadratic on adversarial input — an unterminated `/*` makes the lazy
+ * comment branch scan to end-of-input from every `/*` start (CodeQL high
+ * finding). Every branch here is a single forward scan (indexOf or a bounded
+ * char loop), and the unterminated cases fall through to the word branch
+ * exactly where the regex's alternation would have: an unterminated quote or
+ * comment is tokenised as `[^\s(),;]+` from its start, same as the regex.
+ */
 function tokenize(sql: string): string[] {
   const tokens: string[] = [];
-  const re = /'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|--[^\n]*|\/\*[\s\S]*?\*\/|[(),;]|[^\s(),;]+/g;
-  for (let m = re.exec(sql); m !== null; m = re.exec(sql)) tokens.push(m[0]);
+  const n = sql.length;
+  let i = 0;
+  while (i < n) {
+    const c = sql[i] as string;
+    if (c === "'" || c === '"') {
+      // Quoted literal with doubled-quote escapes ('' / "").
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (sql[j] === c) {
+          if (sql[j + 1] === c) {
+            j += 2; // escaped quote: part of the literal
+            continue;
+          }
+          j += 1;
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        tokens.push(sql.slice(i, j));
+        i = j;
+        continue;
+      }
+      // Unterminated: fall through to the word branch (regex parity).
+    } else if (c === '`') {
+      const close = sql.indexOf('`', i + 1);
+      if (close !== -1) {
+        tokens.push(sql.slice(i, close + 1));
+        i = close + 1;
+        continue;
+      }
+    } else if (c === '-' && sql[i + 1] === '-') {
+      // Line comment: always terminates at \n or end of input.
+      const nl = sql.indexOf('\n', i);
+      const end = nl === -1 ? n : nl;
+      tokens.push(sql.slice(i, end));
+      i = end;
+      continue;
+    } else if (c === '/' && sql[i + 1] === '*') {
+      const close = sql.indexOf('*/', i + 2);
+      if (close !== -1) {
+        tokens.push(sql.slice(i, close + 2));
+        i = close + 2;
+        continue;
+      }
+      // Unterminated block comment: fall through to the word branch.
+    } else if (PUNCTUATION.has(c)) {
+      tokens.push(c);
+      i += 1;
+      continue;
+    } else if (/\s/.test(c)) {
+      i += 1;
+      continue;
+    }
+    // Word branch: [^\s(),;]+
+    let j = i;
+    while (j < n && !isWordBreak(sql[j] as string)) j += 1;
+    tokens.push(sql.slice(i, j));
+    i = j;
+  }
   return tokens;
 }
 
