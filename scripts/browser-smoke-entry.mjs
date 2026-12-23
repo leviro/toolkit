@@ -12,6 +12,18 @@ import {
   toUint8Array,
 } from '@leviro/toolkit-core';
 import {
+  convertData,
+  formatJson,
+  parseCsv,
+  parseXml,
+  parseYaml,
+  serializeCsv,
+} from '@leviro/toolkit-data';
+import { parseCsv as csvSubpath } from '@leviro/toolkit-data/csv';
+import { formatJson as jsonSubpath } from '@leviro/toolkit-data/json';
+import { parseXml as xmlSubpath } from '@leviro/toolkit-data/xml';
+import { parseYaml as yamlSubpath } from '@leviro/toolkit-data/yaml';
+import {
   countTextStats,
   decodeUnicodeEscapes,
   detectScript,
@@ -189,6 +201,59 @@ check('toolkit-text: unicode escape decoding in browser', () => {
   assertEqual(decodeUnicodeEscapes('\\u0627\\u0633\\u0627\\u0645\\u0629'), 'اسامة');
   assertEqual(decodeUnicodeEscapes('\\ud83d\\ude00'), '😀');
   assertEqual(decodeUnicodeEscapes('no escapes'), 'no escapes');
+});
+
+// ── toolkit-data in a real browser ─────────────────────────────────────────
+check('toolkit-data: format/minify with Arabic', () => {
+  assertEqual(formatJson('{"اسم":"أحمد"}', { minify: true }), '{"اسم":"أحمد"}');
+  assertEqual(jsonSubpath(' [1] ', { minify: true }), '[1]');
+});
+
+check('toolkit-data: CSV with Arabic, quotes, formula neutralisation', () => {
+  assertEqual(parseCsv('اسم,ملاحظة\nأحمد,"سطر\nثاني"')[0]['ملاحظة'], 'سطر\nثاني');
+  assertEqual(serializeCsv(csvSubpath('a\n=CMD()')), "a\n'=CMD()");
+  assertEqual(serializeCsv([{ a: -5 }], { neutralizeFormulas: false }), 'a\n-5');
+});
+
+check('toolkit-data: YAML merge keys + timestamp parity in browser', () => {
+  const merged = parseYaml('base: &b\n  x: 1\nd:\n  <<: *b\n  y: 2');
+  assertEqual(JSON.stringify(merged), '{"base":{"x":1},"d":{"x":1,"y":2}}');
+  assertEqual(yamlSubpath('d: 2026-12-23').d instanceof Date, true);
+});
+
+check('toolkit-data: XML entity expansion + cyclic rejection in browser', () => {
+  assertEqual(JSON.stringify(parseXml('<!DOCTYPE r [<!ENTITY n "42">]><r>&n;</r>')), '{"r":"42"}');
+  assertEqual(xmlSubpath('<r a="1"><i>x</i><i>y</i></r>').r.i.length, 2);
+  let code = null;
+  try {
+    parseXml('<!DOCTYPE r [<!ENTITY a "&a;">]><r>&a;</r>');
+  } catch (e) {
+    code = e.code;
+  }
+  assertEqual(code, 'MALFORMED_INPUT');
+});
+
+check('toolkit-data: convertData json↔yaml↔csv in browser', () => {
+  assertEqual(convertData('{"a":1}', 'json', 'yaml'), 'a: 1\n');
+  assertEqual(
+    convertData('id,n\n1,أحمد\n', 'csv', 'json'),
+    '[\n  {\n    "id": "1",\n    "n": "أحمد"\n  }\n]',
+  );
+});
+
+check('toolkit-data: alias bomb dies in browser, not the tab', () => {
+  let doc = 'a: &x ["s"]\n';
+  for (let i = 0; i < 24; i++) {
+    const ref = i === 0 ? 'x' : `y${i - 1}`;
+    doc += `b${i}: &y${i} [ *${ref}, *${ref} ]${i < 23 ? '\n' : ''}`;
+  }
+  let code = null;
+  try {
+    parseYaml(doc);
+  } catch (e) {
+    code = e.code;
+  }
+  assertEqual(code, 'LIMIT_EXCEEDED');
 });
 
 // Async tail: Blob + real timeout abort.

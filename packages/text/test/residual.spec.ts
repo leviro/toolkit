@@ -187,8 +187,11 @@ describe('markdownToWhatsapp — residual quadratic elimination (whitespace-heav
     const t2 = performance.now();
     convert(large);
     const t3 = performance.now();
-    // ×4 would be the old quadratic behaviour; allow ×3.5 for noise.
-    expect(t3 - t2).toBeLessThan(Math.max(3.5 * (t2 - t1), 50));
+    // ×4 would be the old quadratic behaviour; allow ×3.5 for noise. The
+    // floor absorbs machine noise on the small input (a slow laptop measured
+    // 57ms for the large one against the old 50ms floor); the old quadratic
+    // behaviour cost ~5s here, so any floor under a second still catches it.
+    expect(t3 - t2).toBeLessThan(Math.max(3.5 * (t2 - t1), 200));
   });
 
   it('list markers over 60k blank lines (was 9.3 s)', () => {

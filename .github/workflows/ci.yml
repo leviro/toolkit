@@ -36,6 +36,7 @@ jobs:
       - run: pnpm --filter @leviro/toolkit-core size
       - run: pnpm audit --audit-level=high
       - run: node scripts/license-check.mjs
+      - run: node scripts/sbom.mjs --check
 
   packaging:
     runs-on: ubuntu-latest

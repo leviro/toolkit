@@ -2,14 +2,15 @@
 
 Zero-dependency-first TypeScript toolkit extracted from [Leviro Toolbay](https://github.com/Abdodiab2005/leviro-toolbay). Simple functions, web-standards binary contracts (`Uint8Array`), dual ESM+CJS builds, browser and Node.js compatibility, defense-by-default input limits.
 
-**Status: Phase 0 (bootstrap).** Currently ships `@leviro/toolkit-core` only. Phase 1 (`toolkit-pdf`, `toolkit-data`, `toolkit-text`) is designed in the planning pack and not yet implemented.
+**Status: Phase 1 (in progress).** Currently ships `@leviro/toolkit-core`, `@leviro/toolkit-text`, and `@leviro/toolkit-data`. `toolkit-pdf` is designed in the planning pack and not yet implemented.
 
 ## Packages
 
-| Package                                   | Version | Deps     | Contents                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@leviro/toolkit-core`](./packages/core) | 0.1.0   | **none** | `ToolkitError` + stable error codes, `toUint8Array` binary contract, `sniffFormat` magic bytes, ZIP-bomb / Zip Slip / ZIP64 / office-polyglot guards (`inspectZip`, `assertSafeArchive`, `assertOfficeArchive`), `sanitizeFilename`, abort/timeout/progress contracts, `ToolDescriptor` types. |
-| [`@leviro/toolkit-text`](./packages/text) | 0.1.0   | core     | `markdownToWhatsapp` (locale-neutral table blocks), `removeTashkeel`, `normalizeArabic`, `normalizeDigits`, `detectScript`/`arabicLetterRatio`, `countTextStats`.                                                                                                                              |
+| Package                                   | Version | Deps                           | Contents                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------- | ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`@leviro/toolkit-core`](./packages/core) | 0.1.0   | **none**                       | `ToolkitError` + stable error codes, `toUint8Array` binary contract, `sniffFormat` magic bytes, ZIP-bomb / Zip Slip / ZIP64 / office-polyglot guards (`inspectZip`, `assertSafeArchive`, `assertOfficeArchive`), `sanitizeFilename`, abort/timeout/progress contracts, `ToolDescriptor` types.               |
+| [`@leviro/toolkit-text`](./packages/text) | 0.1.0   | core                           | `markdownToWhatsapp` (locale-neutral table blocks), `removeTashkeel`, `normalizeArabic`, `normalizeDigits`, `detectScript`/`arabicLetterRatio`, `countTextStats`.                                                                                                                                            |
+| [`@leviro/toolkit-data`](./packages/data) | 0.1.0   | core, js-yaml, fast-xml-parser | `formatJson`/`validateJson`/`jsonToTypeScript`, `parseCsv`/`serializeCsv` (formula-injection guard), `parseYaml`/`dumpYaml` (Toolbay resolution parity, alias-bomb budget), `parseXml`/`serializeXml` (bounded entity expansion), `convertData` (JSON↔YAML↔CSV↔XML). Subpaths `/json` `/csv` `/yaml` `/xml`. |
 
 ## Install
 

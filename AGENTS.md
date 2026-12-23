@@ -35,6 +35,38 @@ as `@leviro/toolkit-*` (MIT). Phase 0: only `packages/core` exists.
 9. **engines: node >= 20.** `AbortSignal.any`/`AbortSignal.timeout` are
    required and assumed present.
 
+## Dependency & license compliance (binding)
+
+Every package follows `docs/DEPENDENCY-POLICY.md` and
+`docs/LICENSE-POLICY.md` — read both before adding any dependency.
+
+- **Native-first, zero-dependency by default.** Never add a dependency to
+  shorten code, wrap a trivial function, or save convenience. Native APIs and
+  internal utilities (`@leviro/toolkit-core`) first.
+- **Libraries only for real weight:** complex codecs/containers, mature
+  parsers with real spec surface (YAML, XML), crypto algorithms Web Crypto
+  lacks, heavy platform bridges (subpath-only). Do not hand-roll those
+  either — that is what the libraries are for.
+- **Every candidate is evaluated** (size measured with esbuild, performance,
+  security at the exact resolved version, maintenance, portability, full
+  transitive closure, license, necessity) and the evaluation is recorded in
+  `docs/DEPENDENCY-AUDIT.md` before adoption.
+- **Licenses:** MIT / Apache-2.0 / BSD-2/3-Clause / ISC / 0BSD / PSF-2.0
+  (compliance obligations per LICENSE-POLICY §3.2) / BlueOak-1.0.0 /
+  MPL-2.0 (dev-only today). Duals: explicit recorded elections. GPL/AGPL/
+  LGPL/SSPL/BUSL/BSL/CC-BY-NC/UNLICENSED/unknown are rejected by default.
+  Verify the actual LICENSE files of the exact installed version, not npm
+  metadata.
+- **Notices:** third-party code bundled into a published entry is recorded in
+  `THIRD_PARTY_NOTICES.md` (ships at repo root; NOTICE points to it).
+- **SBOM:** `pnpm sbom` regenerates `sbom/toolkit.cdx.json` (CycloneDX 1.6,
+  runtime/dev classification + direct/transitive flags derived from the
+  lockfile). `pnpm sbom:check` fails on drift — run it after any dependency
+  change and commit the regenerated file.
+- **Gates:** `pnpm licenses` (allowlist, fail-closed, lockfile coverage),
+  `pnpm audit --audit-level=high`, `pnpm sbom:check` — all run in CI. Do not
+  widen the allowlist without an audited DEPENDENCY-AUDIT.md entry.
+
 ## Style
 
 - Biome (`pnpm lint`), single quotes, 2-space indent, 100 col.

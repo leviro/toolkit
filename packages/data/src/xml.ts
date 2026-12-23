@@ -1,0 +1,308 @@
+/**
+ * XML parsing and building via fast-xml-parser, with bounded entity
+ * expansion — the billion-laughs defense fast-xml-parser does not provide.
+ *
+ * Toolbay parity: `ignoreAttributes: false`, `attributeNamePrefix: '@_'`,
+ * builder `format: true` (DataConverter.tsx). Tag-value number inference
+ * (parseTagValue) keeps its default, as in Toolbay.
+ *
+ * The difference from Toolbay is entity handling. Toolbay ran the parser's
+ * native expansion (`processEntities: true`), which is unbounded: a 2 KB DTD
+ * of nested entity references (`<!ENTITY a "1MB">`, `b = &a;&a;`, ×25)
+ * expands to gigabytes at parse time. Here the parser runs with
+ * `processEntities: false` and a DOCTYPE-stripped document, then OUR expander
+ * walks the parsed tree and replaces `&name;` / `&#nn;` / `&#xhh;` references
+ * under three budgets: a definition cap, a total-expansion byte budget, and
+ * cycle detection (a self-referencing entity is MALFORMED_INPUT, not a hang).
+ * Built-in entities (&amp; &lt; &gt; &quot; &apos;) and numeric references
+ * decode exactly as the native path did, so entity-free and simple-entity
+ * documents are byte-identical to Toolbay's output.
+ */
+
+import { ToolkitError } from '@leviro/toolkit-core';
+import { XMLBuilder, XMLParser } from 'fast-xml-parser';
+import {
+  checkDepth,
+  type DataLimits,
+  enforceInputChars,
+  enforceOutputChars,
+  type LimitsInput,
+  resolveLimits,
+  stripBom,
+} from './limits.js';
+
+const BUILTIN_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
+
+/** `<!DOCTYPE r [ ... ]>` → the internal subset (or '' when absent). */
+const DOCTYPE_WITH_SUBSET = /<!DOCTYPE[^>[]*\[([\s\S]*?)\]\s*>/g;
+const DOCTYPE_BARE = /<!DOCTYPE[^>[]*>\s*/g;
+const ENTITY_DEF = /<!ENTITY\s+(?!%)([A-Za-z_:][\w.:.-]*)\s+(?:"([^"]*)"|'([^']*)')\s*>/g;
+
+interface ExpansionState {
+  chars: number;
+  limits: DataLimits;
+  entities: Map<string, string>;
+}
+
+/**
+ * Expand entity references in one string. Iterative over the text, recursive
+ * over entity bodies (depth ≤ definition count, cycles rejected). Unknown
+ * references stay literal — matching the native parser's behaviour for
+ * undefined entities.
+ */
+function expandEntityRefs(text: string, state: ExpansionState, chain: Set<string>): string {
+  if (!text.includes('&')) return text;
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const amp = text.indexOf('&', i);
+    if (amp === -1) {
+      out += text.slice(i);
+      break;
+    }
+    out += text.slice(i, amp);
+    const semi = text.indexOf(';', amp + 1);
+    // A reference is `&name;` — names are short; a `;` hundreds of chars away
+    // is prose, not a reference.
+    if (semi === -1 || semi - amp > 256) {
+      out += '&';
+      i = amp + 1;
+      continue;
+    }
+    const ref = text.slice(amp + 1, semi);
+    if (ref.startsWith('#')) {
+      const hex = ref[1] === 'x' || ref[1] === 'X';
+      const code = Number.parseInt(hex ? ref.slice(2) : ref.slice(1), hex ? 16 : 10);
+      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) {
+        out += text.slice(amp, semi + 1);
+        i = semi + 1;
+        continue;
+      }
+      let ch: string;
+      try {
+        ch = String.fromCodePoint(code);
+      } catch {
+        out += text.slice(amp, semi + 1);
+        i = semi + 1;
+        continue;
+      }
+      out += ch;
+      state.chars += ch.length;
+      i = semi + 1;
+      continue;
+    }
+    const body = BUILTIN_ENTITIES[ref] ?? state.entities.get(ref);
+    if (body === undefined) {
+      out += text.slice(amp, semi + 1);
+      i = semi + 1;
+      continue;
+    }
+    if (chain.has(ref)) {
+      throw new ToolkitError('MALFORMED_INPUT', `Cyclic XML entity "&${ref};".`, {
+        details: { entity: ref, chain: [...chain] },
+      });
+    }
+    state.chars += body.length;
+    if (state.chars > state.limits.maxEntityExpansionChars) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `XML entity expansion exceeds the limit of ${state.limits.maxEntityExpansionChars} characters.`,
+        {
+          details: {
+            expandedChars: state.chars,
+            maxEntityExpansionChars: state.limits.maxEntityExpansionChars,
+          },
+        },
+      );
+    }
+    chain.add(ref);
+    out += expandEntityRefs(body, state, chain);
+    chain.delete(ref);
+    i = semi + 1;
+  }
+  if (state.chars > state.limits.maxEntityExpansionChars) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `XML entity expansion exceeds the limit of ${state.limits.maxEntityExpansionChars} characters.`,
+      {
+        details: {
+          expandedChars: state.chars,
+          maxEntityExpansionChars: state.limits.maxEntityExpansionChars,
+        },
+      },
+    );
+  }
+  return out;
+}
+
+/** Write back a possibly-`__proto__` key without tripping the prototype setter. */
+function setCell(target: object, key: string | number, value: unknown): void {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  } else {
+    (target as Record<string | number, unknown>)[key] = value;
+  }
+}
+
+/**
+ * Expand entities in every string of the parsed tree, in place. Iterative:
+ * the tree can be 10 MB deep in flow form and a recursive walker would blow
+ * the stack before the depth budget ever ran.
+ */
+function expandEntitiesInPlace(
+  root: unknown,
+  entities: Map<string, string>,
+  limits: DataLimits,
+): void {
+  const state: ExpansionState = { chars: 0, limits, entities };
+  type Frame = { value: unknown; parent?: object; key?: string | number };
+  const stack: Frame[] = [{ value: root }];
+  while (stack.length > 0) {
+    const frame = stack.pop();
+    if (!frame) break;
+    const { value } = frame;
+    if (typeof value === 'string') {
+      const expanded = expandEntityRefs(value, state, new Set());
+      if (expanded !== value && frame.parent && frame.key !== undefined) {
+        setCell(frame.parent, frame.key, expanded);
+      }
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i--)
+        stack.push({ value: value[i], parent: value, key: i });
+      continue;
+    }
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !(value instanceof Date) &&
+      !(value instanceof Uint8Array)
+    ) {
+      const record = value as Record<string, unknown>;
+      const keys = Object.keys(record);
+      for (let i = keys.length - 1; i >= 0; i--) {
+        const key = keys[i];
+        if (key !== undefined) stack.push({ value: record[key], parent: record, key });
+      }
+    }
+  }
+}
+
+export interface ParseXmlOptions {
+  limits?: LimitsInput;
+}
+
+/**
+ * Parse an XML document.
+ *
+ * Attributes become `@_`-prefixed keys (Toolbay's configuration); repeated
+ * elements become arrays; numeric tag values are inferred as numbers (the
+ * parser default, same as Toolbay). DTD entities are expanded under the
+ * budgets documented at the top of this file; undefined entity references
+ * remain literal text.
+ *
+ * @throws ToolkitError `MALFORMED_INPUT` on invalid XML, cyclic entities, or
+ *   native parser rejections (including its own nesting cap); `LIMIT_EXCEEDED`
+ *   past the input/depth/entity budgets.
+ */
+export function parseXml(input: string, options: ParseXmlOptions = {}): unknown {
+  if (typeof input !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
+  }
+  const limits = resolveLimits(options.limits);
+  enforceInputChars(input, limits, 'XML');
+  const text = stripBom(input);
+
+  // Extract DTD entities, then remove the DOCTYPE: the parser runs without
+  // native entity expansion, so the subset would otherwise be ignored (or,
+  // with it enabled, unbounded).
+  const entities = new Map<string, string>();
+  let defCount = 0;
+  let stripped = text.replace(DOCTYPE_WITH_SUBSET, (_m, subset: string) => {
+    for (const def of subset.matchAll(ENTITY_DEF)) {
+      defCount++;
+      if (defCount > limits.maxEntityDefinitions) {
+        throw new ToolkitError(
+          'LIMIT_EXCEEDED',
+          `XML declares more than ${limits.maxEntityDefinitions} entities.`,
+          { details: { definitions: defCount, maxEntityDefinitions: limits.maxEntityDefinitions } },
+        );
+      }
+      const name = def[1];
+      if (name !== undefined) entities.set(name, def[2] ?? def[3] ?? '');
+    }
+    return '';
+  });
+  stripped = stripped.replace(DOCTYPE_BARE, '');
+
+  let doc: unknown;
+  try {
+    doc = new XMLParser({
+      ignoreAttributes: false,
+      attributeNamePrefix: '@_',
+      processEntities: false,
+    }).parse(stripped);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new ToolkitError('MALFORMED_INPUT', `Invalid XML: ${message}`);
+  }
+
+  if (entities.size > 0 || stripped.includes('&')) {
+    expandEntitiesInPlace(doc, entities, limits);
+  }
+  checkDepth(doc, limits, 'XML document');
+  return doc;
+}
+
+export interface SerializeXmlOptions {
+  /** Pretty-print with indentation. Default true (Toolbay parity). */
+  format?: boolean;
+  /** Indent string for `format: true`. Default two spaces. */
+  indent?: string;
+  /** Wrap the value under this root element name. Default: use the value's own keys. */
+  rootName?: string;
+  limits?: LimitsInput;
+}
+
+/**
+ * Build an XML document from a parsed-shaped value: `@_`-prefixed keys become
+ * attributes, arrays become repeated elements, everything else becomes child
+ * elements. This is Toolbay's builder configuration (`format: true`); the
+ * toolkit additions are the depth budget (the builder recurses, and a
+ * 100k-deep object would stack-overflow before any error surfaced) and the
+ * output cap.
+ */
+export function serializeXml(value: unknown, options: SerializeXmlOptions = {}): string {
+  const limits = resolveLimits(options.limits);
+  checkDepth(value, limits, 'XML value');
+  let data: unknown = value;
+  if (options.rootName !== undefined) {
+    data = { [options.rootName]: value ?? '' };
+  }
+  let out: string;
+  try {
+    out = new XMLBuilder({
+      ignoreAttributes: false,
+      attributeNamePrefix: '@_',
+      format: options.format ?? true,
+      indentBy: options.indent ?? '  ',
+    }).build(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new ToolkitError('PROCESSING_FAILED', `Could not build XML: ${message}`);
+  }
+  enforceOutputChars(out.length, limits);
+  return out;
+}

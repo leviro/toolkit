@@ -1,0 +1,4539 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-22T22:53:33.356Z",
+    "tools": [
+      {
+        "vendor": "leviro",
+        "name": "toolkit-sbom",
+        "version": "1.0.0"
+      }
+    ],
+    "properties": [
+      {
+        "name": "leviro:lockfile-sha256",
+        "value": "90e37a94cf5d927a06262713d7bd3689a63fea30c485b298f57f6a4e9699ae09"
+      },
+      {
+        "name": "leviro:workspace",
+        "value": "leviro/toolkit"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@andrewbranch/untar.js@1.0.4",
+      "name": "@andrewbranch/untar.js",
+      "version": "1.0.4",
+      "purl": "pkg:npm/@andrewbranch/untar.js@1.0.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@arethetypeswrong/cli@0.18.6",
+      "name": "@arethetypeswrong/cli",
+      "version": "0.18.6",
+      "purl": "pkg:npm/@arethetypeswrong/cli@0.18.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@arethetypeswrong/core@0.18.5",
+      "name": "@arethetypeswrong/core",
+      "version": "0.18.5",
+      "purl": "pkg:npm/@arethetypeswrong/core@0.18.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@biomejs/biome@2.6.11",
+      "name": "@biomejs/biome",
+      "version": "2.6.11",
+      "purl": "pkg:npm/@biomejs/biome@2.6.11",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT OR Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@biomejs/cli-linux-x64@2.6.11",
+      "name": "@biomejs/cli-linux-x64",
+      "version": "2.6.11",
+      "purl": "pkg:npm/@biomejs/cli-linux-x64@2.6.11",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT OR Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/apply-release-plan@8.2.0",
+      "name": "@changesets/apply-release-plan",
+      "version": "8.2.0",
+      "purl": "pkg:npm/@changesets/apply-release-plan@8.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/assemble-release-plan@7.1.0",
+      "name": "@changesets/assemble-release-plan",
+      "version": "7.1.0",
+      "purl": "pkg:npm/@changesets/assemble-release-plan@7.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/changelog-git@1.0.1",
+      "name": "@changesets/changelog-git",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@changesets/changelog-git@1.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/cli@3.2.0",
+      "name": "@changesets/cli",
+      "version": "3.2.0",
+      "purl": "pkg:npm/@changesets/cli@3.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/config@4.1.0",
+      "name": "@changesets/config",
+      "version": "4.1.0",
+      "purl": "pkg:npm/@changesets/config@4.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/errors@1.0.0",
+      "name": "@changesets/errors",
+      "version": "1.0.0",
+      "purl": "pkg:npm/@changesets/errors@1.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/format@0.1.3",
+      "name": "@changesets/format",
+      "version": "0.1.3",
+      "purl": "pkg:npm/@changesets/format@0.1.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/get-dependents-graph@3.0.1",
+      "name": "@changesets/get-dependents-graph",
+      "version": "3.0.1",
+      "purl": "pkg:npm/@changesets/get-dependents-graph@3.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/git@4.0.2",
+      "name": "@changesets/git",
+      "version": "4.0.2",
+      "purl": "pkg:npm/@changesets/git@4.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/parse@1.1.0",
+      "name": "@changesets/parse",
+      "version": "1.1.0",
+      "purl": "pkg:npm/@changesets/parse@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/pre@3.0.1",
+      "name": "@changesets/pre",
+      "version": "3.0.1",
+      "purl": "pkg:npm/@changesets/pre@3.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/read@1.1.0",
+      "name": "@changesets/read",
+      "version": "1.1.0",
+      "purl": "pkg:npm/@changesets/read@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/should-skip-package@1.0.1",
+      "name": "@changesets/should-skip-package",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@changesets/should-skip-package@1.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/types@7.1.0",
+      "name": "@changesets/types",
+      "version": "7.1.0",
+      "purl": "pkg:npm/@changesets/types@7.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@changesets/write@1.1.1",
+      "name": "@changesets/write",
+      "version": "1.1.1",
+      "purl": "pkg:npm/@changesets/write@1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@clack/core@1.6.0",
+      "name": "@clack/core",
+      "version": "1.6.0",
+      "purl": "pkg:npm/@clack/core@1.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@clack/prompts@1.9.0",
+      "name": "@clack/prompts",
+      "version": "1.9.0",
+      "purl": "pkg:npm/@clack/prompts@1.9.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@colors/colors@1.5.0",
+      "name": "@colors/colors",
+      "version": "1.5.0",
+      "purl": "pkg:npm/@colors/colors@1.5.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@esbuild/linux-x64@0.28.2",
+      "name": "@esbuild/linux-x64",
+      "version": "0.28.2",
+      "purl": "pkg:npm/@esbuild/linux-x64@0.28.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@jridgewell/gen-mapping@0.3.13",
+      "name": "@jridgewell/gen-mapping",
+      "version": "0.3.13",
+      "purl": "pkg:npm/@jridgewell/gen-mapping@0.3.13",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@jridgewell/resolve-uri@3.1.3",
+      "name": "@jridgewell/resolve-uri",
+      "version": "3.1.3",
+      "purl": "pkg:npm/@jridgewell/resolve-uri@3.1.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
+      "name": "@jridgewell/sourcemap-codec",
+      "version": "1.6.0",
+      "purl": "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@jridgewell/trace-mapping@0.3.31",
+      "name": "@jridgewell/trace-mapping",
+      "version": "0.3.31",
+      "purl": "pkg:npm/@jridgewell/trace-mapping@0.3.31",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@loaderkit/resolve@1.0.7",
+      "name": "@loaderkit/resolve",
+      "version": "1.0.7",
+      "purl": "pkg:npm/@loaderkit/resolve@1.0.7",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@manypkg/find-root@3.1.0",
+      "name": "@manypkg/find-root",
+      "version": "3.1.0",
+      "purl": "pkg:npm/@manypkg/find-root@3.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@manypkg/get-packages@3.1.0",
+      "name": "@manypkg/get-packages",
+      "version": "3.1.0",
+      "purl": "pkg:npm/@manypkg/get-packages@3.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@manypkg/tools@2.1.2",
+      "name": "@manypkg/tools",
+      "version": "2.1.2",
+      "purl": "pkg:npm/@manypkg/tools@2.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@nodable/entities@3.1.0",
+      "name": "@nodable/entities",
+      "version": "3.1.0",
+      "purl": "pkg:npm/@nodable/entities@3.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@oxc-project/types@0.163.0",
+      "name": "@oxc-project/types",
+      "version": "0.163.0",
+      "purl": "pkg:npm/@oxc-project/types@0.163.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@pnpm/deps.graph-sequencer@1100.0.1",
+      "name": "@pnpm/deps.graph-sequencer",
+      "version": "1100.0.1",
+      "purl": "pkg:npm/@pnpm/deps.graph-sequencer@1100.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@publint/pack@0.1.7",
+      "name": "@publint/pack",
+      "version": "0.1.7",
+      "purl": "pkg:npm/@publint/pack@0.1.7",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.5.1",
+      "name": "@rolldown/binding-linux-x64-gnu",
+      "version": "1.5.1",
+      "purl": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.5.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rolldown/pluginutils@1.1.2",
+      "name": "@rolldown/pluginutils",
+      "version": "1.1.2",
+      "purl": "pkg:npm/@rolldown/pluginutils@1.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@rollup/rollup-linux-x64-gnu@4.71.1",
+      "name": "@rollup/rollup-linux-x64-gnu",
+      "version": "4.71.1",
+      "purl": "pkg:npm/@rollup/rollup-linux-x64-gnu@4.71.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@sindresorhus/is@4.6.0",
+      "name": "@sindresorhus/is",
+      "version": "4.6.0",
+      "purl": "pkg:npm/@sindresorhus/is@4.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@size-limit/file@14.3.0",
+      "name": "@size-limit/file",
+      "version": "14.3.0",
+      "purl": "pkg:npm/@size-limit/file@14.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@size-limit/preset-small-lib@14.3.0",
+      "name": "@size-limit/preset-small-lib",
+      "version": "14.3.0",
+      "purl": "pkg:npm/@size-limit/preset-small-lib@14.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@size-limit/rolldown@14.3.0",
+      "name": "@size-limit/rolldown",
+      "version": "14.3.0",
+      "purl": "pkg:npm/@size-limit/rolldown@14.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@standard-schema/spec@1.1.0",
+      "name": "@standard-schema/spec",
+      "version": "1.1.0",
+      "purl": "pkg:npm/@standard-schema/spec@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/chai@5.2.3",
+      "name": "@types/chai",
+      "version": "5.2.3",
+      "purl": "pkg:npm/@types/chai@5.2.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/deep-eql@4.0.2",
+      "name": "@types/deep-eql",
+      "version": "4.0.2",
+      "purl": "pkg:npm/@types/deep-eql@4.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/estree@1.0.11",
+      "name": "@types/estree",
+      "version": "1.0.11",
+      "purl": "pkg:npm/@types/estree@1.0.11",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/node@26.6.12",
+      "name": "@types/node",
+      "version": "26.6.12",
+      "purl": "pkg:npm/@types/node@26.6.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/expect@4.1.12",
+      "name": "@vitest/expect",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/expect@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/mocker@4.1.12",
+      "name": "@vitest/mocker",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/mocker@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/pretty-format@4.1.12",
+      "name": "@vitest/pretty-format",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/pretty-format@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/runner@4.1.12",
+      "name": "@vitest/runner",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/runner@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/snapshot@4.1.12",
+      "name": "@vitest/snapshot",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/snapshot@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/spy@4.1.12",
+      "name": "@vitest/spy",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/spy@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@vitest/utils@4.1.12",
+      "name": "@vitest/utils",
+      "version": "4.1.12",
+      "purl": "pkg:npm/@vitest/utils@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/acorn@8.19.2",
+      "name": "acorn",
+      "version": "8.19.2",
+      "purl": "pkg:npm/acorn@8.19.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ansi-escapes@7.3.0",
+      "name": "ansi-escapes",
+      "version": "7.3.0",
+      "purl": "pkg:npm/ansi-escapes@7.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ansi-regex@5.0.1",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "purl": "pkg:npm/ansi-regex@5.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ansi-regex@6.6.0",
+      "name": "ansi-regex",
+      "version": "6.6.0",
+      "purl": "pkg:npm/ansi-regex@6.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ansi-styles@4.3.0",
+      "name": "ansi-styles",
+      "version": "4.3.0",
+      "purl": "pkg:npm/ansi-styles@4.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/any-promise@1.3.0",
+      "name": "any-promise",
+      "version": "1.3.0",
+      "purl": "pkg:npm/any-promise@1.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/anynum@1.0.1",
+      "name": "anynum",
+      "version": "1.0.1",
+      "purl": "pkg:npm/anynum@1.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/argparse@3.0.5",
+      "name": "argparse",
+      "version": "3.0.5",
+      "purl": "pkg:npm/argparse@3.0.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/assertion-error@2.0.1",
+      "name": "assertion-error",
+      "version": "2.0.1",
+      "purl": "pkg:npm/assertion-error@2.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/bundle-require@5.1.0",
+      "name": "bundle-require",
+      "version": "5.1.0",
+      "purl": "pkg:npm/bundle-require@5.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/bytes-iec@3.1.1",
+      "name": "bytes-iec",
+      "version": "3.1.1",
+      "purl": "pkg:npm/bytes-iec@3.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/cac@7.1.1",
+      "name": "cac",
+      "version": "7.1.1",
+      "purl": "pkg:npm/cac@7.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/chai@6.3.0",
+      "name": "chai",
+      "version": "6.3.0",
+      "purl": "pkg:npm/chai@6.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/chalk@4.1.2",
+      "name": "chalk",
+      "version": "4.1.2",
+      "purl": "pkg:npm/chalk@4.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/chalk@5.6.2",
+      "name": "chalk",
+      "version": "5.6.2",
+      "purl": "pkg:npm/chalk@5.6.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/char-regex@1.0.2",
+      "name": "char-regex",
+      "version": "1.0.2",
+      "purl": "pkg:npm/char-regex@1.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/chokidar@5.0.0",
+      "name": "chokidar",
+      "version": "5.0.0",
+      "purl": "pkg:npm/chokidar@5.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/cjs-module-lexer@1.4.3",
+      "name": "cjs-module-lexer",
+      "version": "1.4.3",
+      "purl": "pkg:npm/cjs-module-lexer@1.4.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/cli-highlight@2.1.11",
+      "name": "cli-highlight",
+      "version": "2.1.11",
+      "purl": "pkg:npm/cli-highlight@2.1.11",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/cli-table3@0.6.5",
+      "name": "cli-table3",
+      "version": "0.6.5",
+      "purl": "pkg:npm/cli-table3@0.6.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/cliui@7.0.4",
+      "name": "cliui",
+      "version": "7.0.4",
+      "purl": "pkg:npm/cliui@7.0.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/color-convert@2.0.1",
+      "name": "color-convert",
+      "version": "2.0.1",
+      "purl": "pkg:npm/color-convert@2.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/color-name@1.1.4",
+      "name": "color-name",
+      "version": "1.1.4",
+      "purl": "pkg:npm/color-name@1.1.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/commander@10.0.1",
+      "name": "commander",
+      "version": "10.0.1",
+      "purl": "pkg:npm/commander@10.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/commander@4.1.1",
+      "name": "commander",
+      "version": "4.1.1",
+      "purl": "pkg:npm/commander@4.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/confbox@0.1.8",
+      "name": "confbox",
+      "version": "0.1.8",
+      "purl": "pkg:npm/confbox@0.1.8",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/consola@3.4.2",
+      "name": "consola",
+      "version": "3.4.2",
+      "purl": "pkg:npm/consola@3.4.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/convert-source-map@2.0.0",
+      "name": "convert-source-map",
+      "version": "2.0.0",
+      "purl": "pkg:npm/convert-source-map@2.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/emoji-regex@8.0.0",
+      "name": "emoji-regex",
+      "version": "8.0.0",
+      "purl": "pkg:npm/emoji-regex@8.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/emojilib@2.4.0",
+      "name": "emojilib",
+      "version": "2.4.0",
+      "purl": "pkg:npm/emojilib@2.4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/environment@1.1.0",
+      "name": "environment",
+      "version": "1.1.0",
+      "purl": "pkg:npm/environment@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/es-module-lexer@2.3.2",
+      "name": "es-module-lexer",
+      "version": "2.3.2",
+      "purl": "pkg:npm/es-module-lexer@2.3.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/esbuild@0.28.2",
+      "name": "esbuild",
+      "version": "0.28.2",
+      "purl": "pkg:npm/esbuild@0.28.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/escalade@3.2.0",
+      "name": "escalade",
+      "version": "3.2.0",
+      "purl": "pkg:npm/escalade@3.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/estree-walker@3.0.3",
+      "name": "estree-walker",
+      "version": "3.0.3",
+      "purl": "pkg:npm/estree-walker@3.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/expect-type@1.4.0",
+      "name": "expect-type",
+      "version": "1.4.0",
+      "purl": "pkg:npm/expect-type@1.4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fast-string-truncated-width@3.0.3",
+      "name": "fast-string-truncated-width",
+      "version": "3.0.3",
+      "purl": "pkg:npm/fast-string-truncated-width@3.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fast-string-width@3.0.2",
+      "name": "fast-string-width",
+      "version": "3.0.2",
+      "purl": "pkg:npm/fast-string-width@3.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fast-wrap-ansi@0.2.4",
+      "name": "fast-wrap-ansi",
+      "version": "0.2.4",
+      "purl": "pkg:npm/fast-wrap-ansi@0.2.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fast-xml-builder@1.3.2",
+      "name": "fast-xml-builder",
+      "version": "1.3.2",
+      "purl": "pkg:npm/fast-xml-builder@1.3.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fast-xml-parser@5.12.1",
+      "name": "fast-xml-parser",
+      "version": "5.12.1",
+      "purl": "pkg:npm/fast-xml-parser@5.12.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fdir@6.5.0",
+      "name": "fdir",
+      "version": "6.5.0",
+      "purl": "pkg:npm/fdir@6.5.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fflate@0.8.4",
+      "name": "fflate",
+      "version": "0.8.4",
+      "purl": "pkg:npm/fflate@0.8.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fix-dts-default-cjs-exports@1.0.1",
+      "name": "fix-dts-default-cjs-exports",
+      "version": "1.0.1",
+      "purl": "pkg:npm/fix-dts-default-cjs-exports@1.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/get-caller-file@2.0.5",
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "purl": "pkg:npm/get-caller-file@2.0.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/has-flag@4.0.0",
+      "name": "has-flag",
+      "version": "4.0.0",
+      "purl": "pkg:npm/has-flag@4.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/highlight.js@10.7.3",
+      "name": "highlight.js",
+      "version": "10.7.3",
+      "purl": "pkg:npm/highlight.js@10.7.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/human-id@4.2.2",
+      "name": "human-id",
+      "version": "4.2.2",
+      "purl": "pkg:npm/human-id@4.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/import-meta-resolve@4.2.0",
+      "name": "import-meta-resolve",
+      "version": "4.2.0",
+      "purl": "pkg:npm/import-meta-resolve@4.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/is-fullwidth-code-point@3.0.0",
+      "name": "is-fullwidth-code-point",
+      "version": "3.0.0",
+      "purl": "pkg:npm/is-fullwidth-code-point@3.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/is-unsafe@2.0.3",
+      "name": "is-unsafe",
+      "version": "2.0.3",
+      "purl": "pkg:npm/is-unsafe@2.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jju@1.4.0",
+      "name": "jju",
+      "version": "1.4.0",
+      "purl": "pkg:npm/jju@1.4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/joycon@3.1.1",
+      "name": "joycon",
+      "version": "3.1.1",
+      "purl": "pkg:npm/joycon@3.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/js-yaml@5.6.1",
+      "name": "js-yaml",
+      "version": "5.6.1",
+      "purl": "pkg:npm/js-yaml@5.6.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jsonc-parser@3.3.1",
+      "name": "jsonc-parser",
+      "version": "3.3.1",
+      "purl": "pkg:npm/jsonc-parser@3.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/launch-editor@2.14.2",
+      "name": "launch-editor",
+      "version": "2.14.2",
+      "purl": "pkg:npm/launch-editor@2.14.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lilconfig@3.1.5",
+      "name": "lilconfig",
+      "version": "3.1.5",
+      "purl": "pkg:npm/lilconfig@3.1.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lines-and-columns@1.2.4",
+      "name": "lines-and-columns",
+      "version": "1.2.4",
+      "purl": "pkg:npm/lines-and-columns@1.2.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/load-tsconfig@0.2.5",
+      "name": "load-tsconfig",
+      "version": "0.2.5",
+      "purl": "pkg:npm/load-tsconfig@0.2.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lru-cache@11.6.6",
+      "name": "lru-cache",
+      "version": "11.6.6",
+      "purl": "pkg:npm/lru-cache@11.6.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "BlueOak-1.0.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/magic-string@0.30.21",
+      "name": "magic-string",
+      "version": "0.30.21",
+      "purl": "pkg:npm/magic-string@0.30.21",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/marked@9.1.6",
+      "name": "marked",
+      "version": "9.1.6",
+      "purl": "pkg:npm/marked@9.1.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/marked-terminal@7.3.1",
+      "name": "marked-terminal",
+      "version": "7.3.1",
+      "purl": "pkg:npm/marked-terminal@7.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mlly@1.8.2",
+      "name": "mlly",
+      "version": "1.8.2",
+      "purl": "pkg:npm/mlly@1.8.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mri@1.2.0",
+      "name": "mri",
+      "version": "1.2.0",
+      "purl": "pkg:npm/mri@1.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mz@2.7.0",
+      "name": "mz",
+      "version": "2.7.0",
+      "purl": "pkg:npm/mz@2.7.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/nanoid@3.3.20",
+      "name": "nanoid",
+      "version": "3.3.20",
+      "purl": "pkg:npm/nanoid@3.3.20",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/nanospinner@1.2.2",
+      "name": "nanospinner",
+      "version": "1.2.2",
+      "purl": "pkg:npm/nanospinner@1.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/node-emoji@2.2.0",
+      "name": "node-emoji",
+      "version": "2.2.0",
+      "purl": "pkg:npm/node-emoji@2.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/object-assign@4.1.1",
+      "name": "object-assign",
+      "version": "4.1.1",
+      "purl": "pkg:npm/object-assign@4.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/obug@2.2.1",
+      "name": "obug",
+      "version": "2.2.1",
+      "purl": "pkg:npm/obug@2.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/obug@3.0.0",
+      "name": "obug",
+      "version": "3.0.0",
+      "purl": "pkg:npm/obug@3.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/package-manager-detector@1.10.0",
+      "name": "package-manager-detector",
+      "version": "1.10.0",
+      "purl": "pkg:npm/package-manager-detector@1.10.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/parse5@5.1.1",
+      "name": "parse5",
+      "version": "5.1.1",
+      "purl": "pkg:npm/parse5@5.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/parse5@6.0.1",
+      "name": "parse5",
+      "version": "6.0.1",
+      "purl": "pkg:npm/parse5@6.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/parse5-htmlparser2-tree-adapter@6.0.1",
+      "name": "parse5-htmlparser2-tree-adapter",
+      "version": "6.0.1",
+      "purl": "pkg:npm/parse5-htmlparser2-tree-adapter@6.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/path-expression-matcher@1.6.2",
+      "name": "path-expression-matcher",
+      "version": "1.6.2",
+      "purl": "pkg:npm/path-expression-matcher@1.6.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pathe@2.0.3",
+      "name": "pathe",
+      "version": "2.0.3",
+      "purl": "pkg:npm/pathe@2.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/picocolors@1.1.1",
+      "name": "picocolors",
+      "version": "1.1.1",
+      "purl": "pkg:npm/picocolors@1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/picomatch@4.0.7",
+      "name": "picomatch",
+      "version": "4.0.7",
+      "purl": "pkg:npm/picomatch@4.0.7",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pirates@4.0.7",
+      "name": "pirates",
+      "version": "4.0.7",
+      "purl": "pkg:npm/pirates@4.0.7",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pkg-types@1.3.1",
+      "name": "pkg-types",
+      "version": "1.3.1",
+      "purl": "pkg:npm/pkg-types@1.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/playwright@1.66.1",
+      "name": "playwright",
+      "version": "1.66.1",
+      "purl": "pkg:npm/playwright@1.66.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/playwright-core@1.66.1",
+      "name": "playwright-core",
+      "version": "1.66.1",
+      "purl": "pkg:npm/playwright-core@1.66.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/postcss@8.5.35",
+      "name": "postcss",
+      "version": "8.5.35",
+      "purl": "pkg:npm/postcss@8.5.35",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/postcss-load-config@6.0.1",
+      "name": "postcss-load-config",
+      "version": "6.0.1",
+      "purl": "pkg:npm/postcss-load-config@6.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/publint@0.3.25",
+      "name": "publint",
+      "version": "0.3.25",
+      "purl": "pkg:npm/publint@0.3.25",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/readdirp@5.1.1",
+      "name": "readdirp",
+      "version": "5.1.1",
+      "purl": "pkg:npm/readdirp@5.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/require-directory@2.1.1",
+      "name": "require-directory",
+      "version": "2.1.1",
+      "purl": "pkg:npm/require-directory@2.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/resolve-from@5.0.0",
+      "name": "resolve-from",
+      "version": "5.0.0",
+      "purl": "pkg:npm/resolve-from@5.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/rolldown@1.5.1",
+      "name": "rolldown",
+      "version": "1.5.1",
+      "purl": "pkg:npm/rolldown@1.5.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/rollup@4.71.1",
+      "name": "rollup",
+      "version": "4.71.1",
+      "purl": "pkg:npm/rollup@4.71.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/sade@1.8.1",
+      "name": "sade",
+      "version": "1.8.1",
+      "purl": "pkg:npm/sade@1.8.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/semver@7.8.6",
+      "name": "semver",
+      "version": "7.8.6",
+      "purl": "pkg:npm/semver@7.8.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/shell-quote@1.12.0",
+      "name": "shell-quote",
+      "version": "1.12.0",
+      "purl": "pkg:npm/shell-quote@1.12.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/siginfo@2.0.0",
+      "name": "siginfo",
+      "version": "2.0.0",
+      "purl": "pkg:npm/siginfo@2.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/sisteransi@2.0.1",
+      "name": "sisteransi",
+      "version": "2.0.1",
+      "purl": "pkg:npm/sisteransi@2.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/size-limit@12.1.0",
+      "name": "size-limit",
+      "version": "12.1.0",
+      "purl": "pkg:npm/size-limit@12.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/size-limit@14.3.0",
+      "name": "size-limit",
+      "version": "14.3.0",
+      "purl": "pkg:npm/size-limit@14.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/skin-tone@2.0.0",
+      "name": "skin-tone",
+      "version": "2.0.0",
+      "purl": "pkg:npm/skin-tone@2.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/source-map-js@1.3.0",
+      "name": "source-map-js",
+      "version": "1.3.0",
+      "purl": "pkg:npm/source-map-js@1.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/stackback@0.0.2",
+      "name": "stackback",
+      "version": "0.0.2",
+      "purl": "pkg:npm/stackback@0.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/std-env@4.3.0",
+      "name": "std-env",
+      "version": "4.3.0",
+      "purl": "pkg:npm/std-env@4.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/string-width@4.2.3",
+      "name": "string-width",
+      "version": "4.2.3",
+      "purl": "pkg:npm/string-width@4.2.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/strip-ansi@6.0.1",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "purl": "pkg:npm/strip-ansi@6.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/strnum@2.5.1",
+      "name": "strnum",
+      "version": "2.5.1",
+      "purl": "pkg:npm/strnum@2.5.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/sucrase@3.35.1",
+      "name": "sucrase",
+      "version": "3.35.1",
+      "purl": "pkg:npm/sucrase@3.35.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/supports-color@7.2.0",
+      "name": "supports-color",
+      "version": "7.2.0",
+      "purl": "pkg:npm/supports-color@7.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/supports-hyperlinks@3.2.0",
+      "name": "supports-hyperlinks",
+      "version": "3.2.0",
+      "purl": "pkg:npm/supports-hyperlinks@3.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/thenify@3.3.1",
+      "name": "thenify",
+      "version": "3.3.1",
+      "purl": "pkg:npm/thenify@3.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/thenify-all@1.6.0",
+      "name": "thenify-all",
+      "version": "1.6.0",
+      "purl": "pkg:npm/thenify-all@1.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tinybench@2.9.0",
+      "name": "tinybench",
+      "version": "2.9.0",
+      "purl": "pkg:npm/tinybench@2.9.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tinyexec@1.6.0",
+      "name": "tinyexec",
+      "version": "1.6.0",
+      "purl": "pkg:npm/tinyexec@1.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tinyglobby@0.2.17",
+      "name": "tinyglobby",
+      "version": "0.2.17",
+      "purl": "pkg:npm/tinyglobby@0.2.17",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tinyrainbow@3.2.1",
+      "name": "tinyrainbow",
+      "version": "3.2.1",
+      "purl": "pkg:npm/tinyrainbow@3.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tree-kill@1.2.2",
+      "name": "tree-kill",
+      "version": "1.2.2",
+      "purl": "pkg:npm/tree-kill@1.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ts-interface-checker@0.1.13",
+      "name": "ts-interface-checker",
+      "version": "0.1.13",
+      "purl": "pkg:npm/ts-interface-checker@0.1.13",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tsup@9.0.0",
+      "name": "tsup",
+      "version": "9.0.0",
+      "purl": "pkg:npm/tsup@9.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/typescript@5.6.1-rc",
+      "name": "typescript",
+      "version": "5.6.1-rc",
+      "purl": "pkg:npm/typescript@5.6.1-rc",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/typescript@5.9.3",
+      "name": "typescript",
+      "version": "5.9.3",
+      "purl": "pkg:npm/typescript@5.9.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ufo@1.6.4",
+      "name": "ufo",
+      "version": "1.6.4",
+      "purl": "pkg:npm/ufo@1.6.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/undici-types@8.9.0",
+      "name": "undici-types",
+      "version": "8.9.0",
+      "purl": "pkg:npm/undici-types@8.9.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/unicode-emoji-modifier-base@1.0.0",
+      "name": "unicode-emoji-modifier-base",
+      "version": "1.0.0",
+      "purl": "pkg:npm/unicode-emoji-modifier-base@1.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/validate-npm-package-name@5.0.1",
+      "name": "validate-npm-package-name",
+      "version": "5.0.1",
+      "purl": "pkg:npm/validate-npm-package-name@5.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vite@7.3.8",
+      "name": "vite",
+      "version": "7.3.8",
+      "purl": "pkg:npm/vite@7.3.8",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/vitest@4.1.12",
+      "name": "vitest",
+      "version": "4.1.12",
+      "purl": "pkg:npm/vitest@4.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/why-is-node-running@2.3.0",
+      "name": "why-is-node-running",
+      "version": "2.3.0",
+      "purl": "pkg:npm/why-is-node-running@2.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/wrap-ansi@7.0.0",
+      "name": "wrap-ansi",
+      "version": "7.0.0",
+      "purl": "pkg:npm/wrap-ansi@7.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/xml-naming@0.3.1",
+      "name": "xml-naming",
+      "version": "0.3.1",
+      "purl": "pkg:npm/xml-naming@0.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/y18n@5.0.8",
+      "name": "y18n",
+      "version": "5.0.8",
+      "purl": "pkg:npm/y18n@5.0.8",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/yaml@2.9.1",
+      "name": "yaml",
+      "version": "2.9.1",
+      "purl": "pkg:npm/yaml@2.9.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/yargs@16.2.2",
+      "name": "yargs",
+      "version": "16.2.2",
+      "purl": "pkg:npm/yargs@16.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/yargs-parser@20.2.9",
+      "name": "yargs-parser",
+      "version": "20.2.9",
+      "purl": "pkg:npm/yargs-parser@20.2.9",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    }
+  ]
+}

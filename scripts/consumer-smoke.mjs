@@ -49,6 +49,11 @@ if (!textTarball) throw new Error(`text tarball not found among: ${tarballs.join
 const textTgz = join(PACK_DIR, textTarball);
 console.log(`packed: ${textTarball}`);
 
+const dataTarball = tarballs.find((f) => f.startsWith('leviro-toolkit-data-'));
+if (!dataTarball) throw new Error(`data tarball not found among: ${tarballs.join(', ')}`);
+const dataTgz = join(PACK_DIR, dataTarball);
+console.log(`packed: ${dataTarball}`);
+
 const work = mkdtempSync(join(tmpdir(), 'toolkit-smoke-'));
 
 try {
@@ -122,6 +127,42 @@ console.log('text ESM consumer OK');
   const textEsmOut = sh('node', ['text.mjs'], { cwd: esmDir });
   console.log(`  ${textEsmOut.trim()}`);
 
+  // data package, ESM: root entry + subpaths, deps resolved from the registry.
+  writeFileSync(
+    join(esmDir, 'data.mjs'),
+    `import { formatJson, parseCsv, serializeCsv, parseYaml, dumpYaml, parseXml, convertData } from '@leviro/toolkit-data';
+import { parseCsv as csvSubpath } from '@leviro/toolkit-data/csv';
+import { formatJson as jsonSubpath } from '@leviro/toolkit-data/json';
+import { parseYaml as yamlSubpath } from '@leviro/toolkit-data/yaml';
+import { parseXml as xmlSubpath } from '@leviro/toolkit-data/xml';
+import { ToolkitError } from '@leviro/toolkit-core';
+import assert from 'node:assert';
+
+assert.equal(formatJson('{"a":1}', { minify: true }), '{"a":1}');
+assert.equal(jsonSubpath(' {"b":2} ', { minify: true }), '{"b":2}');
+assert.deepEqual(csvSubpath('id,n\\n1,أحمد'), [{ id: '1', n: 'أحمد' }]);
+assert.equal(serializeCsv(parseCsv('a\\n=SUM(1)')), "a\\n'=SUM(1)");
+assert.equal(serializeCsv([{ a: -5 }], { neutralizeFormulas: false }), 'a\\n-5');
+const merged = parseYaml('base: &b\\n  x: 1\\nd:\\n  <<: *b\\n  y: 2');
+assert.deepEqual(merged, { base: { x: 1 }, d: { x: 1, y: 2 } });
+assert.ok(parseYaml('d: 2026-12-23').d instanceof Date, 'timestamp parity');
+assert.equal(yamlSubpath('a: yes').a, 'yes');
+assert.deepEqual(parseXml('<!DOCTYPE r [<!ENTITY n "42">]><r>&n;</r>'), { r: '42' });
+assert.throws(() => parseXml('<!DOCTYPE r [<!ENTITY a "&a;">]><r>&a;</r>'), (e) => e instanceof ToolkitError && e.code === 'MALFORMED_INPUT');
+assert.deepEqual(xmlSubpath('<r><i>1</i><i>2</i></r>'), { r: { i: [1, 2] } });
+assert.equal(convertData('{"a":1}', 'json', 'yaml'), 'a: 1\\n');
+assert.equal(convertData('id,n\\n1,x\\n', 'csv', 'json'), '[\\n  {\\n    "id": "1",\\n    "n": "x"\\n  }\\n]');
+assert.equal(dumpYaml({ a: 1 }), 'a: 1\\n');
+
+console.log('data ESM consumer OK');
+`,
+  );
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, dataTgz], {
+    cwd: esmDir,
+  });
+  const dataEsmOut = sh('node', ['data.mjs'], { cwd: esmDir });
+  console.log(`  ${dataEsmOut.trim()}`);
+
   // --- 2. Node CJS consumer -------------------------------------------------
   const cjsDir = join(work, 'cjs');
   mkdirSafe(cjsDir);
@@ -160,6 +201,34 @@ const assert = require('node:assert');
   const cjsOut = sh('node', ['index.cjs'], { cwd: cjsDir });
   console.log(`  ${cjsOut.trim()}`);
 
+  // data package, CJS: root + every subpath through require().
+  writeFileSync(
+    join(cjsDir, 'data.cjs'),
+    `const data = require('@leviro/toolkit-data');
+const { parseCsv } = require('@leviro/toolkit-data/csv');
+const { formatJson } = require('@leviro/toolkit-data/json');
+const { parseYaml } = require('@leviro/toolkit-data/yaml');
+const { parseXml } = require('@leviro/toolkit-data/xml');
+const { ToolkitError } = require('@leviro/toolkit-core');
+const assert = require('node:assert');
+
+assert.equal(data.formatJson('{"a":1}', { minify: true }), '{"a":1}');
+assert.equal(formatJson(' [2] ', { minify: true }), '[2]');
+assert.deepEqual(parseCsv('a\\n1'), [{ a: '1' }]);
+assert.equal(data.convertData('a: 1\\n', 'yaml', 'json'), '{\\n  "a": 1\\n}');
+assert.ok(data.parseYaml('d: 2026-12-23').d instanceof Date);
+assert.deepEqual(parseXml('<r v="42"/>'), { r: { '@_v': '42' } });
+assert.throws(() => data.parseYaml('a: ['), (e) => e instanceof ToolkitError && e.code === 'MALFORMED_INPUT');
+
+console.log('data CJS consumer OK');
+`,
+  );
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, dataTgz], {
+    cwd: cjsDir,
+  });
+  const dataCjsOut = sh('node', ['data.cjs'], { cwd: cjsDir });
+  console.log(`  ${dataCjsOut.trim()}`);
+
   // --- 3. esbuild single-file CJS bundle (Node SEA simulation) --------------
   const seaDir = join(work, 'sea');
   mkdirSafe(seaDir);
@@ -168,6 +237,7 @@ const assert = require('node:assert');
     join(seaDir, 'entry.mjs'),
     `import { ToolkitError, sniffFormat, sanitizeFilename, createAbortContext } from '@leviro/toolkit-core';
 import { markdownToWhatsapp, removeTashkeel, normalizeDigits } from '@leviro/toolkit-text';
+import { convertData, formatJson, parseCsv, parseYaml, parseXml } from '@leviro/toolkit-data';
 const ctx = createAbortContext({ timeoutMs: 5000 });
 const bytes = new TextEncoder().encode('%PDF-1.7');
 if (sniffFormat(bytes).category !== 'pdf') throw new Error('sniff failed');
@@ -176,13 +246,27 @@ if (!(new ToolkitError('TIMEOUT', 'x') instanceof ToolkitError)) throw new Error
 if (removeTashkeel('السَّلَامُ') !== 'السلام') throw new Error('tashkeel failed');
 if (normalizeDigits('٢٠٢٦') !== '2026') throw new Error('digits failed');
 if (!markdownToWhatsapp('| A |\\n|---|\\n| 1 |', { rowLabel: (n) => 'Item ' + n }).includes('Item 1')) throw new Error('whatsapp failed');
+if (formatJson('{"a":1}', { minify: true }) !== '{"a":1}') throw new Error('formatJson failed');
+if (parseCsv('a\\n1')[0].a !== '1') throw new Error('parseCsv failed');
+if (!(parseYaml('d: 2026-12-23').d instanceof Date)) throw new Error('yaml timestamp failed');
+if (parseXml('<r v="42"/>').r['@_v'] !== '42') throw new Error('xml failed');
+if (convertData('{"a":1}', 'json', 'yaml') !== 'a: 1\\n') throw new Error('convert failed');
 ctx.cleanup();
 console.log('SEA bundle OK');
 `,
   );
   run(
     'npm',
-    ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, textTgz, 'esbuild'],
+    [
+      'install',
+      '--no-audit',
+      '--no-fund',
+      '--loglevel=error',
+      coreTgz,
+      textTgz,
+      dataTgz,
+      'esbuild',
+    ],
     {
       cwd: seaDir,
     },

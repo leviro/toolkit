@@ -40,6 +40,34 @@ test('AGPL, LGPL, SSPL and CC-BY-NC are banned', () => {
   }
 });
 
+test('BSL and Business Source licenses are banned (time-delayed OSS is not OSS here)', () => {
+  for (const lic of ['BSL-1.1', 'BUSL-1.1', 'Business Source License 1.1']) {
+    const { problems } = evaluateLicenses({ [lic]: [pkg('p', lic)] });
+    assert.equal(problems.length, 1, lic);
+    assert.match(problems[0], /banned/, lic);
+  }
+});
+
+test('PSF-2.0 passes (argparse admission, LICENSE-POLICY §3.2 obligations)', () => {
+  const { problems } = evaluateLicenses({
+    'PSF-2.0': [pkg('argparse', 'PSF-2.0', '3.0.5')],
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('the legacy Python-2.0 SPDX alias passes (argparse declares it in package.json)', () => {
+  const { problems } = evaluateLicenses({
+    'Python-2.0': [pkg('argparse', 'Python-2.0', '3.0.5')],
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('UNLICENSED is banned, not merely unlisted', () => {
+  const { problems } = evaluateLicenses({ UNLICENSED: [pkg('p', 'UNLICENSED')] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /banned/);
+});
+
 test('a GPL inside a dual licence is still caught when not on the allowlist', () => {
   // The elected duals are explicit allowlist entries; an unlisted dual with a
   // GPL branch must fail, not sneak through the parenthesised string.

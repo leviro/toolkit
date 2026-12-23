@@ -1,0 +1,4 @@
+{
+  "main": "../dist/xml.cjs",
+  "types": "../dist/xml.d.ts"
+}

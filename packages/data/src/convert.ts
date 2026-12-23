@@ -1,0 +1,156 @@
+/**
+ * convertData — JSON ↔ YAML ↔ CSV ↔ XML, with Toolbay's DataConverter
+ * semantics as the parity reference.
+ *
+ * Toolbay's converter (DataConverter.tsx) parses by source format and
+ * serializes by target format with exactly these configurations:
+ *   json → JSON.parse / JSON.stringify(data, null, 2)
+ *   yaml → js-yaml load / dump
+ *   csv  → the hand-rolled parser / serializer (see csv.ts)
+ *   xml  → XMLParser/Builder with ignoreAttributes:false, '@_' prefix, format:true
+ *
+ * Lossy edges (documented in the README, pinned by tests):
+ * - CSV cells are strings on the way in and `String(v)` on the way out;
+ *   nested objects/arrays serialize to CSV as JSON strings.
+ * - YAML timestamps become Date objects; JSON-serializing them yields ISO
+ *   strings, YAML-dumping them yields YAML timestamps.
+ * - XML infers numeric tag values as numbers and encodes attributes as
+ *   `@_`-prefixed keys; repeated elements become arrays.
+ * - CSV→anything loses the header/row structure's typing entirely.
+ */
+import { ToolkitError } from '@leviro/toolkit-core';
+import { parseCsv, serializeCsv } from './csv.js';
+import { parseJsonForConvert } from './json.js';
+import {
+  checkDepth,
+  countNodes,
+  type DataLimits,
+  enforceInputChars,
+  enforceOutputChars,
+  type LimitsInput,
+  resolveLimits,
+} from './limits.js';
+import { parseXml, serializeXml } from './xml.js';
+import { dumpYaml, parseYaml } from './yaml.js';
+
+export type DataFormat = 'json' | 'yaml' | 'csv' | 'xml';
+
+const FORMATS: readonly DataFormat[] = ['json', 'yaml', 'csv', 'xml'];
+
+function assertFormat(format: string, which: 'from' | 'to'): DataFormat {
+  if (!FORMATS.includes(format as DataFormat)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `Unknown ${which} format ${JSON.stringify(format)}; expected one of ${FORMATS.join(', ')}.`,
+      { details: { [which]: format } },
+    );
+  }
+  return format as DataFormat;
+}
+
+export interface ConvertDataOptions {
+  /** JSON output indentation. Default 2 (Toolbay parity). */
+  indent?: number;
+  /** CSV delimiter. Default `,`. */
+  delimiter?: string;
+  /** CSV line ending. Default `\n`. */
+  lineEnding?: '\n' | '\r\n';
+  /** CSV formula neutralisation. Default true (spreadsheet-safe). */
+  neutralizeFormulas?: boolean;
+  /** XML builder pretty-print. Default true (Toolbay parity). */
+  xmlFormat?: boolean;
+  /**
+   * Wrap the XML output under this root element. Toolbay had no equivalent
+   * (arrays serialized as bare `<0>`, `<1>`… roots); without it the parsed
+   * value's own keys are used, matching Toolbay byte-for-byte.
+   */
+  xmlRootName?: string;
+  limits?: LimitsInput;
+}
+
+function parseByFormat(
+  input: string,
+  format: DataFormat,
+  limits: DataLimits,
+  options: ConvertDataOptions,
+): unknown {
+  switch (format) {
+    case 'json':
+      return parseJsonForConvert(input);
+    case 'yaml':
+      return parseYaml(input, { limits });
+    case 'csv':
+      return parseCsv(input, { delimiter: options.delimiter, limits });
+    case 'xml':
+      return parseXml(input, { limits });
+  }
+}
+
+function serializeByFormat(
+  data: unknown,
+  format: DataFormat,
+  limits: DataLimits,
+  options: ConvertDataOptions,
+): string {
+  switch (format) {
+    case 'json':
+      return JSON.stringify(data, null, options.indent ?? 2);
+    case 'yaml':
+      return dumpYaml(data, { limits });
+    case 'csv':
+      return serializeCsv(data, {
+        delimiter: options.delimiter,
+        lineEnding: options.lineEnding,
+        neutralizeFormulas: options.neutralizeFormulas,
+        limits,
+      });
+    case 'xml':
+      return serializeXml(data, {
+        format: options.xmlFormat,
+        rootName: options.xmlRootName,
+        limits,
+      });
+  }
+}
+
+/**
+ * Convert a document between JSON, YAML, CSV, and XML.
+ *
+ * @param input  source document text
+ * @param from   source format
+ * @param to     target format
+ * @throws ToolkitError `INVALID_INPUT` for unknown formats or bad options,
+ *   `MALFORMED_INPUT` for unparseable sources, `LIMIT_EXCEEDED` past any
+ *   budget (input, output, depth, records, nodes, entity expansion).
+ */
+export function convertData(
+  input: string,
+  from: string,
+  to: string,
+  options: ConvertDataOptions = {},
+): string {
+  if (typeof input !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
+  }
+  const source = assertFormat(from, 'from');
+  const target = assertFormat(to, 'to');
+  const limits = resolveLimits(options.limits);
+  const indent = options.indent ?? 2;
+  if (!Number.isInteger(indent) || indent < 0 || indent > 10) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `indent must be an integer 0–10, got ${String(indent)}.`,
+    );
+  }
+  enforceInputChars(input, limits, source.toUpperCase());
+
+  const data = parseByFormat(input, source, limits, options);
+  // Same structural budgets the individual parsers enforce, applied to the
+  // parsed shape once so a json→yaml conversion gets the YAML node budget too.
+  checkDepth(data, limits, `${source.toUpperCase()} value`);
+  countNodes(data, limits, `${source.toUpperCase()} value`);
+
+  const out = serializeByFormat(data, target, limits, { ...options, indent });
+  enforceOutputChars(out.length, limits);
+  return out;
+}

@@ -1,0 +1,5 @@
+---
+"@leviro/toolkit-data": minor
+---
+
+Initial `@leviro/toolkit-data`: JSON formatting/validation (`formatJson`, `validateJson`), Toolbay-parity TypeScript interface generation (`jsonToTypeScript`), hand-rolled CSV parse/serialize with spreadsheet formula-injection guard (Toolbay's exact state machine, BOM strip and bare-CR quoting as toolkit fixes), YAML with Toolbay/js-yaml-4.x resolution parity on js-yaml 5.6.1 plus an alias-expansion node budget, XML on fast-xml-parser 5.12.1 with bounded DTD entity expansion (cycle detection, expansion budget), and `convertData` across all 12 JSON/YAML/CSV/XML pairs. Subpath entries `/json`, `/csv`, `/yaml`, `/xml` keep the parser closures out of narrow bundles; node10 classic resolution supported via physical shims. Uniform resource limits (input/output/depth/records/columns/nodes/entities) that Toolbay's converters never had. Dependencies and licenses verified per `docs/DEPENDENCY-AUDIT.md` (js-yaml MIT, fast-xml-parser closure MIT, argparse PSF-2.0 with notices in `THIRD_PARTY_NOTICES.md`).

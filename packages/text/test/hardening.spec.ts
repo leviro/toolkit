@@ -194,10 +194,13 @@ describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () =>
     // strip (documented in QUIRKS.md); the scan must still be linear.
     // 4.1 MB on one line: the line-indexed rules build their Int32Arrays per
     // pass, so the budget is generous — the point is linearity, not speed.
+    // Absolute-ms budgets are machine-dependent (a loaded laptop measured
+    // 1276ms against the original 1200ms); quadratic behavior on this input
+    // would take minutes, so 3000ms still proves linearity everywhere.
     const s = `<https:${'a'.repeat(200)}[q]`.repeat(20_000);
     const t = performance.now();
     convert(s);
-    expect(performance.now() - t).toBeLessThan(1200);
+    expect(performance.now() - t).toBeLessThan(3000);
   });
 
   it('reference definitions on a wall of "[" lines are linear', () => {
