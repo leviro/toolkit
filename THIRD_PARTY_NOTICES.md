@@ -184,13 +184,6 @@ components unmodified. Exact attribution per installed LICENSE file:
 by `pnpm test:compliance`). Engine-selection rationale (pdf-lib vs
 mupdf vs pdfjs-dist): `docs/DEPENDENCY-AUDIT.md` §1.
 
-## Leviro Toolbay extracted code — MIT (owner-relicensed)
-
-`packages/core` and `packages/text` contain code extracted from the
-proprietary Leviro Toolbay repository under the written owner relicensing
-authorization recorded in `PROVENANCE.md` (gate G0-1, 2026-12-22). Toolbay
-remains UNLICENSED/proprietary; only the listed files are MIT here.
-
 ## `@leviro/toolkit-documents` dependencies — MIT / 0BSD
 
 `@leviro/toolkit-documents` depends on (does NOT inline) `pdf-lib` 1.17.1 and

@@ -1,11 +1,10 @@
 /**
  * Filename sanitization for user-visible output names.
  *
- * Ported from Toolbay's `apps/api/src/common/storage/download-name.ts`
- * (see PROVENANCE.md): `node:path` replaced with a hand-rolled basename /
- * extname that treats both `/` and `\` as separators (the original relied on
+ * `node:path` is replaced with a hand-rolled basename /
+ * extname that treats both `/` and `\` as separators (a plain
  * `path.basename` after normalizing backslashes anyway), and the storage-URL
- * helpers (`downloadUrl`, `sanitizeDisplayName`) stay with the server because
+ * helpers (`downloadUrl`, `sanitizeDisplayName`) stay server-side because
  * they are Express-route specific.
  *
  * Two names for one file: the key it is stored under, and the name the user

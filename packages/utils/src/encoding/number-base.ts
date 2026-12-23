@@ -1,5 +1,5 @@
 /**
- * Number base conversion (Toolbay `NumberBase.tsx`, inventory #13) — BigInt
+ * Number base conversion — BigInt
  * based, so arbitrarily large integers convert exactly. Toolkit generalises
  * the UI's fixed 2/8/10/16 bases to any radix in [2, 36], validates digits
  * per radix, strips `0b`/`0o`/`0x` prefixes like the original, and adds a
@@ -19,7 +19,7 @@ export const DEFAULT_MAX_DIGITS = 4096;
 export interface ConvertNumberBaseOptions {
   /** Maximum input digit count (after prefix strip). Default 4096. */
   maxDigits?: number;
-  /** Uppercase output digits. Default true (matches the Toolbay UI). */
+  /** Uppercase output digits. Default true. */
   uppercase?: boolean;
 }
 

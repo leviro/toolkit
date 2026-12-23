@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv, serializeCsv } from '../src/csv.js';
 
-describe('parseCsv — Toolbay DataConverter parity', () => {
+describe('parseCsv — state machine', () => {
   it('parses a simple table with the first row as header', () => {
     expect(parseCsv('id,name\n1,Ali\n2,Sara')).toEqual([
       { id: '1', name: 'Ali' },
@@ -41,12 +41,12 @@ describe('parseCsv — Toolbay DataConverter parity', () => {
 
   it('drops single-empty-cell rows (trailing newline handling)', () => {
     expect(parseCsv('a,b\n1,2\n')).toEqual([{ a: '1', b: '2' }]);
-    // A fully empty middle row is dropped by Toolbay's row filter too.
+    // A fully empty middle row is dropped by the row filter too.
     expect(parseCsv('a,b\n\n1,2')).toEqual([{ a: '1', b: '2' }]);
   });
 
-  it('Toolbay quote-state-machine quirk: a quote anywhere toggles quoted mode', () => {
-    // RFC 4180 says quotes are special only at field start; Toolbay's state
+  it('quote-state-machine quirk: a quote anywhere toggles quoted mode', () => {
+    // RFC 4180 says quotes are special only at field start; this state
     // machine toggles on ANY unquoted `"`. `a"b"c,d` → header `abc`,`d`.
     expect(parseCsv('a"b"c,d\nx,y')).toEqual([{ abc: 'x', d: 'y' }]);
     // An unclosed quote swallows the rest of the document, newlines included.
@@ -54,7 +54,7 @@ describe('parseCsv — Toolbay DataConverter parity', () => {
   });
 
   it('strips a leading BOM (toolkit fix — Excel exports arrive BOM-prefixed)', () => {
-    // Toolbay produced the header "\uFEFFid" here.
+    // Without the strip the header would be "\uFEFFid" here.
     expect(parseCsv('\uFEFFid,name\n1,x')).toEqual([{ id: '1', name: 'x' }]);
   });
 
@@ -116,7 +116,7 @@ describe('parseCsv — limits', () => {
     expect(() => parseCsv(`a,b,c,d,e,f,g,h,i,j\n${body}`, { limits: { maxNodes: 500 } })).toThrow(
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
-    // The same CSV fits a generous budget and keeps Toolbay semantics.
+    // The same CSV fits a generous budget and keeps the pinned semantics.
     expect(parseCsv(`a,b,c,d,e,f,g,h,i,j\n${body}`, { limits: { maxNodes: 2000 } })).toHaveLength(
       100,
     );
@@ -135,7 +135,7 @@ describe('parseCsv — limits', () => {
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
     // Above the expanded count the same document parses, with the missing
-    // cells present as empty strings (Toolbay semantics unchanged).
+    // cells present as empty strings.
     const recs = parseCsv(csv, { limits: { maxNodes: 40_000 } });
     expect(recs).toHaveLength(300);
     expect(Object.keys(recs[0] ?? {})).toHaveLength(100);
@@ -144,7 +144,7 @@ describe('parseCsv — limits', () => {
   });
 });
 
-describe('serializeCsv — Toolbay parity + spreadsheet safety', () => {
+describe('serializeCsv —  + spreadsheet safety', () => {
   it('writes the header as the union of keys in first-seen order', () => {
     expect(
       serializeCsv([
@@ -180,7 +180,7 @@ describe('serializeCsv — Toolbay parity + spreadsheet safety', () => {
     );
   });
 
-  it('opting out gives Toolbay byte-parity output', () => {
+  it('opting out gives byte-parity (reference-pinned) output', () => {
     expect(serializeCsv([{ a: '=SUM(1)', b: -5 }], { neutralizeFormulas: false })).toBe(
       'a,b\n=SUM(1),-5',
     );

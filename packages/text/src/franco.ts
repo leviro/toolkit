@@ -1,7 +1,7 @@
 /**
  * Franco-Arab (Arabizi) ↔ Arabic transliteration.
  *
- * Ported faithfully from Toolbay's `FrancoArab.tsx` (see PROVENANCE.md): the
+ * the
  * same digram table, the same single-character table, the same Arabic→Franco
  * map and the same tashkeel strip. This is a HEURISTIC transliterator, not a
  * transliteration engine — it maps the chat-code conventions Egyptian/Levantine

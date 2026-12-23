@@ -1,15 +1,13 @@
 /**
- * CSV parsing and serialization — Toolbay's hand-rolled state machine,
- * ported verbatim (DataConverter.tsx `csvParse`/`csvSerialize`), plus the
- * budgets and spreadsheet-safety Toolbay never had.
+ * CSV parsing and serialization — a hand-rolled state machine, with
+ * budgets and spreadsheet-safety.
  *
- * No CSV dependency: Toolbay's parser is ~40 lines and is the parity
- * reference (DEPENDENCY-POLICY §2). Its quirks are kept deliberately:
+ * No CSV dependency: the parser is ~40 lines (DEPENDENCY-POLICY §2).
+ * Its quirks are kept deliberately:
  *
  * - A `"` anywhere outside quotes toggles quoted mode (RFC 4180 says quotes
  *   are only special at field start; `ab"cd,e` parses as one field `abcd`
- *   followed by quoted-mode chaos). Parity over correctness here — documents
- *   converted through Toolbay keep behaving identically.
+ *   followed by quoted-mode chaos). Parity over correctness here.
  * - Rows are dropped when they have a single empty cell (trailing newline
  *   handling), and the first surviving row is the header.
  * - Missing trailing cells become `''`.
@@ -28,9 +26,9 @@ export interface ParseCsvOptions {
  * Parse CSV text into records keyed by the header row.
  *
  * Handles quoted fields, `""` escapes, embedded newlines inside quotes, and
- * `\r\n`/`\r` line endings (normalised to `\n` before parsing, as Toolbay
- * does). A leading BOM is stripped (toolkit fix — Toolbay's first header
- * arrived as `\uFEFFid` for Excel-exported files).
+ * `\r\n`/`\r` line endings (normalised to `\n` before parsing). A leading
+ * BOM is stripped (without it the first header arrives as `\uFEFFid` for
+ * Excel-exported files).
  *
  * @throws ToolkitError `LIMIT_EXCEEDED` past the record/column/input budgets.
  */
@@ -63,7 +61,7 @@ export function parseCsv(
   // table has been materialised: a hostile CSV must not be able to allocate
   // its way past maxColumns/maxRecords/maxNodes before the first check runs.
   // The row filter (a lone empty cell is a trailing-newline artefact) and the
-  // header = first surviving row rule keep Toolbay's exact final semantics.
+  // header = first surviving row rule keep the pinned final semantics.
   const finishRow = (): void => {
     row.push(field);
     field = '';
@@ -137,14 +135,14 @@ const FORMULA_START = /^[=+\-@\t\r]/;
 export interface SerializeCsvOptions {
   /** Single-character field delimiter. Default `,`. */
   delimiter?: string;
-  /** Line ending. Default `\n` (Toolbay parity); `\r\n` for Excel-friendly files. */
+  /** Line ending. Default `\n`; `\r\n` for Excel-friendly files. */
   lineEnding?: '\n' | '\r\n';
   /**
    * Prefix formula-triggering cells and headers (`=`, `+`, `-`, `@`, tab, CR)
    * with `'` so Excel/Sheets/Numbers render them as text instead of
    * executing them. DEFAULT ON — a CSV that runs formulas when opened is a
    * delivered attack, and the header row is no exception. Pass `false` for
-   * byte-parity with Toolbay's raw output; numeric columns written as `-5`
+   * byte-parity with the raw output; numeric columns written as `-5`
    * are neutralised to `'-5` under the default, so opt out when the
    * consumer's spreadsheet treats the apostrophe as data.
    */
@@ -155,13 +153,13 @@ export interface SerializeCsvOptions {
 /**
  * Serialize records (or a single object/scalar) to CSV.
  *
- * Toolbay parity: the header row is the union of every record's keys in
+ * the header row is the union of every record's keys in
  * first-seen order; `null`/`undefined` cells become empty; nested
  * objects/arrays become `JSON.stringify` cells; fields containing the
  * delimiter, `"`, `\n` or `\r` (the bare CR is a toolkit fix — it breaks line
  * structure in strict readers) are quoted with `""` escapes.
  *
- * Toolkit additions beyond Toolbay: headers go through the SAME escaping and
+ * Headers go through the SAME escaping and
  * formula neutralisation as values (a key of `=CMD()` is a formula like any
  * other cell, and a key containing the delimiter would corrupt the header
  * row); the quote set is delimiter-aware; and the output budget is charged

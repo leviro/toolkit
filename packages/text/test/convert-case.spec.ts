@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('convertCase — happy paths (Toolbay CaseConverter parity)', () => {
+describe('convertCase — happy paths', () => {
   it('upper / lower', () => {
     expect(convertCase('Hello World', 'upper')).toBe('HELLO WORLD');
     expect(convertCase('Hello World', 'lower')).toBe('hello world');
@@ -35,7 +35,7 @@ describe('convertCase — happy paths (Toolbay CaseConverter parity)', () => {
 
   it('snake', () => {
     // Component tokeniser is [A-Za-z0-9]+ — it does NOT split camelCase, so
-    // 'helloWorld' is ONE token lowercased (Toolbay parity, see module note).
+    // 'helloWorld' is ONE token lowercased.
     expect(convertCase('helloWorld again!', 'snake')).toBe('helloworld_again');
     expect(convertCase('hello world foo_bar', 'snake')).toBe('hello_world_foo_bar');
   });
@@ -58,7 +58,7 @@ describe('convertCase — happy paths (Toolbay CaseConverter parity)', () => {
   });
 
   it('DOCUMENTED QUIRK: identifier cases are ASCII-tokenised — Arabic yields ""', () => {
-    // Inherited Toolbay behaviour, documented in the module header: the
+    // Documented in the module header: the
     // tokeniser is [A-Za-z0-9]+ so non-Latin text converts to nothing.
     expect(convertCase('مرحبا بالعالم', 'snake')).toBe('');
     expect(convertCase('مرحبا React 2026', 'kebab')).toBe('react-2026');

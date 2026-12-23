@@ -1,18 +1,17 @@
 /**
  * Fancy (Unicode Mathematical Alphanumeric) text styles.
  *
- * The mapping machinery is a port of Toolbay's `FancyFonts.tsx` (see
- * PROVENANCE.md): the same `mapText` codepoint arithmetic, the same
- * double-struck exceptions (ℂℍℕℙℚℝℤ), the same circled-digit special cases
- * (⓪ and ①-⑨), the same strikethrough/underline combining-mark behaviour
- * (only applied to non-whitespace characters).
+ * `mapText` codepoint arithmetic, double-struck exceptions
+ * (ℂℍℕℙℚℝℤ), circled-digit special cases (⓪ and ①-⑨), and
+ * strikethrough/underline combining-mark behaviour (only applied to
+ * non-whitespace characters).
  *
  * HONEST SCOPE: only ASCII letters and digits are mapped — that is what the
- * Unicode Mathematical blocks contain and what the component maps. Arabic,
- * accented Latin, and punctuation pass through unchanged; the styled result
- * renders correctly only where the target font has the codepoint (some
- * systems show tofu for the Script block). Style names are kebab-case here;
- * the component's display names are in the comments.
+ * Unicode Mathematical blocks contain. Arabic, accented Latin, and
+ * punctuation pass through unchanged; the styled result renders correctly
+ * only where the target font has the codepoint (some systems show tofu for
+ * the Script block). Style names are kebab-case; the display names are in
+ * the comments.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';

@@ -1,15 +1,13 @@
 /**
  * Organize: reorder, drop, duplicate, and rotate pages.
  *
- * Toolbay parity: `PdfOrganize.tsx` keeps a list of `{ orig, rotation }`
- * entries and exports `copyPages(src, entries.map(e => e.orig))` with each
- * copied page set to `degrees((page.getRotation().angle + rotation) % 360)`.
- * The toolkit's `order` array IS that list of source indices (0-based,
+ * The toolkit's `order` array is a list of source indices (0-based,
  * duplicates and drops expressed naturally), and `rotations` maps a source
- * page to extra degrees. The rotation is normalized to 0..359 — Toolbay's
- * `(angle + delta + 360) % 360` only works for deltas in [-360, 360); the
- * toolkit's formula handles any integer degrees identically within that
- * range and stays correct outside it.
+ * page to extra degrees; each copied page is set to
+ * `degrees((page.getRotation().angle + rotation) % 360)`. The rotation is
+ * normalized to 0..359 — a plain `(angle + delta + 360) % 360` only works
+ * for deltas in [-360, 360); this formula handles any integer degrees and
+ * stays correct outside that range.
  */
 import {
   createAbortContext,
@@ -31,8 +29,8 @@ export interface OrganizePlan {
   /**
    * Extra rotation, in degrees, keyed by 0-based SOURCE page index.
    * Applied on top of the page's existing rotation
-   * (`(existing + delta)` normalized to 0..359), matching Toolbay's compose
-   * behaviour. Unlisted pages keep their stored rotation.
+   * (`(existing + delta)` normalized to 0..359). Unlisted pages keep their
+   * stored rotation.
    */
   rotations?: Readonly<Record<number, number>>;
 }

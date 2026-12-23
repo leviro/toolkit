@@ -3,7 +3,7 @@
  * zakat. The arithmetic is the point (one formula, no UI state); what this
  * file guarantees is typed validation, no silent rounding of money (all
  * results are rounded to 2 decimals at the END, never mid-chain), and the
- * zakat rule Toolbay's tool encoded: metal prices are CALLER-PROVIDED.
+ * zakat rule: metal prices are CALLER-PROVIDED.
  * Nothing here fetches a price, caches one, or pretends to know the market.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -13,7 +13,7 @@ import { finiteNumber, inRange, roundTo } from './number.js';
 const MONEY_MAX = 1e15;
 
 export interface VatOptions {
-  /** VAT rate in percent. Default 15 (Saudi Arabia, Toolbay's default). */
+  /** VAT rate in percent. Default 15 (Saudi Arabia). */
   ratePercent?: unknown;
   /** Direction of the computation. Default 'add' (net → gross). */
   mode?: 'add' | 'remove';

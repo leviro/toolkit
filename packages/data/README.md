@@ -1,6 +1,6 @@
 # @leviro/toolkit-data
 
-Pure data toolkit: JSON formatting/validation, JSON↔YAML↔CSV↔XML conversion, CSV parsing/serialization with a spreadsheet formula-injection guard, bounded XML entity expansion, and Toolbay-parity TypeScript interface generation. Zero UI, zero framework.
+Pure data toolkit: JSON formatting/validation, JSON↔YAML↔CSV↔XML conversion, CSV parsing/serialization with a spreadsheet formula-injection guard, bounded XML entity expansion, and TypeScript interface generation. Zero UI, zero framework.
 
 ```sh
 npm install @leviro/toolkit-data
@@ -9,7 +9,7 @@ npm install @leviro/toolkit-data
 - **Runtimes:** Node.js ≥ 20 (ESM + CJS, including node10 classic resolution via physical subpath shims), evergreen browsers, edge workers.
 - **Dependencies:** [`@leviro/toolkit-core`](../core), `js-yaml@^5.6.1`, `fast-xml-parser@^5.12.1` (both inlined into the bundles; see [`docs/DEPENDENCY-AUDIT.md`](../../docs/DEPENDENCY-AUDIT.md) at the repo root for the full evaluation and license verification).
 - **Size (CI-enforced, gzip, deps inlined):** root 46 kB · `/yaml` 18.5 kB · `/xml` 26.5 kB · `/csv` 1.3 kB · `/json` 1.9 kB.
-- **License:** MIT. Extracted from Leviro Toolbay under owner relicensing authorization — see the repo's PROVENANCE.md.
+- **License:** MIT.
 
 ## Subpaths
 
@@ -42,7 +42,7 @@ Non-throwing verdict for form UIs: `{ valid: true, value }` or `{ valid: false, 
 
 ### `jsonToTypeScript(input, options?)`
 
-Generate TypeScript interfaces from a JSON sample — Toolbay's generator, heuristics and all: interfaces are deduplicated by PascalCase name, array item names are naively singularised (`users` → `User`), non-identifier keys are JSON-quoted, `null` members become optional, empty arrays become `unknown[]`, scalars map to `number`/`boolean`/`string`, and a scalar/array root yields a single `export type` alias.
+Generate TypeScript interfaces from a JSON sample: interfaces are deduplicated by PascalCase name, array item names are naively singularised (`users` → `User`), non-identifier keys are JSON-quoted, `null` members become optional, empty arrays become `unknown[]`, scalars map to `number`/`boolean`/`string`, and a scalar/array root yields a single `export type` alias.
 
 ```ts
 jsonToTypeScript('{"users":[{"id":1,"name":"x"}]}');
@@ -60,7 +60,7 @@ jsonToTypeScript('{"users":[{"id":1,"name":"x"}]}');
 
 ### `parseCsv(input, options?)` / `serializeCsv(data, options?)`
 
-Toolbay's hand-rolled CSV state machine, ported verbatim — including its quirks, which are the contract:
+A hand-rolled CSV state machine — including its quirks, which are the contract:
 
 - A `"` **anywhere** outside quotes toggles quoted mode (RFC 4180 says only at field start). `a"b"c,d` parses with header `abc`.
 - Rows with a single empty cell are dropped; the first surviving row is the header.
@@ -68,13 +68,13 @@ Toolbay's hand-rolled CSV state machine, ported verbatim — including its quirk
 - `\r\n` and bare `\r` line endings normalise to `\n` before parsing.
 - The serializer writes the header as the union of every record's keys in first-seen order, maps `null`/`undefined` to empty cells, and `JSON.stringify`s nested objects/arrays into cells.
 
-Toolkit fixes over Toolbay (pinned by tests):
+Toolkit fixes (pinned by tests):
 
-- **BOM stripped** on input (Toolbay's first header arrived as `\uFEFFid` for Excel-exported files).
+- **BOM stripped** on input.
 - **Bare `\r` inside a field is quoted** by the serializer (an unquoted CR breaks line structure in strict readers).
-- **Formula neutralisation is ON by default — headers included:** cells AND header keys starting with `=`, `+`, `-`, `@`, tab, or CR are prefixed with `'` so Excel/Sheets/Numbers render them as text instead of executing them (OWASP CSV injection; a `=CMD()` key is a formula like any other cell). This hits negative numbers (`-5` → `'-5`); pass `{ neutralizeFormulas: false }` for Toolbay byte-parity.
-- **Headers are escaped like values:** a key containing the delimiter, a quote, or a newline is quoted (`"a,b"`, `"a""b"`, `"a\nb"`) — Toolbay joined raw keys and corrupted the header row.
-- **The quote set follows the delimiter:** with `delimiter: ';'`, a value containing `;` is quoted and a value containing `,` is not (Toolbay always tested for a literal comma).
+- **Formula neutralisation is ON by default — headers included:** cells AND header keys starting with `=`, `+`, `-`, `@`, tab, or CR are prefixed with `'` so Excel/Sheets/Numbers render them as text instead of executing them (OWASP CSV injection; a `=CMD()` key is a formula like any other cell). This hits negative numbers (`-5` → `'-5`); pass `{ neutralizeFormulas: false }` for byte-parity (reference-pinned).
+- **Headers are escaped like values:** a key containing the delimiter, a quote, or a newline is quoted (`"a,b"`, `"a""b"`, `"a\nb"`); joining raw keys corrupts the header row.
+- **The quote set follows the delimiter:** with `delimiter: ';'`, a value containing `;` is quoted and a value containing `,` is not.
 - **Budgets are enforced incrementally while parsing** — `maxColumns` on every row (not just the header), `maxRecords` as rows complete, and total cells against `maxNodes` — before the expanded record objects are allocated. Serialization charges the output budget per cell during construction, so a `JSON.stringify`-amplified object cell cannot allocate past it.
 
 ```ts
@@ -87,20 +87,20 @@ Options: `delimiter` (single char, default `,`), `lineEnding` (`'\n'` default or
 
 ### `parseYaml(input, options?)` / `dumpYaml(value, options?)`
 
-js-yaml 5.6.1 with Toolbay's exact resolution semantics restored — the schema that js-yaml 4.x (what Toolbay ran) used as its default:
+js-yaml 5.6.1 with js-yaml-4.x resolution semantics restored — the schema js-yaml 4.x used as its default:
 
 - timestamps → `Date` objects,
 - `<<` merge keys applied,
 - `!!binary` → `Uint8Array`, omap/pairs tags,
-- YAML 1.1 booleans the Toolbay way: only `true`/`false` resolve; `yes`/`no`/`on`/`off` stay strings.
+- YAML 1.1 booleans, 4.x style: only `true`/`false` resolve; `yes`/`no`/`on`/`off` stay strings.
 
-Duplicate mapping keys are an error (js-yaml 4+/5 default, same as Toolbay). Empty documents are an error. `!!js` tags are rejected (safe schema).
+Duplicate mapping keys are an error (js-yaml 4+/5 default). Empty documents are an error. `!!js` tags are rejected (safe schema).
 
-**Alias-bomb defense:** a 2 KB document of anchors and repeated aliases (`a: &x [...]`, `b: [*x,*x]`, ×24 levels) expands to millions of nodes when stringified. `parseYaml`/`dumpYaml` count expansions — not distinct objects — against `maxNodes` (default 5,000,000) and reject with `LIMIT_EXCEEDED`. Toolbay had no equivalent; the bomb used to eat the tab.
+**Alias-bomb defense:** a 2 KB document of anchors and repeated aliases (`a: &x [...]`, `b: [*x,*x]`, ×24 levels) expands to millions of nodes when stringified. `parseYaml`/`dumpYaml` count expansions — not distinct objects — against `maxNodes` (default 5,000,000) and reject with `LIMIT_EXCEEDED`.
 
 ### `parseXml(input, options?)` / `serializeXml(value, options?)`
 
-fast-xml-parser 5.12.1 with Toolbay's configuration: attributes become `@_`-prefixed keys, repeated elements become arrays, numeric tag values are inferred as numbers (`42` → `42`, `007` → `7`, `1e3` → `1000`), the builder pretty-prints by default (`format: true`, `indentBy` two spaces; `options.format`/`options.indent`/`options.rootName` override). The parser is lenient about mismatched tags (Toolbay parity) and rejects `__proto__`/`constructor` element names natively.
+fast-xml-parser 5.12.1: attributes become `@_`-prefixed keys, repeated elements become arrays, numeric tag values are inferred as numbers (`42` → `42`, `007` → `7`, `1e3` → `1000`), the builder pretty-prints by default (`format: true`, `indentBy` two spaces; `options.format`/`options.indent`/`options.rootName` override). The parser is lenient about mismatched tags and rejects `__proto__`/`constructor` element names natively.
 
 **Bounded entity expansion** — the billion-laughs defense fast-xml-parser does not provide. The DTD's `<!ENTITY>` definitions are extracted (cap: `maxEntityDefinitions`, default 1,000), the DOCTYPE is stripped by a linear scanner, and the parser runs with entity expansion off; a toolkit expander then resolves built-ins (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;`), numeric references (`&#65;`, `&#x42;`), and custom entities under four budgets:
 
@@ -123,11 +123,11 @@ convertData('<r v="42"/>', 'xml', 'json'); // '{\n  "r": {\n    "@_v": "42"\n  }
 
 Options: `indent` (JSON output, default 2), `delimiter`/`lineEnding`/`neutralizeFormulas` (CSV), `xmlFormat`/`xmlRootName` (XML), `limits`.
 
-**Toolbay parity note:** Toolbay had no root wrapping — a JSON array converted to XML produced bare `<0>`, `<1>`… roots. That is the default here too; pass `xmlRootName: 'items'` to wrap.
+** note:** there is no root wrapping — a JSON array converted to XML produces bare `<0>`, `<1>`… roots; pass `xmlRootName: 'items'` to wrap.
 
 ### Limits
 
-Every function accepts `options.limits` (partial). Defaults — Toolbay had **no** limits at all:
+Every function accepts `options.limits` (partial). Defaults:
 
 | Limit                     | Default    | Guards against                                                           |
 | ------------------------- | ---------- | ------------------------------------------------------------------------ |
@@ -147,11 +147,11 @@ Non-positive/non-integer limits throw `INVALID_INPUT` rather than silently disab
 - **CSV cells are strings.** `1` in, `"1"` out. Numbers are not inferred on the CSV path.
 - **Nested values in CSV** serialize as `JSON.stringify` cells; they do not flatten.
 - **YAML timestamps** become `Date` objects. JSON-serializing them yields ISO strings; dumping them back to YAML yields a _quoted_ string (no longer a timestamp) — the round trip is lossy by design.
-- **YAML `yes`/`no`** are strings (Toolbay parity), so `csv → yaml` quotes them (`'yes'`) to survive re-parsing.
+- **YAML `yes`/`no`** are strings, so `csv → yaml` quotes them (`'yes'`) to survive re-parsing.
 - **XML numeric inference** (`007` → `7`) is aggressive and one-way: `42` in, `"42"` out of CSV.
 - **XML attributes** are data under `@_` keys; repeated elements are arrays — `xml → csv` of a nested document yields one row whose cell is the JSON of the sub-object.
 - **Duplicate CSV headers** collapse (last wins); **duplicate YAML keys** are rejected.
-- **BOMs are stripped** everywhere (Toolbay folded them into the first token).
+- **BOMs are stripped** everywhere.
 
 ## Errors
 

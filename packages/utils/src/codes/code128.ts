@@ -1,11 +1,9 @@
 /**
  * Code 128 (subset B) encoder + SVG renderer.
  *
- * `encodeCode128B` and `moduleCount` are ported verbatim from Toolbay
- * `apps/web/src/lib/barcode/code128.ts` (inventory S6 — already pure,
- * zero-dependency; the plan classifies it DR). `code128ToSvg` is new Toolkit
- * code: the Toolbay tool rendered through Canvas2D (adapter territory, stays
- * out); a pure SVG string builder belongs here, with every interpolated value
+ * `encodeCode128B` and `moduleCount` are pure, zero-dependency encoding.
+ * `code128ToSvg` is a pure SVG string builder (rasterizing is adapter
+ * territory and stays out), with every interpolated value
  * XML-escaped so a crafted color/size can never break out of an attribute.
  *
  * `encodeCode128B` keeps the port's `null` contract for out-of-range input —

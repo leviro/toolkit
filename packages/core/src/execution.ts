@@ -1,7 +1,7 @@
 /**
  * Cancellation, progress, and timeout contracts shared by every Toolkit API.
  *
- * Honesty note (ported from Toolbay's `safe-image.ts`): a timeout never
+ * Honesty note: a timeout never
  * interrupts an in-flight native/WASM call by itself. Synchronous JS loops
  * check the signal between units of work; native subprocess adapters kill the
  * child process; browser worker adapters terminate the worker. What this

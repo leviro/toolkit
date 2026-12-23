@@ -12,7 +12,7 @@ npm install sharp
 
 - **Runtimes:** Node.js ≥ 20 (ESM + CJS), browsers, workers, edge.
 - **Dependencies:** `@leviro/toolkit-core` only. `sharp` is an optional peer for `/node-sharp`; nothing else is ever loaded.
-- **License:** MIT. Extracted from Leviro Toolbay under owner relicensing authorization — see the repo's PROVENANCE.md.
+- **License:** MIT.
 
 ## Subpath map
 
@@ -27,8 +27,7 @@ npm install sharp
 
 ### `parseExif(input, options?)` → `ExifResult`
 
-Bounds-hardened EXIF/GPS reader for JPEG APP1, ported from Toolbay's
-`ExifRemover.tsx` **with its bounds bugs closed**: every DataView read is
+Bounds-hardened EXIF/GPS reader for JPEG APP1. Every DataView read is
 range-checked (a crafted APP1 is `MALFORMED_INPUT`, never a raw `RangeError`),
 IFD entry counts are capped at the TIFF maximum of 256, sub-IFD pointers are
 cycle-guarded, and overflow values are validated against the buffer before
@@ -50,7 +49,7 @@ Lossless metadata stripping: the entropy-coded scan is kept **byte-identical**
 (the stuffed `FF 00` pairs included), Exif/APP/COM segments are dropped, and a
 JFIF header with an embedded thumbnail is truncated to its basic 12-byte form.
 
-**Fails closed** (the deliberate difference from the Toolbay original, which
+**Fails closed** (the deliberate difference from the original, which
 returned `null` and callers sometimes shipped the original anyway):
 
 - rotated Exif orientation → `UNSUPPORTED_FORMAT` (keeping the tag keeps the
@@ -61,7 +60,7 @@ returned `null` and callers sometimes shipped the original anyway):
 - corrupt/truncated streams → `MALFORMED_INPUT`.
 
 Re-encode via `/browser` when a lossless strip is impossible.
-`jpegForPdf` keeps Toolbay's exact contract: stripped bytes, or `null` meaning
+`jpegForPdf` contract: stripped bytes, or `null` meaning
 "the ORIGINAL must not be embedded — use your fallback".
 
 ### Geometry (pure math, no adapters)
@@ -69,7 +68,7 @@ Re-encode via `/browser` when a lossless strip is impossible.
 ```ts
 computeResize({ width: 100, height: 50 }, { width: 50 }); // fit → { 50, 25 }
 computeResize(source, { width: 200, height: 10, mode: 'cover' }); // scale = max
-fitCropToRatio({ width: 100, height: 100 }, 16 / 9); // Toolbay's fitRatio, centred
+fitCropToRatio({ width: 100, height: 100 }, 16 / 9); // centred
 computeCrop(source, rect, { width: 1080 }); // validated rect → output size
 planTransform({ width: 100, height: 50 }, { rotate: 90 }); // { 50, 100 }
 ```
@@ -78,7 +77,7 @@ Every produced size is checked against a pixel ceiling
 (`PIXEL_LIMIT_EXCEEDED`, default 40 MP) **before any adapter allocates**.
 Dimensions must be positive safe integers (`INVALID_INPUT` otherwise); crop
 rectangles are source-coordinate and may be fractional (they round at the
-output, like the Toolbay resizer).
+output).
 
 ### Presets
 
@@ -122,7 +121,7 @@ and defaults to `globalThis`; a genuinely Canvas-less runtime is a typed
 
 ## `/node-sharp` — bounded native decode (optional `sharp` peer)
 
-Port of Toolbay's `safe-image.ts`. Every decode goes through `openImage` with
+Every decode goes through `openImage` with
 `limitInputPixels` (default 40 MP) and `failOn: 'error'` — a 40 KB PNG can
 declare 30,000×30,000 pixels, so the byte cap alone measures the wrong thing.
 

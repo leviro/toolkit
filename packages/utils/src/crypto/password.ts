@@ -1,10 +1,8 @@
 /**
- * Password generator — logic ported from Toolbay `PasswordGenerator.tsx`
- * (same charsets, same rejection-sampled picks, same entropy report via
- * `uniformPickEntropyBits`). Toolkit changes: typed `ToolkitError` validation
- * instead of React-state strings/alerts, a length budget, and an optional
- * exclude-ambiguous rule the UI never had (off by default; the character set
- * is Toolbay's, byte for byte).
+ * Password generator: fixed charsets, rejection-sampled picks, and an
+ * entropy report via `uniformPickEntropyBits`. Typed `ToolkitError`
+ * validation, a length budget, and an optional
+ * exclude-ambiguous rule (off by default).
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -23,14 +21,13 @@ export const SYMBOLS = '!@#$%^&*()_+-=[]{}|;:,.<>?';
 
 /**
  * Characters commonly confused across fonts and read aloud — excluded only
- * when `excludeAmbiguous` is set. This set is a Toolkit addition (Toolbay had
- * no such toggle); it is deliberately conservative: the seven characters
+ * when `excludeAmbiguous` is set. This set is a Toolkit addition; it is deliberately conservative: the seven characters
  * everyone agrees on, not a linguistics paper.
  */
 export const AMBIGUOUS = 'Il1|O0';
 
 export interface GeneratePasswordOptions {
-  /** Password length. Integer in [4, 1024]. Default 16 (Toolbay's default). */
+  /** Password length. Integer in [4, 1024]. Default 16. */
   length?: number;
   useUppercase?: boolean;
   useLowercase?: boolean;
@@ -50,7 +47,7 @@ export interface GeneratedPassword {
   entropyBand: EntropyBand;
 }
 
-/** Default length budget. Toolbay's UI clamps 8–50; a library may go wider, but never unbounded. */
+/** Default length budget. A UI may clamp 8–50; a library may go wider, but never unbounded. */
 export const MAX_PASSWORD_LENGTH = 1024;
 
 export function generatePassword(options: GeneratePasswordOptions = {}): GeneratedPassword {

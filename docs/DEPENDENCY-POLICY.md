@@ -47,8 +47,8 @@ burden, or ongoing maintenance cost. Concrete bar:
 **Do not** add a library for: string case conversion, slugification,
 levenshtein distance, a CSV state machine, base64, percent-encoding, UUID v4,
 debounce, class-name joining, or anything a competent engineer writes in under
-~150 well-understood lines. Toolbay's own hand-rolled CSV parser
-(`DataConverter.tsx`) is the reference: ~40 lines, zero deps, ported as-is.
+~150 well-understood lines. A hand-rolled CSV state machine is the
+reference case: ~40 lines, zero deps.
 
 ## 3. Evaluation checklist (every candidate, every time)
 

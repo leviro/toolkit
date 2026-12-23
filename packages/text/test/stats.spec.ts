@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { countTextStats, DEFAULT_READING_WPM } from '../src/stats.js';
 
 /**
- * Counting semantics pinned against Toolbay's WordCounter ("business logic
- * preserved byte-for-byte" — its own comment): same word/sentence/paragraph
- * rules, so a document counted by both tools reports the same numbers.
+ * Counting semantics: the word/sentence/paragraph rules are pinned here so
+ * a change to any of them is a deliberate, visible diff.
  */
 
 describe('countTextStats', () => {
@@ -19,7 +18,7 @@ describe('countTextStats', () => {
   it('counts Arabic text — whitespace words, not [a-zA-Z] tokens', () => {
     const stats = countTextStats('مرحبا بالعالم\n\nكيف حالك اليوم؟');
     expect(stats.words).toBe(5);
-    // Toolbay semantics: `؟`/`۔` are not sentence terminators, only .!?.
+    // Pinned semantics: `؟`/`۔` are not sentence terminators, only .!?.
     expect(stats.sentences).toBe(1);
     expect(stats.paragraphs).toBe(2);
   });

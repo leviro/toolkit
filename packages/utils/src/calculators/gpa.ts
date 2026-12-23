@@ -1,10 +1,9 @@
 /**
- * GPA calculator — Toolbay's GpaCalculator: credit-weighted mean of grade
+ * GPA calculator: credit-weighted mean of grade
  * points. Two conventions are offered because schools differ and guessing
  * wrong misreports a transcript: a 4.0 scale and a 5.0 scale (the Gulf
- * standard, which is why the tool exists in an Arabic-first product).
- * Grades are labels; the caller maps them, and an unknown grade is a typed
- * error, never a silent 0.
+ * standard). Grades are labels; the caller maps them, and an unknown grade
+ * is a typed error, never a silent 0.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import { inRange, roundTo } from './number.js';
@@ -33,7 +32,7 @@ export interface GpaResult {
 }
 
 /**
- * Standard US 4.0 letter scale (Toolbay's table). A single '+' step above
+ * Standard US 4.0 letter scale. A single '+' step above
  * the letter, no '+'/'−' below C — the common convention, stated so the
  * caller can see exactly what was assumed.
  */
@@ -53,7 +52,7 @@ const SCALE_4: Record<string, number> = {
 
 /**
  * Egyptian/Gulf 5.0 scale: A=5 … F below 60% = fail. Values are the
- * conventional band midpoints used by the Toolbay tool.
+ * conventional band midpoints.
  */
 const SCALE_5: Record<string, number> = {
   'A+': 5.0,

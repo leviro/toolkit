@@ -1,10 +1,9 @@
 /**
  * SQL formatter and minifier.
  *
- * The tokenizer, keyword tables and layout rules are a port of Toolbay's
- * `SqlFormatter.tsx` (see PROVENANCE.md): the same token regex (string
- * literals, quoted identifiers, `--` and `/* *\/` comments preserved), the
- * same greedy multi-word keyword matching, the same NEWLINE_BEFORE /
+ * The tokenizer, keyword tables and layout rules: token regex (string
+ * literals, quoted identifiers, `--` and `/* *\/` comments preserved),
+ * greedy multi-word keyword matching, and NEWLINE_BEFORE /
  * INDENT_AFTER clause sets, the same paren tracking and blank-line collapsing.
  * `formatSql` is dialect-agnostic by design — it knows the common ANSI
  * keywords above and leaves everything else alone; exotic dialect syntax

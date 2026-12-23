@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('fancyText (Toolbay FancyFonts parity)', () => {
+describe('fancyText', () => {
   it('maps every advertised style', () => {
     expect(FANCY_STYLES).toEqual([
       'bold',

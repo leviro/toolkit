@@ -1,8 +1,7 @@
 /**
- * Random integers — logic ported from Toolbay `RandomNumber.tsx` (same
- * secureInt rejection sampling, same count cap of 1000, same "too many
- * unique values" guard). Toolkit changes: the unbounded `while (pool.size <
- * n)` loop became a bounded one — with `n <= span` it terminates with
+ * Random integers: secureInt rejection sampling, count cap of 1000, and a
+ * "too many unique values" guard. The `while (pool.size <
+ * n)` loop is bounded — with `n <= span` it terminates with
  * probability 1, but a library must not bet the event loop on probability, so
  * an attempt budget raises `LIMIT_EXCEEDED` instead of spinning.
  */

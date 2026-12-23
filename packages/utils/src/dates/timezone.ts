@@ -1,11 +1,9 @@
 /**
- * Timezone helpers — logic ported from Toolbay `TimezonePlanner.tsx`
- * (inventory #49): `zoneOffsetMs` via `Intl.DateTimeFormat.formatToParts`,
- * the two-pass `wallToInstant` correction, and the GMT offset label — all
- * verbatim semantics. Toolkit adds the meeting-overlap solver as a pure
- * function and typed validation.
+ * Timezone helpers: `zoneOffsetMs` via `Intl.DateTimeFormat.formatToParts`,
+ * the two-pass `wallToInstant` correction, the GMT offset label, the
+ * meeting-overlap solver as a pure function, and typed validation.
  *
- * ICU assumption (documented, per the inventory's risk column): zone data
+ * ICU assumption (documented): zone data
  * comes from `Intl`. Node 20+ official builds ship full-ICU; a small-ICU
  * build (some distro/node builds) may lack zones beyond UTC. Every function
  * here fails loudly (`INVALID_INPUT`) rather than guessing when Intl rejects

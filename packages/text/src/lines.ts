@@ -1,17 +1,13 @@
 /**
  * Line-oriented transforms.
  *
- * The pipeline order and every step are a port of Toolbay's `LineTools.tsx`
- * (see PROVENANCE.md): trim → case → strip-empty → dedupe → sort, with the
- * component's defaults (dedupe/trim/removeEmpty on, sort/case off) and its
- * exact comparators (`localeCompare` for asc/desc, `length` for len,
- * `.reverse()` for reverse). Line numbering is new in Toolkit — the
- * component's inventory line promises it but the component itself has no
- * such control — and runs last, after every filter.
+ * The pipeline: trim → case → strip-empty → dedupe → sort, with defaults
+ * (dedupe/trim/removeEmpty on, sort/case off) and fixed comparators
+ * (`localeCompare` for asc/desc, `length` for len, `.reverse()` for
+ * reverse). Line numbering runs last, after every filter.
  *
  * Sorting is STABLE where the engine guarantees it (V8's Array#sort is
- * stable), matching the component; equal lines deduped by `Set` keep first
- * occurrence, also matching.
+ * stable); equal lines deduped by `Set` keep first occurrence.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';

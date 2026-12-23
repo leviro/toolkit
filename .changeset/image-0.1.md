@@ -5,10 +5,10 @@
 0.1.0 — first release. Pure root entry (zero-dependency beyond
 `@leviro/toolkit-core`, 5.83 kB gzip): bounds-hardened `parseExif` (every read
 range-checked, 256-entry IFD cap, cycle-guarded sub-IFD pointers, validated
-overflow offsets — the Toolbay `ExifRemover` bounds bugs closed, GPS included),
+overflow offsets — GPS included),
 lossless `stripJpegMetadata` that FAILS CLOSED (rotated Exif / ICC / unusual
 SOF are refused, never silently kept or dropped; scan data byte-identical),
-`jpegForPdf` with Toolbay's null-means-fallback contract, social upload presets,
+`jpegForPdf` with a null-means-fallback contract, social upload presets,
 pure geometry (`computeResize`/`computeCrop`/`fitCropToRatio`/`planTransform`,
 pixel-ceiling checked before allocation), and strict image⇄data-URI conversion
 (capped before `atob`). Opt-in subpaths: `/browser` (Canvas2D resize/compress/

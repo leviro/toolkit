@@ -1,7 +1,7 @@
 /**
  * Merge PDFs, preserving every page of every input in input order.
  *
- * Toolbay parity: this is exactly what `PdfMerge.tsx` (browser) and
+ * this is exactly what `PdfMerge.tsx` (browser) and
  * `pdf-toolkit.service.ts` (server) do — `PDFDocument.load` each file,
  * `copyPages(src, allIndices)`, `addPage` each copy — with the toolkit's
  * limits, typed errors, progress and cancellation wrapped around it.

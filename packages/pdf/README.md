@@ -40,11 +40,10 @@ non-negative **safe integers** (`INVALID_INPUT` otherwise) in both modes.
   Out-of-page numbers, reversed ranges, `"3abc"`, and `1-2-3` are typed
   `MALFORMED_INPUT` errors naming the chunk. Expansion past `maxIndices` is
   `LIMIT_EXCEEDED`.
-- **`{ strict: false }`:** Toolbay byte-parity — silently skips invalid
+- **`{ strict: false }`:** byte-parity (reference-pinned) — silently skips invalid
   chunks, accepts prefix numbers (`"3abc"` → 3), truncates mid-range at
-  `maxIndices` (and may return `maxIndices + 1` entries, a Toolbay quirk
-  reproduced deliberately and pinned by tests). Use it when migrating a
-  caller that used Toolbay's server parser; prefer strict for new code.
+  `maxIndices` (and may return `maxIndices + 1` entries, a quirk
+  reproduced deliberately and pinned by tests). Prefer strict for new code.
 
 ## Operations
 
@@ -61,14 +60,13 @@ Two shapes, chosen by options:
 
 - `{ ranges: '1-3,5' }` → **one** `Uint8Array` with the selected pages in
   spec order (duplicates honoured). Ranges validate strictly by default;
-  `tolerant: true` switches to Toolbay semantics. An empty selection is
-  `INVALID_INPUT`. The output page count is hard-capped at `maxPages`
-  **regardless of mode** — including tolerant mode, whose Toolbay-parity
+  `tolerant: true` switches to the tolerant semantics above. An empty
+  selection is `INVALID_INPUT`. The output page count is hard-capped at
+  `maxPages` **regardless of mode** — including tolerant mode, whose
   truncation quirk can return one index past a cap (a parsing curiosity of
   `parsePageRanges`, never a budget exemption).
 - `{ chunkPages: n }` → **`Uint8Array[]`** of at most `n` pages each, in
-  page order (Toolbay's "burst" mode without the ZIP wrapper — zip it
-  yourself if you need one). Output is bounded on **both** axes:
+  page order. Output is bounded on **both** axes:
   `maxOutputBytes` is the per-part cap, and `maxTotalOutputBytes` (default
   400 MB = 2× the per-part budget) is the **cumulative** cap — after each
   part is serialized, the running sum is enforced _before the part is
@@ -82,8 +80,8 @@ Two shapes, chosen by options:
 `plan.order` is the output sequence of 0-based source page indices —
 reorder, drop (omit), duplicate (repeat). `plan.rotations` maps a source
 page to extra degrees, composed on its stored rotation
-(`(existing + delta)` normalized to 0..359 — correct for any delta, where
-Toolbay's `(a + d + 360) % 360` only worked in `[-360, 360)`). Out-of-range
+(`(existing + delta)` normalized to 0..359 — correct for any delta; a
+plain `(a + d + 360) % 360` only works in `[-360, 360)`). Out-of-range
 indices are `INVALID_INPUT` naming the index.
 
 ### `inspectPdf(input, options?)`
@@ -111,15 +109,14 @@ creation stamp, as any generated PDF would.)
 
 | Limit                 | Default | Enforced                                                                                         |
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `maxFileBytes`        | 60 MB   | **before parsing**, per input (matches Toolbay's upload config)                                  |
+| `maxFileBytes`        | 60 MB   | **before parsing**, per input                                                                    |
 | `maxTotalBytes`       | 100 MB  | **before parsing**, cumulative across merge inputs                                               |
 | `maxFiles`            | 300     | merge input count                                                                                |
 | `maxPages`            | 10,000  | per document and merge output — checked **before any copying**                                   |
 | `maxOutputBytes`      | 200 MB  | after `save()`, per part in a chunked split (see honesty notes)                                  |
 | `maxTotalOutputBytes` | 400 MB  | cumulative chunked-split output, checked after each part is serialized and before it is retained |
 
-Defaults mirror Leviro Toolbay's `pdf-toolkit-merge` upload configuration,
-so a document Toolbay's server would refuse is refused here too — with a
+Defaults are conservative service-upload-style budgets, enforced with a
 typed `ToolkitError` instead of an HTTP 413.
 
 ### Errors
@@ -174,11 +171,10 @@ has no known parser-memory CVEs.
 
 ## Engine
 
-pdf-lib 1.17.1 (MIT, © Andrew Dillon) — the same engine **and version**
-Leviro Toolbay already ships in its web app, so behaviour matches Toolbay
-by construction. Chosen over mupdf (AGPL — hard-prohibited by this repo's
-license policy, plus multi-MB WASM) and pdfjs-dist (a renderer: no merge,
-no writing; 37 MB unpacked). Full evaluation in
+pdf-lib 1.17.1 (MIT, © Andrew Dillon). Chosen over mupdf (AGPL —
+hard-prohibited by this repo's license policy, plus multi-MB WASM) and
+pdfjs-dist (a renderer: no merge, no writing; 37 MB unpacked). Full
+evaluation in
 `docs/DEPENDENCY-AUDIT.md` §1; bundled-component attributions in
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 

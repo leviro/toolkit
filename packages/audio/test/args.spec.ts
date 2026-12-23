@@ -25,7 +25,7 @@ function expectSafeArgs(args: readonly string[]): void {
 }
 
 describe('trimAudio', () => {
-  it('defaults to stream copy with input seek (Toolbay AudioTrimmer order)', () => {
+  it('defaults to stream copy with input seek', () => {
     const plan = trimAudio({ startSec: 5, endSec: 20 });
     expect(plan.args).toEqual([
       '-i',
@@ -96,7 +96,7 @@ describe('trimAudio', () => {
 });
 
 describe('extractAudio', () => {
-  it('drops video and defaults to mp3 (Toolbay ExtractAudio parity)', () => {
+  it('drops video and defaults to mp3', () => {
     const plan = extractAudio();
     expect(plan.args).toEqual(['-i', INPUT_TOKEN, '-vn', '-c:a', 'libmp3lame', OUTPUT_TOKEN]);
     expect(plan.outputExt).toBe('mp3');

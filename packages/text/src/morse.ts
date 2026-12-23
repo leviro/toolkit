@@ -1,7 +1,7 @@
 /**
  * Morse code codec (text only).
  *
- * Ported from Toolbay's `MorseCode.tsx` (see PROVENANCE.md): the same
+ * the same
  * character map, the same word separator (` / ` on encode, `/` on decode),
  * and the same forgiving decode — characters with no Morse representation on
  * encode and codes with no character on decode are DROPPED silently, exactly

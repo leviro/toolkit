@@ -7,7 +7,7 @@ import {
   REDUCED_TIER_MAX_BYTES,
 } from '../src/index.js';
 
-describe('mediaTier (Toolbay limits.ts parity)', () => {
+describe('mediaTier', () => {
   it('no WebAssembly → unsupported, zero budget', () => {
     expect(mediaTier({ hasWasm: false })).toBe('unsupported');
     expect(maxInputBytes({ hasWasm: false })).toBe(0);
@@ -25,7 +25,7 @@ describe('mediaTier (Toolbay limits.ts parity)', () => {
     expect(maxInputBytes({ hasWasm: true, coarsePointer: true })).toBe(REDUCED_TIER_MAX_BYTES);
   });
 
-  it('budgets are the Toolbay numbers', () => {
+  it('budgets are the pinned tier numbers', () => {
     expect(FULL_TIER_MAX_BYTES).toBe(250 * 1024 * 1024);
     expect(REDUCED_TIER_MAX_BYTES).toBe(75 * 1024 * 1024);
     expect(maxInputBytes({ hasWasm: true })).toBe(FULL_TIER_MAX_BYTES);

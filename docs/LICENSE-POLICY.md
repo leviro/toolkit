@@ -47,7 +47,7 @@ Requires **explicit owner approval**, recorded as an entry in
 - `BUSL` / `BSL` / `Business Source License` — time-delayed open source is
   not open source for our purposes; rejected by default.
 - `CC-BY-NC-*` — non-commercial; incompatible with a toolkit embedded in
-  commercial products (Toolbay, Levix).
+  commercial products.
 - `CC-BY-*` (attribution-only, no share) — accepted only for data assets
   with owner approval; never for code.
 - `UNLICENSED`, missing license field, `SEE LICENSE IN <file>` pointing at a
@@ -106,8 +106,8 @@ recorded here. No dependency may add a separate patent-license demand.
    2026-12-23 against tag `v3.1.0`, MIT "Copyright (c) 2026 Nodable",
    published source byte-identical.)
 3. **Commercial use / modification / redistribution / proprietary-product
-   compatibility** — all four must be permitted for use inside Toolbay and
-   Levix (proprietary products consuming MIT toolkit packages).
+   compatibility** — all four must be permitted for use inside the products
+   that consume these MIT toolkit packages.
 4. **Bundled binaries, WASM, fonts, copied source** audited independently —
    they can carry different licenses than the npm package (FFmpeg cores,
    Tajawal OFL, pdf.worker).

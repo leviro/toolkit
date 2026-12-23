@@ -1,15 +1,13 @@
 /**
- * Secret generator — unifies Toolbay's two overlapping tools per inventory
- * items #18 (`apps/api/src/modules/secret-key/secret-key.service.ts`) and #82
- * (`apps/web/src/components/tools/SecretGenerator.tsx`): random bytes drawn
+ * Secret generator: random bytes drawn
  * from the platform CSPRNG, encoded as hex / base64 / base64url, with the
  * honest entropy report (the encoded characters can never carry more entropy
  * than the source bytes, and `encodedEntropyBits` takes the minimum).
  *
- * Toolkit changes over the sources: silent clamping (`Math.min(256,
- * Math.max(8, …))`) became a typed `INVALID_INPUT`; the SecretGenerator's
- * character-count-truncation mode is gone — you choose BYTES, the encoding
- * length follows, and the report is always about the real draw.
+ * No silent clamping (`Math.min(256, Math.max(8, …))`) — out-of-range is a
+ * typed `INVALID_INPUT`; there is no character-count-truncation mode — you
+ * choose BYTES, the encoding length follows, and the report is always about
+ * the real draw.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -21,7 +19,7 @@ export type SecretEncoding = 'hex' | 'base64' | 'base64url';
 export interface GenerateSecretOptions {
   /** Number of random bytes to draw. Integer in [1, 1024]. Default 32. */
   bytes?: number;
-  /** Output encoding. Default 'hex' (Toolbay's `crypto` method). */
+  /** Output encoding. Default 'hex'. */
   encoding?: SecretEncoding;
 }
 

@@ -4,8 +4,7 @@
  * entry that re-exports it — never pulls `qrcode` into a bundle statically.
  * Absent peer → typed `ENGINE_MISSING`.
  *
- * ECC honesty (the plan's "weakerEcc step-down reporting"): `weakerEcc` is
- * ported from Toolbay `packages/shared/src/qr-studio.ts`. When a payload
+ * ECC honesty ("weakerEcc step-down reporting"): when a payload
  * cannot fit at the requested error-correction level, the level steps down
  * (H→Q→M→L) and the result says exactly what was drawn (`ecc`) versus what
  * was asked for (`requestedEcc`, with `droppedTo` naming the level actually
@@ -26,7 +25,7 @@ export const QR_ECC_LEVELS: readonly QrEcc[] = ['L', 'M', 'Q', 'H'];
 
 /**
  * The next weaker correction level, or null at 'L'.
- * Ported from Toolbay `packages/shared/src/qr-studio.ts`.
+ * `packages/shared/src/qr-studio.ts`.
  */
 export function weakerEcc(ecc: QrEcc): QrEcc | null {
   const index = QR_ECC_LEVELS.indexOf(ecc);

@@ -1,12 +1,10 @@
 /**
  * Pure image geometry: resize fitting, crop math, and transform plans.
  *
- * Derived from the arithmetic inside Toolbay's `ImageResizer.tsx` (the
- * `fitRatio` centred-crop fit, the rotate/flip canvas transforms, and the
- * rounded output sizing), with the React/canvas plumbing stripped: every
- * function here is UI-agnostic math over plain sizes, so the same numbers
- * drive the `/browser` Canvas2D adapter, the `/node-sharp` adapter, or a
- * server script.
+ * Every function here is UI-agnostic math over plain sizes (the
+ * centred-crop fit, the rotate/flip transforms, and the rounded output
+ * sizing), so the same numbers drive the `/browser` Canvas2D adapter, the
+ * `/node-sharp` adapter, or a server script.
  *
  * Validation is typed and total: dimensions must be positive safe integers
  * (`INVALID_INPUT` otherwise — a `0` or `NaN` width is a bug in the caller,
@@ -97,7 +95,7 @@ export function validateSize(size: Size, name: string, maxPixels = DEFAULT_MAX_P
  * Rotation swaps the axes (90°/270°) or keeps them (0°/180°); flips never
  * change dimensions. Order within the plan is irrelevant for the SIZE this
  * returns (the `/browser` adapter bakes rotate → flipH → flipV on the canvas,
- * matching Toolbay's `applyTransform`).
+ * matching `applyTransform`).
  */
 export function planTransform(size: Size, plan?: TransformPlan): Size {
   validateSize(size, 'size');
@@ -113,12 +111,12 @@ export function planTransform(size: Size, plan?: TransformPlan): Size {
 }
 
 /**
- * The largest centred crop of `source` at the given aspect ratio — Toolbay's
- * `fitRatio` verbatim: take the full width, and if the derived height overflows
- * the source, take the full height instead; centre whatever remains.
+ * The largest centred crop of `source` at the given aspect ratio: take the
+ * full width, and if the derived height overflows the source, take the full
+ * height instead; centre whatever remains.
  *
  * Returned coordinates are fractional (drawImage takes floats); round the
- * OUTPUT size, not the crop, exactly like the Toolbay resizer does.
+ * OUTPUT size, not the crop.
  */
 export function fitCropToRatio(source: Size, ratio: number): Rect {
   validateSize(source, 'source');
@@ -153,8 +151,7 @@ export interface CropOptions extends GeometryOptions {
  *
  * The rectangle must sit inside the source (no clamping, no silent shifts —
  * a crop the UI computed from stale coordinates is a caller bug worth an
- * error). Output defaults to `round(crop)` like the Toolbay resizer's
- * `canvas.width = Math.round(tw)`.
+ * error). Output defaults to `round(crop)`.
  */
 export function computeCrop(source: Size, crop: Rect, options?: CropOptions): CropResult {
   validateSize(source, 'source');
@@ -201,8 +198,7 @@ export function computeCrop(source: Size, crop: Rect, options?: CropOptions): Cr
  * - `'cover'`: `scale = max(bw/sw, bh/sh)` (the caller crops the overflow).
  * - `'exact'`: both dimensions required, returned as-is (stretch).
  *
- * One target dimension derives the other from the source aspect (Toolbay's
- * linked width/height inputs). Output is rounded, never below 1×1, and
+ * One target dimension derives the other from the source aspect. Output is rounded, never below 1×1, and
  * checked against the pixel ceiling.
  */
 export function computeResize(source: Size, target: ResizeTarget, options?: GeometryOptions): Size {

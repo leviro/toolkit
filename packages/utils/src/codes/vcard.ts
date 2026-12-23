@@ -1,13 +1,12 @@
 /**
- * vCard 3.0 builder — ported from Toolbay `VcardQr.tsx` (inventory #86):
- * same field set, same escape function, same "name or phone required" rule.
- * Toolkit fixes and hardens:
+ * vCard 3.0 builder: the standard field set, one escape function, and a
+ * "name or phone required" rule. Hardening:
  *
- * - **CRLF line endings.** Toolbay joined its lines with bare `\n`; the vCard
+ * - **CRLF line endings.** The vCard
  *   spec (RFC 6350 lineage, and what every phone importer actually expects)
- *   requires CRLF. This is a deliberate bug fix, pinned by tests.
- * - **Escaping covers `\r` too.** Toolbay escaped `\n` but not `\r`, so a
- *   value carrying CRLF could still terminate a property line early —
+ *   requires CRLF, not bare `\n`. Pinned by tests.
+ * - **Escaping covers `\r` too.** Escaping `\n` but not `\r` lets a
+ *   value carrying CRLF terminate a property line early —
  *   classic vCard injection. Both are escaped to literal `\n` / `\r`.
  * - Empty/missing fields are typed `INVALID_INPUT`, not an empty string.
  */
@@ -34,8 +33,7 @@ export interface VCardFields {
 
 /**
  * Build a vCard 3.0 string (CRLF-terminated lines, `END:VCARD` last).
- * At least a name (first or last) or a phone number is required — same rule
- * as Toolbay's generator.
+ * At least a name (first or last) or a phone number is required.
  */
 export function buildVCard(fields: VCardFields): string {
   const first = (fields.firstName ?? '').trim();

@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('slugify — happy paths (Toolbay SlugGenerator parity)', () => {
+describe('slugify — happy paths', () => {
   it('lowercases and replaces disallowed runs with ONE separator', () => {
     expect(slugify('Hello World!')).toBe('hello-world');
     expect(slugify('a   b!!!c')).toBe('a-b-c');

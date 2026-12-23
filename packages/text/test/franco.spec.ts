@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('francoToArabic (Toolbay FrancoArab parity)', () => {
+describe('francoToArabic', () => {
   it('maps numerals for pharyngeals', () => {
     expect(francoToArabic('3ayza')).toBe('عايزا'); // ع ا ي ز ا
     expect(francoToArabic('7ar')).toBe('حار'); // 7→ح, a→ا, r→ر
@@ -34,7 +34,7 @@ describe('francoToArabic (Toolbay FrancoArab parity)', () => {
   });
 });
 
-describe('arabicToFranco (Toolbay FrancoArab parity)', () => {
+describe('arabicToFranco', () => {
   it('maps letters back — ح follows the Franco numeral convention (7)', () => {
     expect(arabicToFranco('شمس')).toBe('shms');
     expect(arabicToFranco('مرحبا')).toBe('mr7ba'); // ح→7 in the Franco table

@@ -10,10 +10,8 @@
  * (`"3abc"`) are all errors. Expansion past `maxIndices` is a
  * `LIMIT_EXCEEDED`, not a silent truncation.
  *
- * TOLERANT (`{ strict: false }`) — Toolbay byte-parity. This reproduces
- * Leviro Toolbay's server parsers (`apps/api/src/modules/pdf/pdf.service.ts`
- * `parseRanges` and `apps/api/src/modules/pro/pdf-toolkit/pdf-toolkit.service.ts`
- * `parseRanges`, which are near-identical) EXACTLY, quirks included:
+ * TOLERANT (`{ strict: false }`) — byte-parity (reference-pinned). This
+ * reproduces the legacy tolerant parser EXACTLY, quirks included:
  *
  * - `parseInt` prefix behaviour: `"3abc"` → 3, `" 4 "` → 4.
  * - Invalid chunks are SILENTLY SKIPPED — never an error. `"abc,2"` → [1].
@@ -21,12 +19,12 @@
  *   are silently dropped.
  * - `0` and negatives are silently dropped (only `n >= 1` qualifies).
  * - With `maxIndices`, expansion truncates MID-RANGE and the result may
- *   contain `maxIndices + 1` entries — the Toolbay check is `> limit`, not
- *   `>= limit`. This is a Toolbay bug reproduced deliberately so callers
- *   migrating off it see identical behaviour; strict mode does not have it.
- * - An all-invalid spec yields `[]`, never an error (Toolbay raises its own
- *   400 at the HTTP edge; the toolkit reports the empty result and lets the
- *   caller decide).
+ *   contain `maxIndices + 1` entries — the check is `> limit`, not
+ *   `>= limit`. This off-by-one is reproduced deliberately so callers
+ *   migrating off the legacy parser see identical behaviour; strict mode
+ *   does not have it.
+ * - An all-invalid spec yields `[]`, never an error (the toolkit reports
+ *   the empty result and lets the caller decide).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 
@@ -34,8 +32,8 @@ export interface PageRangeOptions {
   /** Total number of pages in the document the spec applies to. */
   pageCount: number;
   /**
-   * Default `true`: validate every chunk strictly. `false`: Toolbay
-   * tolerant semantics (silent skipping, prefix integers, mid-range
+   * Default `true`: validate every chunk strictly. `false`: the tolerant
+   * semantics (silent skipping, prefix integers, mid-range
    * truncation at `maxIndices`).
    */
   strict?: boolean;
@@ -139,8 +137,9 @@ function strictParse(spec: string, pageCount: number, maxIndices: number | undef
 }
 
 /**
- * Toolbay's parser, reproduced exactly — see the module doc for the quirk
- * list. Do NOT "clean this up" without a migration note: the point is parity.
+ * The legacy tolerant parser, reproduced exactly — see the module doc for
+ * the quirk list. Do NOT "clean this up" without a migration note: the
+ * point is parity.
  */
 function tolerantParse(spec: string, pageCount: number, maxIndices: number | undefined): number[] {
   const indices: number[] = [];
@@ -161,7 +160,7 @@ function tolerantParse(spec: string, pageCount: number, maxIndices: number | und
       ) {
         for (let i = start; i <= end; i++) {
           indices.push(i - 1);
-          // Toolbay's exact truncation: `> limit` lets limit+1 through.
+          // Pinned truncation: `> limit` lets limit+1 through.
           if (maxIndices !== undefined && indices.length > maxIndices) return indices;
         }
       }

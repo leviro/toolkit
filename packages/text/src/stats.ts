@@ -1,11 +1,10 @@
 /**
  * Text statistics.
  *
- * Counting semantics ported byte-for-byte from Toolbay's `WordCounter` tool
- * (see PROVENANCE.md): words are whitespace-separated after trimming,
+ * Counting semantics: words are whitespace-separated after trimming,
  * sentences split on runs of `.!?` (Arabic full stop `۔` and `؟` are NOT
- * sentence terminators here — same as Toolbay), paragraphs are blank-line
- * separated blocks. `readingTimeSec` is new in Toolkit (not in Toolbay) and
+ * sentence terminators here — see QUIRKS.md #3), paragraphs are
+ * blank-line separated blocks. `readingTimeSec`
  * is documented as an estimate at a caller-configurable rate.
  */
 import { enforceCharLimit } from './markdown-whatsapp.js';

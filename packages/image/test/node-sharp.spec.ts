@@ -90,7 +90,7 @@ describe('node-sharp — engine resolution', () => {
     ).toBe('INVALID_INPUT');
   });
 
-  it("sharp's pixel-limit message maps to PIXEL_LIMIT_EXCEEDED (Toolbay detection)", async () => {
+  it("sharp's pixel-limit message maps to PIXEL_LIMIT_EXCEEDED", async () => {
     const { openImage } = await import('../src/node-sharp.js');
     const { factory } = fakeEngine({ throwOn: 'open' });
     expect(await codeOf(() => openImage(fakePng(), { loadEngine: async () => factory }))).toBe(

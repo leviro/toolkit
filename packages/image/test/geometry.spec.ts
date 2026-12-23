@@ -73,7 +73,7 @@ describe('planTransform', () => {
   });
 });
 
-describe('fitCropToRatio — Toolbay fitRatio verbatim', () => {
+describe('fitCropToRatio — centred fit', () => {
   it('takes the full width when the derived height fits', () => {
     expect(fitCropToRatio({ width: 100, height: 100 }, 2)).toEqual({
       x: 0,

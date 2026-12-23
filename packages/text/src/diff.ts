@@ -1,10 +1,9 @@
 /**
  * Line diff (LCS).
  *
- * The LCS dynamic program is a port of Toolbay's `DiffChecker.tsx`
- * `diffLines` (see PROVENANCE.md): same table orientation (filled from the
- * bottom-right), same tie-break (`dp[i+1][j] >= dp[i][j+1]` prefers the
- * REMOVE side on ties), same output ordering.
+ * The LCS dynamic program: table filled from the
+ * bottom-right, tie-break `dp[i+1][j] >= dp[i][j+1]` prefers the
+ * REMOVE side on ties, fixed output ordering.
  *
  * HONEST BOUND: this is the O(N×M) textbook LCS table, not Myers. Memory is
  * (n+1)×(m+1) Int32 cells — the DEFAULT cap of 2 000 lines per side is

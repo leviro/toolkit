@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('minifyCss (Toolbay CssMinifier parity)', () => {
+describe('minifyCss', () => {
   it('strips comments, collapses whitespace, tightens punctuation', () => {
     expect(minifyCss('a {\n  color: red;\n}\n')).toBe('a{color:red}');
     expect(minifyCss('/* head */ h1 , h2 { margin: 0 auto; }')).toBe('h1,h2{margin:0 auto}');
@@ -33,7 +33,7 @@ describe('minifyCss (Toolbay CssMinifier parity)', () => {
   });
 });
 
-describe('beautifyCss (Toolbay CssMinifier parity)', () => {
+describe('beautifyCss', () => {
   it('indents two spaces per brace level, one declaration per line', () => {
     expect(beautifyCss('a{color:red;}')).toBe('a {\n  color:red;\n}');
     expect(beautifyCss('a{b{color:red;}}')).toBe('a {\n  b {\n    color:red;\n  }\n}');

@@ -7,9 +7,7 @@ and none is installed with this package** — every builder returns a validated
 `@leviro/toolkit-video/node-ffmpeg` and `/browser-ffmpeg`, or your own — the
 interface is structural).
 
-Extracted from Leviro Toolbay under the owner relicensing authorization
-recorded in [PROVENANCE.md](../../PROVENANCE.md). Part of the
-[Leviro Toolkit](../../README.md).
+Part of the [Leviro Toolkit](../../README.md).
 
 ## Install
 
@@ -43,7 +41,7 @@ const runner = createNodeFfmpegRunner({ ffmpegPath: process.env.FFMPEG_PATH ?? '
 const bytes = await runner.run({ plan: mp3, input: fileBytes, inputExt: 'mp4' });
 ```
 
-| Builder        | What it does                                                                                                      | Toolbay parity                            |
+| Builder        | What it does                                                                                                      |                                           |
 | -------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | `trimAudio`    | Cut a span (input seek, `-to`/`-t`). Default stream copy; `format` re-encodes.                                    | `AudioTrimmer.tsx` argument order         |
 | `extractAudio` | Drop the video track (`-vn`), default target mp3.                                                                 | `ExtractAudio.tsx`                        |

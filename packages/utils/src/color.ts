@@ -1,7 +1,6 @@
 /**
- * `/color` — hex ⇄ rgb ⇄ hsl, WCAG 2.x contrast, and palette derivation.
- * The arithmetic behind Toolbay's ColorConverter/ContrastChecker/Palette
- * generator as pure functions. No dependencies beyond core.
+ * `/color` — hex ⇄ rgb ⇄ hsl, WCAG 2.x contrast, and palette derivation,
+ * as pure functions. No dependencies beyond core.
  *
  * WCAG honesty: contrast ratios follow the published formula (relative
  * luminance with the sRGB linearisation, 0.05 floor) — they are exact for

@@ -1,12 +1,11 @@
 /**
- * Image ⇄ data-URI conversion (Toolbay tool #55, `ImageBase64.tsx`).
+ * Image ⇄ data-URI conversion.
  *
- * The Toolbay component leaned on `FileReader.readAsDataURL` and the
- * browser's `atob`; the toolkit does the same job over the shared binary
- * contract with typed failures: MIME comes from core's `sniffFormat` (the
- * extension the file claims is not trusted), sizes are capped in BOTH
- * directions before anything is allocated, and a malformed data URI is a
- * typed error rather than `undefined` from a loose regex.
+ * Done over the shared binary contract with typed failures: MIME comes
+ * from core's `sniffFormat` (the extension the file claims is not trusted),
+ * sizes are capped in BOTH directions before anything is allocated, and a
+ * malformed data URI is a typed error rather than `undefined` from a loose
+ * regex.
  */
 import { type BinaryInput, sniffFormat, ToolkitError, toUint8Array } from '@leviro/toolkit-core';
 import { DEFAULT_MAX_INPUT_BYTES, resolvePositiveInt } from './limits.js';

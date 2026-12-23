@@ -1,7 +1,7 @@
 /**
  * Bounds-hardened EXIF reader for JPEG APP1.
  *
- * Ported from Toolbay's `ExifRemover.tsx` `parseExif` (L53–164) WITH the
+ * `parseExif` (L53–164) WITH the
  * hardening the plan mandates (QUALITY-SECURITY "Malformed Binary Offsets":
  * the original has bounds bugs at ExifRemover.tsx:79–102 — every `dv.getUint*`
  * there runs on file-controlled offsets with no length checks, so a crafted
@@ -194,7 +194,7 @@ function readTiffValue(r: Reader, tiff: number, entry: number, little: boolean):
   const type = r.u16(entry + 2, little);
   const count = r.u32(entry + 4, little);
   const size = (TYPE_SIZE[type] ?? 1) * count;
-  // The load-bearing fix over the Toolbay original: values larger than the
+  // The load-bearing fix over the original: values larger than the
   // 4-byte inline slot live at a FILE-CONTROLLED offset. Validate the whole
   // span before reading a single byte of it.
   const valOff = size > 4 ? tiff + r.u32(entry + 8, little) : entry + 8;

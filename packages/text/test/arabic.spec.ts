@@ -9,7 +9,7 @@ import {
   tokenize,
 } from '../src/arabic.js';
 
-describe('normalizeForMatching (0.2.0, Toolbay text-script parity)', () => {
+describe('normalizeForMatching (0.2.0)', () => {
   it('is normalizeArabic(normalizeDigits(text)).toLowerCase() in one pass', () => {
     const text = 'الإدارة ١٢٣ ABC';
     expect(normalizeForMatching(text)).toBe(normalizeArabic(normalizeDigits(text)).toLowerCase());
@@ -21,7 +21,7 @@ describe('normalizeForMatching (0.2.0, Toolbay text-script parity)', () => {
   });
 });
 
-describe('tokenize (0.2.0, Toolbay text-script parity)', () => {
+describe('tokenize (0.2.0)', () => {
   it('does not assume an alphabet — Arabic tokens survive', () => {
     expect(tokenize('مرحبا React')).toEqual(['مرحبا', 'react']);
   });
@@ -136,7 +136,7 @@ describe('removeTashkeel', () => {
     expect(removeTashkeel('مُحَمَّدٌ')).toBe('محمد');
   });
 
-  it('keeps tatweel by default (mirrors the Toolbay component toggle)', () => {
+  it('keeps tatweel by default (opt-in toggle)', () => {
     expect(removeTashkeel('عــربـي')).toBe('عــربـي');
   });
 

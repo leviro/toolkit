@@ -2,8 +2,7 @@
  * Canvas2D image adapter (opt-in, browser/DOM).
  *
  * Resize, compress, convert, and metadata-strip by re-encoding through a
- * canvas — the engine Toolbay's ImageResizer/ImageCompressor/ImageConverter
- * use. Everything DOM-shaped is reached through an injectable factory
+ * canvas. Everything DOM-shaped is reached through an injectable factory
  * (`options.dom`) that defaults to `globalThis.document` /
  * `globalThis.createImageBitmap`, so the module typechecks and imports
  * anywhere and only fails — with a typed `RUNTIME_UNSUPPORTED` — when the
@@ -52,7 +51,7 @@ export interface DecodedBitmap {
   close(): void;
 }
 
-/** Minimal 2D context surface the adapter uses (Toolbay's draw path). */
+/** Minimal 2D context surface the adapter uses. */
 export interface Canvas2DLike {
   imageSmoothingEnabled?: boolean;
   imageSmoothingQuality?: 'low' | 'medium' | 'high';
@@ -87,7 +86,7 @@ export interface BrowserImageOptions {
   signal?: AbortSignal;
 }
 
-/** Rotate/flip applied during the re-encode, in Toolbay's `applyTransform` order. */
+/** Rotate/flip applied during the re-encode, in `applyTransform` order. */
 export interface TransformOptions {
   rotate?: 0 | 90 | 180 | 270;
   flipH?: boolean;
@@ -248,7 +247,7 @@ async function renderImage(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     // JPEG has no alpha — fill a matte colour so transparency isn't black
-    // (Toolbay's resizer does the same).
+    //.
     if (format === 'image/jpeg') {
       ctx.fillStyle = spec.background ?? '#ffffff';
       ctx.fillRect(0, 0, output.width, output.height);
@@ -274,7 +273,7 @@ async function renderImage(
 }
 
 /**
- * Toolbay's `applyTransform` canvas maths: rotate 90° CW / 90° CCW / 180°,
+ * `applyTransform` canvas maths: rotate 90° CW / 90° CCW / 180°,
  * horizontal / vertical mirror, composed in that order when combined.
  */
 function applyTransform(ctx: Canvas2DLike, target: Size, plan: TransformPlan): void {

@@ -1,11 +1,10 @@
 /**
  * Resource budgets shared by the toolkit-text functions.
  *
- * The plan's rule (QUALITY-SECURITY §2): callers may raise or lower limits
- * explicitly via `options.limits`, never silently unbounded. Toolbay's text
- * tools had NO limits at all — a 50 MB textarea ran the LCS diff to a
- * 2.5-billion-cell table (or an OOM) in the browser tab. These defaults are
- * the guard Toolbay never had; the shape mirrors `@leviro/toolkit-data`'s
+ * Callers may raise or lower limits explicitly via `options.limits`, never
+ * silently unbounded: a 50 MB textarea must not run the LCS diff to a
+ * 2.5-billion-cell table (or an OOM) in the caller's tab. These defaults are
+ * the guard; the shape mirrors `@leviro/toolkit-data`'s
  * `limits.ts` (positive-safe-integer validation, typed errors).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -67,8 +66,8 @@ export function enforceTextChars(text: string, limits: TextLimits, what: string)
 }
 
 /**
- * Validate that a value is a string. Toolbay's components got strings from
- * `<textarea>` elements and never checked; a toolkit function called from a
+ * Validate that a value is a string. A UI-only caller gets strings from
+ * `<textarea>` elements and never checks; a toolkit function called from a
  * server or a plugin system can receive anything, and a raw
  * `TypeError: text.split is not a function` is exactly the untyped failure
  * the ToolkitError contract exists to replace.

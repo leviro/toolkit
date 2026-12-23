@@ -2,13 +2,13 @@
  * Split a PDF, two shapes, chosen by options:
  *
  * - `{ ranges: "1-3,5" }` → ONE document with the selected pages, in spec
- *   order, duplicates honoured (Toolbay's "extract" mode).
+ *   order, duplicates honoured.
  * - `{ chunkPages: n }`   → an ARRAY of documents of at most n pages each,
- *   in page order (Toolbay's "burst" mode, minus the ZIP wrapper — the
- *   caller zips or saves as it likes; the toolkit returns the parts).
+ *   in page order (the caller zips or saves as it likes; the toolkit
+ *   returns the parts).
  *
  * Ranges go through `parsePageRanges` in STRICT mode by default (accurate
- * validation); pass `tolerant: true` for Toolbay's silent-skip semantics.
+ * validation); pass `tolerant: true` for the silent-skip semantics.
  */
 import {
   createAbortContext,
@@ -34,7 +34,7 @@ interface SplitBaseOptions {
   timeoutMs?: number;
   onProgress?: (event: ProgressEvent) => void;
   limits?: Partial<PdfLimits>;
-  /** Toolbay tolerant range semantics; default false (strict validation). */
+  /** Tolerant range semantics; default false (strict validation). */
   tolerant?: boolean;
 }
 
@@ -123,7 +123,7 @@ export async function splitPdf(
       maxIndices: limits.maxPages,
     });
     // Hard page budget on the OUTPUT, independent of range-parsing mode.
-    // Tolerant mode reproduces Toolbay's mid-range truncation quirk, which
+    // Tolerant mode reproduces the mid-range truncation quirk, which
     // can return maxIndices + 1 entries (see ranges.ts); the quirk is a
     // parsing curiosity, not a budget exemption — the output still may not
     // exceed maxPages.

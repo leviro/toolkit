@@ -3,20 +3,17 @@
 ## Ground rules
 
 1. **Small, reviewable changes.** One behavior per PR.
-2. **Tests before extraction.** When porting code from Leviro Toolbay, write
-   behavioral tests against the _existing_ behavior first, then port. Never
-   weaken a test to make CI pass.
-3. **Provenance is mandatory.** Every extracted file gets an entry in
-   `PROVENANCE.md` (source path, commit, transformations).
-4. **No copyleft.** No GPL/AGPL/LGPL/SSPL dependencies, direct or bundled.
+2. **Tests first.** Write behavioral tests against the _existing_ behavior
+   before changing it. Never weaken a test to make CI pass.
+3. **No copyleft.** No GPL/AGPL/LGPL/SSPL dependencies, direct or bundled.
    The CI license gate fails the build. Heavy engines (FFmpeg, pdf.js, sharp)
    go behind injected runners or optional peer subpaths, never default deps.
-5. **No framework coupling.** Pure logic never imports React, Next, NestJS,
+4. **No framework coupling.** Pure logic never imports React, Next, NestJS,
    `window`, `document`, `node:fs`, or `process.env` from default entry
    points. Runtime-specific work lives in opt-in subpaths.
-6. **Web standards only in signatures.** `Uint8Array` in, `Uint8Array` out.
+5. **Web standards only in signatures.** `Uint8Array` in, `Uint8Array` out.
    Node `Buffer` flows through as a subclass; browser `Blob` is normalized.
-7. **Never fabricate results.** Benchmarks and platform claims are measured,
+6. **Never fabricate results.** Benchmarks and platform claims are measured,
    recorded, and dated — or not made.
 
 ## Dependency rules

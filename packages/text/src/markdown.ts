@@ -1,13 +1,11 @@
 /**
  * Markdown → HTML (subpath `/markdown`, optional peer engine `marked`).
  *
- * SAFETY MODEL, ported from Toolbay's `packages/shared/src/markdown.ts`
- * (see PROVENANCE.md): raw HTML is ESCAPED by default, so a `<script>` in the
- * source becomes inert text; link targets are scheme-checked with the same
+ * SAFETY MODEL: raw HTML is ESCAPED by default, so a `<script>` in the
+ * source becomes inert text; link targets are scheme-checked with
  * `safeUrl` rules (http(s), mailto, root-relative only) so
  * `[x](javascript:…)` never becomes a live href. The markdown PARSER is
- * `marked` (MIT, optional peer) rather than Toolbay's hand-rolled renderer —
- * the escaping/scheme semantics are ported, the parsing is marked's.
+ * `marked` (MIT, optional peer).
  *
  * `{ allowRawHtml: true }` is permitted ONLY together with a
  * caller-provided `sanitize(html)` hook. There is deliberately NO bundled
@@ -20,14 +18,12 @@
  * gets a typed `ENGINE_MISSING` at call time instead of a module-load crash
  * somewhere in their bundle. That is also why this entry is `async`.
  *
- * Differences from Toolbay's hand-rolled renderer, documented honestly:
- * - marked supports the full GFM surface (tables, task lists, autolinks…);
- *   Toolbay's renderer supported a subset.
- * - Toolbay's renderer emitted `target="_blank" rel="noopener noreferrer
- *   nofollow"` on links in safe mode; this port does the same in safe mode
- *   only (allowRawHtml mode leaves attributes to your sanitizer).
+ * Documented output choices:
+ * - marked supports the full GFM surface (tables, task lists, autolinks…).
+ * - Links in safe mode get `target="_blank" rel="noopener noreferrer
+ *   nofollow"`; allowRawHtml mode leaves attributes to your sanitizer.
  * - `#anchor` and other non-root-relative URLs are REJECTED as hrefs in safe
- *   mode (Toolbay `safeUrl` parity), rendered as plain text.
+ *   mode, rendered as plain text.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
@@ -41,15 +37,15 @@ export interface MarkdownToHtmlOptions {
   /** Required when `allowRawHtml` is true; the caller's sanitizer, applied to
    * the final HTML. Ignored (safe mode already escapes) otherwise. */
   sanitize?: (html: string) => string;
-  /** marked GFM mode. Default `true` (Toolbay's MarkdownToHtml default). */
+  /** marked GFM mode. Default `true`. */
   gfm?: boolean;
-  /** marked line-break mode. Default `false` (Toolbay toggled it in the UI). */
+  /** marked line-break mode. Default `false`. */
   breaks?: boolean;
   limits?: LimitsInput;
 }
 
 /** Escape the five characters that can break out of HTML text or a quoted
- * attribute — Toolbay `markdown.ts` `escapeHtml`, verbatim. */
+ * attribute. */
 export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -59,7 +55,7 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Toolbay `safeUrl`, verbatim: scheme whitelist over the trimmed URL. */
+/** `safeUrl`: scheme whitelist over the trimmed URL. */
 function safeUrl(escapedUrl: string): string | null {
   const u = escapedUrl.trim();
   if (/^javascript:/i.test(u) || /^data:/i.test(u) || /^vbscript:/i.test(u)) return null;
@@ -140,7 +136,7 @@ export async function markdownToHtml(
         ) {
           const label = this.parser.parseInline(token.tokens);
           const safe = safeUrl(token.href);
-          if (safe === null) return label; // Toolbay parity: unsafe href → text only
+          if (safe === null) return label; // unsafe href → text only
           const href = escapeHtml(safe);
           const title = token.title ? ` title="${escapeHtml(String(token.title))}"` : '';
           return `<a href="${href}"${title} target="_blank" rel="noopener noreferrer nofollow">${label}</a>`;

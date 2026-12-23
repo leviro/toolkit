@@ -118,7 +118,7 @@ describe('crypto — hashText / hashAll / shaHex', () => {
 });
 
 describe('crypto — generatePassword', () => {
-  it('defaults to 16 chars from the full Toolbay charset', () => {
+  it('defaults to 16 chars from the full charset', () => {
     const r = generatePassword();
     expect(r.length).toBe(16);
     expect(r.password).toHaveLength(16);
@@ -138,7 +138,7 @@ describe('crypto — generatePassword', () => {
     for (const ch of r.password) expect(LOWERCASE).toContain(ch);
 
     const noAmb = generatePassword({ excludeAmbiguous: true });
-    // The full Toolbay charset is 88 (26+26+10+26); minus the six ambiguous
+    // The full charset is 88 (26+26+10+26); minus the six ambiguous
     // characters → 82. Computed from the constants, not hand-counted.
     const expectedNoAmb = [...ALL_CHARSET].filter((c) => !AMBIGUOUS.includes(c)).length;
     expect(noAmb.alphabetSize).toBe(expectedNoAmb);
@@ -266,7 +266,7 @@ describe('crypto — UUID', () => {
   });
 
   it('bulk mode bounds the count with a typed error and keeps values distinct', () => {
-    // Toolkit divergence from Toolbay's silent clamp: asking for too many is
+    // No silent clamp: asking for too many is
     // INVALID_INPUT, not a quietly smaller list.
     const err = (() => {
       try {

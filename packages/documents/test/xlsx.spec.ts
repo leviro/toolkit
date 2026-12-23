@@ -135,11 +135,11 @@ describe('parseXlsx — reader semantics and adversarial input', () => {
       '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts>' +
       '<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs></styleSheet>';
     const parsed = await parseXlsx(makeXlsx(baseParts(sheet, { 'xl/styles.xml': styles })));
-    // 45658 = 2025-01-01 (post-1900 path); time discarded, Toolbay parity.
+    // 45658 = 2025-01-01 (post-1900 path); time discarded, .
     expect(parsed.rows[0]).toEqual({ builtin: '2025-01-01', custom: '2025-01-01', plain: '45658' });
   });
 
-  it('keeps Toolbay header semantics: first position wins, last mapping wins', async () => {
+  it('keeps the header semantics: first position wins, last mapping wins', async () => {
     const sheet =
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
       '<row r="1"><c r="A1" t="inlineStr"><is><t>dup</t></is></c><c r="B1" t="inlineStr"><is><t>other</t></is></c><c r="C1" t="inlineStr"><is><t>dup</t></is></c></row>' +
@@ -147,7 +147,7 @@ describe('parseXlsx — reader semantics and adversarial input', () => {
       '</sheetData></worksheet>';
     const parsed = await parseXlsx(makeXlsx(baseParts(sheet)));
     expect(parsed.columns).toEqual(['dup', 'other']);
-    // The LAST column named "dup" (C) wins the mapping — Toolbay's
+    // The LAST column named "dup" (C) wins the mapping —
     // headerByCol.set behaviour, pinned here.
     expect(parsed.rows[0]).toEqual({ dup: 'c', other: 'b' });
   });

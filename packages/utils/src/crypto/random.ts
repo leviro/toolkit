@@ -1,8 +1,7 @@
 /**
  * CSPRNG primitives shared by every generator in /crypto.
  *
- * `randomIndex` is the load-bearing function, ported from Toolbay
- * `PasswordGenerator.tsx` byte-for-byte: it is EXACT unbiased rejection
+ * `randomIndex` is the load-bearing function: it is EXACT unbiased rejection
  * sampling over a 32-bit draw. The naive `% size` alternative is a security
  * bug — the first `2^32 % size` values of the range come up one count more
  * often than the rest — and every entropy number this package reports is only
@@ -27,7 +26,7 @@ export function getCrypto(): Crypto {
 /**
  * Unbiased uniform integer in [0, size) via rejection sampling.
  *
- * Ported verbatim from Toolbay's password generator: draw a 32-bit word,
+ * password generator: draw a 32-bit word,
  * reject everything at or above the largest multiple of `size` that fits in
  * 2^32, and only then reduce with `%`. Kept exact — do not "simplify" to
  * `Math.floor(Math.random() * size)` or an unguarded modulo.
@@ -52,7 +51,7 @@ export function randomIndex(size: number): number {
 
 /**
  * Cryptographically-random integer in [min, max] inclusive — the unbiased
- * secureInt from Toolbay's RandomNumber tool, with typed validation instead of
+ * secureInt, with typed validation instead of
  * NaN propagation.
  */
 export function secureInt(min: number, max: number): number {

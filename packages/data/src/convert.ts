@@ -1,9 +1,8 @@
 /**
- * convertData — JSON ↔ YAML ↔ CSV ↔ XML, with Toolbay's DataConverter
- * semantics as the parity reference.
+ * convertData — JSON ↔ YAML ↔ CSV ↔ XML.
  *
- * Toolbay's converter (DataConverter.tsx) parses by source format and
- * serializes by target format with exactly these configurations:
+ * Parses by source format and serializes by target format with these
+ * configurations:
  *   json → JSON.parse / JSON.stringify(data, null, 2)
  *   yaml → js-yaml load / dump
  *   csv  → the hand-rolled parser / serializer (see csv.ts)
@@ -49,7 +48,7 @@ function assertFormat(format: string, which: 'from' | 'to'): DataFormat {
 }
 
 export interface ConvertDataOptions {
-  /** JSON output indentation. Default 2 (Toolbay parity). */
+  /** JSON output indentation. Default 2. */
   indent?: number;
   /** CSV delimiter. Default `,`. */
   delimiter?: string;
@@ -57,12 +56,12 @@ export interface ConvertDataOptions {
   lineEnding?: '\n' | '\r\n';
   /** CSV formula neutralisation. Default true (spreadsheet-safe). */
   neutralizeFormulas?: boolean;
-  /** XML builder pretty-print. Default true (Toolbay parity). */
+  /** XML builder pretty-print. Default true. */
   xmlFormat?: boolean;
   /**
-   * Wrap the XML output under this root element. Toolbay had no equivalent
-   * (arrays serialized as bare `<0>`, `<1>`… roots); without it the parsed
-   * value's own keys are used, matching Toolbay byte-for-byte.
+   * Wrap the XML output under this root element. Without it the parsed
+   * value's own keys are used (arrays serialize as bare `<0>`, `<1>`…
+   * roots).
    */
   xmlRootName?: string;
   limits?: LimitsInput;

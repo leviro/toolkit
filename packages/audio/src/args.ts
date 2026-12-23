@@ -70,7 +70,7 @@ export interface TrimAudioOptions extends EncodeOptions {
 }
 
 export interface ExtractAudioOptions extends EncodeOptions {
-  /** Target format. Defaults to `mp3` (Toolbay's ExtractAudio default). */
+  /** Target format. Defaults to `mp3`. */
   format?: string;
 }
 
@@ -82,8 +82,7 @@ export interface ConvertAudioOptions extends EncodeOptions {
 export interface VoiceNoteOptions extends EncodeOptions {
   /**
    * Opus bitrate in kbps. Defaults to 32 — transparent for speech at a
-   * fraction of the bytes, the voice-note trade Toolbay's WhatsApp-style
-   * export makes. Override for music.
+   * fraction of the bytes, the voice-note trade. Override for music.
    */
   bitrateKbps?: number;
   /** Force mono. Defaults to true (voice notes are mono). */
@@ -114,7 +113,7 @@ function encodeTail(options: EncodeOptions, codec: string): string[] {
  * Trim audio. Default: stream copy (fast, no re-encode, frame-boundary
  * exact). Pass `format` to re-encode.
  *
- * Toolbay parity: `-ss` before `-i` (input seek) and `-to`/`-t` for the span
+ * `-ss` before `-i` (input seek) and `-to`/`-t` for the span
  * — the same argument order `AudioTrimmer.tsx` builds.
  */
 export function trimAudio(options: TrimAudioOptions): FfmpegPlan {
@@ -153,7 +152,7 @@ export function trimAudio(options: TrimAudioOptions): FfmpegPlan {
 
 /**
  * Extract the audio track of a video (or any container) into a standalone
- * audio file. Toolbay parity: `-vn` drops the video, default target mp3.
+ * audio file. `-vn` drops the video, default target mp3.
  */
 export function extractAudio(options: ExtractAudioOptions = {}): FfmpegPlan {
   requireOptions(options, 'extractAudio');
@@ -171,10 +170,9 @@ export function extractAudio(options: ExtractAudioOptions = {}): FfmpegPlan {
  * Convert between audio formats. `format` is required — a conversion without
  * a target is a no-op the caller almost certainly mistyped.
  *
- * Toolbay parity: `-vn` (audio-only containers), `-c:a <codec>`, `-b:a Nk`
+ * `-vn` (audio-only containers), `-c:a <codec>`, `-b:a Nk`
  * for lossy targets; wav is lossless (bitrate not applicable, and passing
- * one for wav is rejected rather than silently dropped — Toolbay's
- * AudioConverter ignored it).
+ * one for wav is rejected rather than silently dropped).
  */
 export function convertAudio(options: ConvertAudioOptions): FfmpegPlan {
   requireOptions(options, 'convertAudio');
@@ -199,8 +197,7 @@ export function convertAudio(options: ConvertAudioOptions): FfmpegPlan {
  * Voice-note preset: mono Opus in an Ogg container — the format messaging
  * apps expect (the plan's `toVoiceNote`, Opus/OGG for Levix).
  *
- * Not a Toolbay port: Toolbay has no voice-note exporter; the preset
- * encodes the plan's requirement (Levix voice notes) as validated constants.
+ * The preset encodes the voice-note requirement as validated constants.
  */
 export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
   requireOptions(options, 'toVoiceNote');

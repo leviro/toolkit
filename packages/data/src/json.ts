@@ -1,13 +1,10 @@
 /**
  * JSON formatting, validation, and TypeScript interface generation.
  *
- * Behavioral parity with Toolbay's JsonFormatter (validate + format/minify via
- * `JSON.parse` → `JSON.stringify(parsed, null, spaces)`) and JsonToTypescript
- * (the interface generator ported verbatim, including its `singular`/`pascal`/
- * `safeKey` heuristics and interface deduplication). Toolkit additions: BOM
- * stripping, input/output/depth budgets (Toolbay had none — its own risk note
- * was "deeply nested objects recursion limit"), and typed errors instead of
- * React-state error strings.
+ * Validation plus format/minify via `JSON.parse` →
+ * `JSON.stringify(parsed, null, spaces)`, and an interface generator with
+ * `singular`/`pascal`/`safeKey` heuristics and interface deduplication.
+ * Budgets: BOM stripping, input/output/depth budgets, and typed errors.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import {
@@ -21,7 +18,7 @@ import {
 } from './limits.js';
 
 export interface FormatJsonOptions {
-  /** Indentation spaces. Default 2 (Toolbay's default). */
+  /** Indentation spaces. Default 2. */
   indent?: number;
   /** Single-line output; shorthand for `indent: 0`. Default false. */
   minify?: boolean;
@@ -123,7 +120,7 @@ export function validateJson(
   return { valid: true, value };
 }
 
-// ── JSON → TypeScript interfaces (Toolbay JsonToTypescript, verbatim) ────────
+// ── JSON → TypeScript interfaces ────────
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const pascal = (s: string) =>
@@ -207,7 +204,7 @@ export interface JsonToTypeScriptOptions {
 /**
  * Generate TypeScript interface declarations from a JSON sample.
  *
- * Port of Toolbay's `JsonToTypescript` logic: interfaces are deduplicated by
+ * Interfaces are deduplicated by
  * PascalCase name, array item names are naively singularised (trailing 's'
  * dropped), non-identifier keys are JSON-quoted, `null` members become
  * optional, empty arrays become `unknown[]`, and scalars map to

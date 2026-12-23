@@ -1,6 +1,6 @@
 /**
- * Unit conversion — the length/mass/temperature/volume/data/time tables
- * behind Toolbay's UnitConverter, as pure functions with typed validation.
+ * Unit conversion — length/mass/temperature/volume/data/time tables
+ * as pure functions with typed validation.
  *
  * Temperature is the one non-linear family (offsets and scale factors), so
  * it gets its own functions; everything else is a linear factor to a base
@@ -60,7 +60,7 @@ const MASS: Record<MassUnit, number> = {
   st: 6.350_293_18,
 };
 
-// US customary (the Toolbay table); the imperial gallon is a different number
+// US customary; the imperial gallon is a different number
 // and is deliberately NOT offered rather than being confused with it.
 const VOLUME: Record<VolumeUnit, number> = {
   ml: 1,

@@ -1,10 +1,9 @@
 /**
  * Markdown → WhatsApp conversion.
  *
- * Ported from Toolbay's `packages/shared/src/markdown-whatsapp.ts`
- * (see PROVENANCE.md); the Toolkit additions are the input/output budgets,
- * the option validation, sentinel sanitisation, and the linear scanners that
- * replaced the pipeline's four quadratic regexes. The conversion is a fixed
+ * Additions over a naive pipeline: input/output budgets,
+ * option validation, sentinel sanitisation, and linear scanners that
+ * replace the pipeline's quadratic regexes. The conversion is a fixed
  * pipeline over the whole document. Order matters and is commented step by
  * step; the two places it is easy to break are the placeholder sentinels
  * (see `BOLD` and friends) and the table step, which is the only step that
@@ -544,7 +543,7 @@ function stripHorizontalRules(s: string): string {
  * - the title is lazy, so the shortest title whose tail matches wins;
  * - the tail `\s*#\s*$` reaches the greatest line-end position obtainable by
  *   whitespace, an optional `#` run, then whitespace — which is what eats the
- *   blank line after a heading (the pinned Toolbay quirk, QUIRKS.md #2).
+ *   blank line after a heading (the pinned quirk, QUIRKS.md #2).
  */
 function convertHeadings(s: string): string {
   if (!s.includes('#')) return s;
@@ -875,7 +874,7 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
 
   // 13. Task list checkboxes [ ] / [x] -> Unicode boxes
   s = convertTaskCheckboxes(s, false);
-  // Toolkit fix during extraction: Toolbay's original was `\[xX]\s+` — `xX`
+  // Toolkit fix: the original was `\[xX]\s+` — `xX`
   // are two literal characters, not a class, and there is no closing bracket,
   // so the rule only ever matched the literal line "- [xX] ..." and real
   // "- [x] done" shipped untouched. The scanner below requires the closing

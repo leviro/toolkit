@@ -1,12 +1,11 @@
 /**
  * MD5 — pure TypeScript, zero dependencies.
  *
- * WHY this exists at all: Toolbay hashed with `crypto-js` (archived upstream
- * — replacement mandated by PD-06 / the QUALITY-SECURITY ledger). Web Crypto
+ * WHY this exists at all: Web Crypto
  * deliberately does not implement MD5, so the only ways to keep MD5 (a
- * legacy-compatibility hash, NOT a security primitive) without an archived
- * dependency are `@noble/hashes` or ~100 lines of arithmetic here. The plan
- * approved the hand-written implementation; this is it.
+ * legacy-compatibility hash, NOT a security primitive) without dragging in
+ * a hashing dependency are `@noble/hashes` or ~100 lines of arithmetic
+ * here. The plan approved the hand-written implementation; this is it.
  *
  * Honest framing, repeated in the README: MD5 is collision-broken. Use it for
  * checksums and legacy interop, never for signatures or passwords.

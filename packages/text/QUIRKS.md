@@ -1,11 +1,10 @@
 # Inherited behavior quirks — `@leviro/toolkit-text`
 
-The Markdown→WhatsApp pipeline was ported from Toolbay's
-`packages/shared/src/markdown-whatsapp.ts` with its behavior pinned by
-Toolbay's own 31-case regression suite (now ported to
-`packages/text/test/markdown-whatsapp.spec.ts`). These quirks survived the
-port on purpose: changing them silently would change every converted
-document. Each one lists the proposed fix and why it is not applied yet.
+The Markdown→WhatsApp pipeline's behavior is pinned by a 31-case
+regression suite (`packages/text/test/markdown-whatsapp.spec.ts`). The
+quirks below are preserved on purpose: changing them silently would change
+every converted document. Each one lists the proposed fix and why it is not
+applied yet.
 
 ## 1. Angle-bracket autolinks are deleted, not kept
 
@@ -35,8 +34,7 @@ Breaking: every converted document with headings gains a blank line.
 
 `countTextStats` splits sentences on `[.!?]+` only. The Arabic question mark
 `؟` and Urdu full stop `۔` do not split, so Arabic prose routinely reports
-fewer sentences than a reader counts. Inherited byte-for-byte from Toolbay's
-WordCounter.
+fewer sentences than a reader counts.
 
 Proposed fix: opt-in option `sentenceTerminators: RegExp` (or a built-in
 `arabic: true` flag adding `؟۔`), default off for compatibility.
@@ -44,18 +42,18 @@ Proposed fix: opt-in option `sentenceTerminators: RegExp` (or a built-in
 ## 4. `characters` counts UTF-16 code units
 
 `countTextStats().characters` is `text.length`: an emoji (astral plane)
-counts as 2, a combining mark as 1 per mark. Inherited from Toolbay.
+counts as 2, a combining mark as 1 per mark.
 
 Proposed fix: opt-in `codePoints: true` using the spread iterator. Default
 off so existing counts do not shift.
 
-## 5. Checked task lists were broken upstream — fixed here
+## 5. Checked task lists — the broken upstream regex is fixed here
 
-Toolbay's checked-task regex was `\[xX]\s+`: `xX` as two literal characters
-with no closing bracket, so it only ever matched a literal `- [xX]` line and
-real `- [x] done` shipped unconverted. The Toolkit port uses `\[[xX]\]\s+`.
-This is the one deliberate behavioral divergence from Toolbay, logged in
-PROVENANCE.md and pinned by `packages/text/test/markdown-whatsapp.spec.ts`.
+The original checked-task regex was `\[xX]\s+`: `xX` as two literal
+characters with no closing bracket, so it only ever matched a literal
+`- [xX]` line and real `- [x] done` shipped unconverted. This package uses
+`\[[xX]\]\s+` — a deliberate behavioral divergence, pinned by
+`packages/text/test/markdown-whatsapp.spec.ts`.
 
 ## 6. `\\uXXXX` has no escape-level concept
 
@@ -76,6 +74,6 @@ is rendered into the user's output and a pure package has no locale. Pass
 
 ## 8. `removeTashkeel` keeps tatweel by default
 
-Mirrors Toolbay's TashkeelRemover toggle (default off). `normalizeArabic`,
+Default off, as a separate opt-in. `normalizeArabic`,
 by contrast, always strips tatweel — it exists for matching, where the
 stretching dash is noise. The two functions are deliberately different.

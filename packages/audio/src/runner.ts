@@ -44,7 +44,7 @@ export interface FfmpegRunOptions {
 /**
  * Executes one plan and returns the produced media bytes.
  *
- * Honesty contract (ported from Toolbay's `useFfmpeg.ts`): cancelling is the
+ * Honesty contract: cancelling is the
  * ONLY reliable way to interrupt an in-flight transcode — a timeout alone
  * does not stop the engine. Node runners kill the child process (SIGTERM,
  * then SIGKILL after a grace period); browser runners terminate the worker,

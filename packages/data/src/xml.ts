@@ -2,12 +2,12 @@
  * XML parsing and building via fast-xml-parser, with bounded entity
  * expansion — the billion-laughs defense fast-xml-parser does not provide.
  *
- * Toolbay parity: `ignoreAttributes: false`, `attributeNamePrefix: '@_'`,
- * builder `format: true` (DataConverter.tsx). Tag-value number inference
- * (parseTagValue) keeps its default, as in Toolbay.
+ * `ignoreAttributes: false`, `attributeNamePrefix: '@_'`,
+ * builder `format: true`. Tag-value number inference (parseTagValue) keeps
+ * its default.
  *
- * The difference from Toolbay is entity handling. Toolbay ran the parser's
- * native expansion (`processEntities: true`), which is unbounded: a 2 KB DTD
+ * Entity handling: the parser's native expansion (`processEntities: true`)
+ * is unbounded: a 2 KB DTD
  * of nested entity references (`<!ENTITY a "1MB">`, `b = &a;&a;`, ×25)
  * expands to gigabytes at parse time. Here the parser runs with
  * `processEntities: false` and a DOCTYPE-stripped document, then OUR expander
@@ -17,7 +17,7 @@
  * detection (a self-referencing entity is MALFORMED_INPUT, not a hang).
  * Built-in entities (&amp; &lt; &gt; &quot; &apos;) and numeric references
  * decode exactly as the native path did, so entity-free and simple-entity
- * documents are byte-identical to Toolbay's output.
+ * documents are byte-identical to the native path's output.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -311,9 +311,9 @@ export interface ParseXmlOptions {
 /**
  * Parse an XML document.
  *
- * Attributes become `@_`-prefixed keys (Toolbay's configuration); repeated
+ * Attributes become `@_`-prefixed keys; repeated
  * elements become arrays; numeric tag values are inferred as numbers (the
- * parser default, same as Toolbay). DTD entities are expanded under the
+ * parser default). DTD entities are expanded under the
  * budgets documented at the top of this file; undefined entity references
  * remain literal text.
  *
@@ -356,7 +356,7 @@ export function parseXml(input: string, options: ParseXmlOptions = {}): unknown 
 }
 
 export interface SerializeXmlOptions {
-  /** Pretty-print with indentation. Default true (Toolbay parity). */
+  /** Pretty-print with indentation. Default true. */
   format?: boolean;
   /** Indent string for `format: true`. Default two spaces. */
   indent?: string;
@@ -368,10 +368,9 @@ export interface SerializeXmlOptions {
 /**
  * Build an XML document from a parsed-shaped value: `@_`-prefixed keys become
  * attributes, arrays become repeated elements, everything else becomes child
- * elements. This is Toolbay's builder configuration (`format: true`); the
- * toolkit additions are the depth budget (the builder recurses, and a
- * 100k-deep object would stack-overflow before any error surfaced) and the
- * output cap.
+ * elements. Builder configuration `format: true`; the depth budget guards
+ * the builder's recursion (a 100k-deep object would stack-overflow before
+ * any error surfaced), and the output cap bounds the result.
  */
 export function serializeXml(value: unknown, options: SerializeXmlOptions = {}): string {
   const limits = resolveLimits(options.limits);

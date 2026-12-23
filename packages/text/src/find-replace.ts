@@ -1,15 +1,14 @@
 /**
  * Plain-text find & replace.
  *
- * LITERAL mode only — this is the G1-1 decision made concrete. Toolbay's
- * `FindReplace.tsx` offered a regex mode; `new RegExp(userPattern)` is a
- * ReDoS DoS vector on any server, so `regexTester` and regex mode are
+ * LITERAL mode only. A regex mode would mean `new RegExp(userPattern)` — a
+ * ReDoS DoS vector on any server — so regex input is
  * EXCLUDED from the toolkit (DECISIONS.md G1-1). There is no option here that
  * turns a pattern into a regex: `find` is always a literal string, and
  * `replace` is always a literal string (`$&`, `$1`, `` $` `` are NOT
  * expanded — that expansion is regex semantics and dies with regex mode).
  *
- * Ported semantics from the component's literal path: case-insensitive by
+ * Semantics: case-insensitive by
  * default (`ci` default false), replace-all by default (`global` default
  * true), empty `find` is a pass-through with count 0, and the match COUNT
  * always reports every occurrence even when only the first is replaced.

@@ -1,7 +1,6 @@
 /**
- * Timestamp ↔ date conversion — ported from Toolbay `TimestampConverter.tsx`
- * (inventory #8: same digits-only unix-string rule, same s/ms units, same
- * UTC/ISO/local outputs). Toolkit: out-of-range values are typed
+ * Timestamp ↔ date conversion: digits-only unix-string rule, s/ms units,
+ * UTC/ISO/local outputs. Out-of-range values are typed
  * `INVALID_INPUT` (Date's silent Invalid Date is not an API surface), and
  * "relative to now" text is out (locale strings are the UI's job) — the
  * numeric breakdown is here instead.
@@ -71,7 +70,7 @@ export function fromTimestamp(
     }
     ms = unit === 's' ? value * 1000 : value;
   } else {
-    // Toolbay's rule: a unix timestamp string is digits only.
+    // The rule: a unix timestamp string is digits only.
     const v = value.trim();
     if (!v || !/^\d+$/.test(v)) {
       throw new ToolkitError(

@@ -2,7 +2,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import { describe, expect, it } from 'vitest';
 import { parseXml, serializeXml } from '../src/xml.js';
 
-describe('parseXml — Toolbay DataConverter parity', () => {
+describe('parseXml — parse', () => {
   it('parses elements, attributes (@_ prefix), and text', () => {
     expect(parseXml('<r id="7">text</r>')).toEqual({ r: { '@_id': '7', '#text': 'text' } });
   });
@@ -11,7 +11,7 @@ describe('parseXml — Toolbay DataConverter parity', () => {
     expect(parseXml('<r><i>x</i><i>y</i></r>')).toEqual({ r: { i: ['x', 'y'] } });
   });
 
-  it('infers numeric tag values (parser default, same as Toolbay)', () => {
+  it('infers numeric tag values (parser default)', () => {
     // fast-xml-parser's strnum-based inference: integers, floats, negatives,
     // exponent notation, and leading-zero strings all become numbers.
     expect(parseXml('<r><a>42</a><b>3.5</b><c>abc</c><d>007</d><e>-2</e><f>1e3</f></r>')).toEqual({
@@ -27,7 +27,7 @@ describe('parseXml — Toolbay DataConverter parity', () => {
     expect(parseXml('<r><![CDATA[raw <text> & stuff]]></r>')).toEqual({ r: 'raw <text> & stuff' });
   });
 
-  it('handles an XML declaration (kept as a ?xml node, Toolbay parity)', () => {
+  it('handles an XML declaration (kept as a ?xml node, )', () => {
     expect(parseXml('<?xml version="1.0"?><r a="1"/>')).toEqual({
       '?xml': { '@_version': '1.0' },
       r: { '@_a': '1' },
@@ -45,7 +45,7 @@ describe('parseXml — Toolbay DataConverter parity', () => {
   });
 
   it('throws MALFORMED_INPUT on XML the parser rejects', () => {
-    // fast-xml-parser is lenient about mismatched tags (Toolbay parity), but
+    // fast-xml-parser is lenient about mismatched tags, but
     // rejects unclosed comments and its own reserved-name rule.
     try {
       parseXml('<!-- unterminated');
@@ -239,7 +239,7 @@ describe('parseXml — bounded entity expansion (the billion-laughs defense)', (
   });
 });
 
-describe('serializeXml — Toolbay builder parity', () => {
+describe('serializeXml — build', () => {
   it('builds pretty-printed XML by default (format: true)', () => {
     expect(serializeXml({ r: { '@_id': '1', i: ['a', 'b'] } })).toBe(
       '<r id="1">\n  <i>a</i>\n  <i>b</i>\n</r>\n',
