@@ -222,6 +222,33 @@ own modules; swapping them means swapping fast-xml-parser.
 
 **Status: Approved.**
 
+### `@leviro/toolkit-audio` & `@leviro/toolkit-video` — engine-injected FFmpeg (zero bundled engine)
+
+Runtime dependencies: `@leviro/toolkit-core` only (workspace). **No FFmpeg
+binary, no WASM core, and no encoder library ships with or installs
+alongside either package** — the builders are pure argv producers and the
+runners are injected.
+
+| Package          | Version | Role                                     | SPDX | Verified license source                                                                                                      |
+| ---------------- | ------- | ---------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `@ffmpeg/ffmpeg` | 0.12.15 | OPTIONAL peer of toolkit-video (browser) | MIT  | `node_modules/.pnpm/@ffmpeg+ffmpeg@0.12.15/.../package.json` declares MIT; the package is the JS orchestration wrapper only. |
+| `@ffmpeg/types`  | 0.12.4  | transitive (@ffmpeg/ffmpeg peer)         | MIT  | As declared in the installed package.                                                                                        |
+
+**The load-bearing distinction:** `@ffmpeg/ffmpeg` (MIT) is the wrapper; the
+WASM **core** (`@ffmpeg/core`, GPL-2.0-or-later, or `ffmpeg-static`,
+GPL-3.0) is a SEPARATE package the consumer must self-host and license on
+their own. The toolkit never depends on, bundles, downloads, or references a
+GPL core — `createBrowserFfmpegRunner` takes a caller-constructed instance
+pointed at the caller's self-hosted core URLs, and `createNodeFfmpegRunner`
+takes a caller-supplied binary path. The peer range `>=0.12 <0.13` excludes
+future majors; the wrapper's API surface (load/writeFile/exec/readFile/
+terminate) is stable within 0.12.x.
+
+Security: `pnpm audit --audit-level=high` clean (2026-12-23). The node
+runner spawns with `shell: false` and runner-generated file names; the
+browser wrapper never imports the peer (structural interface), so installing
+toolkit-video alone pulls no engine of any license.
+
 ### `@leviro/toolkit-documents` — pdf-lib closure (external) + fontkit + fflate
 
 Three direct runtime dependencies; unlike toolkit-pdf, `dist` keeps them
