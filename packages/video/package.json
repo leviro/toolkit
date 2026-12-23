@@ -92,7 +92,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "size": "size-limit",
+    "size": "size-limit && node ./scripts/check-runner-size.mjs",
     "lint:pack": "publint --strict && attw --pack ."
   },
   "size-limit": [
@@ -102,20 +102,7 @@
       "gzip": true,
       "limit": "8 kB"
     },
-    {
-      "name": "node-ffmpeg subpath (gzip, node: builtins + core external)",
-      "path": "dist/node-ffmpeg.mjs",
-      "gzip": true,
-      "ignore": [
-        "child_process",
-        "crypto",
-        "fs/promises",
-        "os",
-        "path",
-        "@leviro/toolkit-core"
-      ],
-      "limit": "12 kB"
-    },
+
     {
       "name": "browser-ffmpeg subpath (gzip, wrapper only — @ffmpeg/ffmpeg stays external)",
       "path": "dist/browser-ffmpeg.mjs",
