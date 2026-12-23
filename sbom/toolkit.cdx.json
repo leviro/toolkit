@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T20:53:11.336Z",
+    "timestamp": "2026-12-23T21:07:47.706Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "9c5a8136f8072e5678094b723ff4d547649a9b2633130abf91e34a5e9ad89b77"
+        "value": "eb14fe45c5a925817d180ddced8de1176b773b889dc89ea88e129a0ad0d27430"
       },
       {
         "name": "leviro:workspace",
@@ -825,6 +825,30 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@mixmark-io/domino@2.3.0",
+      "name": "@mixmark-io/domino",
+      "version": "2.3.0",
+      "purl": "pkg:npm/@mixmark-io/domino@2.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "(BSD-2-Clause AND MIT)"
           }
         }
       ],
@@ -2953,6 +2977,30 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/marked@17.0.6",
+      "name": "marked",
+      "version": "17.0.6",
+      "purl": "pkg:npm/marked@17.0.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/marked@9.1.6",
       "name": "marked",
       "version": "9.1.6",
@@ -4408,6 +4456,30 @@
         {
           "name": "leviro:classification",
           "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/turndown@7.2.5",
+      "name": "turndown",
+      "version": "7.2.5",
+      "purl": "pkg:npm/turndown@7.2.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
         },
         {
           "name": "leviro:direct",

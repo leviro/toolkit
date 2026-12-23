@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { slugify } from '../src/slugify.js';
+
+const codeOf = (fn: () => unknown): string => {
+  try {
+    fn();
+  } catch (err) {
+    return (err as { code?: string }).code ?? 'NO_CODE';
+  }
+  throw new Error('expected a throw');
+};
+
+describe('slugify — happy paths (Toolbay SlugGenerator parity)', () => {
+  it('lowercases and replaces disallowed runs with ONE separator', () => {
+    expect(slugify('Hello World!')).toBe('hello-world');
+    expect(slugify('a   b!!!c')).toBe('a-b-c');
+  });
+
+  it('strips Latin combining marks after NFKD (accents)', () => {
+    expect(slugify('Café Müller')).toBe('cafe-muller');
+  });
+
+  it('keeps digits, drops other punctuation runs', () => {
+    expect(slugify('Top 10 — 2026??')).toBe('top-10-2026');
+  });
+
+  it('trims separators from both ends', () => {
+    expect(slugify('---hello---')).toBe('hello');
+  });
+
+  it('lower:false preserves case', () => {
+    expect(slugify('Hello World', { lower: false })).toBe('Hello-World');
+  });
+
+  it('custom separator', () => {
+    expect(slugify('a b', { separator: '_' })).toBe('a_b');
+  });
+
+  it('keepArabic keeps the Arabic block', () => {
+    expect(slugify('مرحبا React 2026', { keepArabic: true })).toBe('مرحبا-react-2026');
+  });
+
+  it('default drops Arabic', () => {
+    expect(slugify('مرحبا React')).toBe('react');
+  });
+
+  it('transliterate maps Arabic letters to documented ASCII (takes precedence over keepArabic)', () => {
+    expect(slugify('مرحبا', { transliterate: true })).toBe('mrhba');
+    expect(slugify('مرحبا React', { transliterate: true, keepArabic: true })).toBe('mrhba-react');
+    // glottal stops map to nothing: عبدالله = ''+b+d+a+l+l+h
+    expect(slugify('عبدالله', { transliterate: true })).toBe('bdallh');
+  });
+
+  it('empty and punctuation-only input yield ""', () => {
+    expect(slugify('')).toBe('');
+    expect(slugify('!!! ???')).toBe('');
+  });
+});
+
+describe('slugify — no user regex, ever (G1-1 posture)', () => {
+  it('a regex-metacharacter separator is literal string logic, not a pattern', () => {
+    // The component interpolated the separator into a RegExp; the toolkit
+    // collapses runs with string logic, so these are inert. (Component
+    // parity: allowed characters INSIDE the disallowed run still count —
+    // 'a(b)c' with separator '***' yields three parts, exactly like the
+    // component's `+`-quantifier replacement.)
+    expect(slugify('a$$b', { separator: '$$' })).toBe('a$$b');
+    expect(slugify('a(b)c', { separator: '***' })).toBe('a***b***c');
+    expect(slugify('a\\b', { separator: '\\' })).toBe('a\\b');
+  });
+
+  it('ReDoS-shaped input on a long disallowed run stays fast and simple', () => {
+    const s = `${'a'.repeat(50_000)}${'!'.repeat(50_000)}b`;
+    const t = performance.now();
+    expect(slugify(s)).toBe(`${'a'.repeat(50_000)}-b`);
+    expect(performance.now() - t).toBeLessThan(2000);
+  });
+});
+
+describe('slugify — errors and limits', () => {
+  it('rejects an empty separator with INVALID_INPUT', () => {
+    expect(codeOf(() => slugify('x', { separator: '' }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => slugify('x', { separator: 5 as never }))).toBe('INVALID_INPUT');
+  });
+
+  it('rejects non-string input', () => {
+    expect(codeOf(() => slugify(42 as never))).toBe('INVALID_INPUT');
+  });
+
+  it('enforces the input budget', () => {
+    expect(codeOf(() => slugify('a'.repeat(100), { limits: { maxInputChars: 10 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+  });
+});
