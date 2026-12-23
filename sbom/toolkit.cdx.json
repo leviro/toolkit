@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T20:10:37.735Z",
+    "timestamp": "2026-12-23T20:53:11.336Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "c99ecd21728193dd31fb9013d6c88bf068ca1ac3eb469e3653a28e992a63804e"
+        "value": "9c5a8136f8072e5678094b723ff4d547649a9b2633130abf91e34a5e9ad89b77"
       },
       {
         "name": "leviro:workspace",
@@ -884,6 +884,30 @@
         {
           "name": "leviro:direct",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@pdf-lib/fontkit@1.1.1",
+      "name": "@pdf-lib/fontkit",
+      "version": "1.1.1",
+      "purl": "pkg:npm/@pdf-lib/fontkit@1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
         }
       ]
     },
@@ -2487,11 +2511,11 @@
       "properties": [
         {
           "name": "leviro:classification",
-          "value": "development"
+          "value": "runtime"
         },
         {
           "name": "leviro:direct",
-          "value": "false"
+          "value": "true"
         }
       ]
     },

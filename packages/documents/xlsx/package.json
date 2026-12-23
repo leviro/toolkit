@@ -1,0 +1,4 @@
+{
+  "main": "../dist/xlsx.cjs",
+  "types": "../dist/xlsx.d.ts"
+}
