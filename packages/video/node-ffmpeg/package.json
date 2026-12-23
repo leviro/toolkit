@@ -1,0 +1,4 @@
+{
+  "main": "../dist/node-ffmpeg.cjs",
+  "types": "../dist/node-ffmpeg.d.ts"
+}

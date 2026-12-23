@@ -1,0 +1,89 @@
+{
+  "name": "@leviro/toolkit-audio",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-UI audio toolkit: pure FFmpeg argument builders with whitelist validation for trim, extract, convert, and voice-note (Opus/OGG) presets. No engine bundled — the caller injects an FfmpegRunner (see @leviro/toolkit-video/node-ffmpeg or their own). Pure functions, Browser + Node.",
+  "keywords": [
+    "leviro",
+    "toolkit",
+    "audio",
+    "ffmpeg",
+    "trim",
+    "convert",
+    "voice-note",
+    "opus"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.mjs"
+    },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.ts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      },
+      "default": "./dist/manifest.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "manifest",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@leviro/toolkit-core": "workspace:^"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "size": "size-limit",
+    "lint:pack": "publint --strict && attw --pack ."
+  },
+  "size-limit": [
+    {
+      "name": "root entry (gzip, zero third-party deps)",
+      "path": "dist/index.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "manifest subpath (gzip)",
+      "path": "dist/manifest.mjs",
+      "gzip": true,
+      "limit": "3 kB"
+    }
+  ],
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/node": "^26.6.12",
+    "publint": "^0.3.25",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

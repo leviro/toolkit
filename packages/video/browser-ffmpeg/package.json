@@ -1,0 +1,4 @@
+{
+  "main": "../dist/browser-ffmpeg.cjs",
+  "types": "../dist/browser-ffmpeg.d.ts"
+}

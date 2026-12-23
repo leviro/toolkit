@@ -31,6 +31,23 @@ dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
 | Security findings          | None.                                                                                          |
 | Status                     | **Approved**                                                                                   |
 
+### `@leviro/toolkit-text` 0.2.0 — optional peer engines (marked, turndown)
+
+| Package              | Version | Role                                       | SPDX                 | Verified license source                                                                                |
+| -------------------- | ------- | ------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `marked`             | 17.0.6  | OPTIONAL peer of `/markdown` subpath       | MIT                  | `package.json` of the installed package; MIT LICENSE.md present.                                       |
+| `turndown`           | 7.2.5   | OPTIONAL peer of `/html-to-markdown`       | MIT                  | `package.json` of the installed package; MIT LICENSE present.                                          |
+| `@mixmark-io/domino` | 2.3.0   | transitive of turndown (Node DOM fallback) | BSD-2-Clause AND MIT | Installed LICENSE file ships the full Mozilla BSD-2-Clause AND Google MIT texts (verified 2026-12-23). |
+
+All three are OPTIONAL peers (or transitive of one): the toolkit-text root
+entry stays zero-dependency, and none of them is imported unless the caller
+installs the peer and uses the subpath. The compound `(BSD-2-Clause AND
+MIT)` for domino was admitted to the license gate as a compound of two
+already-allowlisted permissive licenses (see `scripts/license-check.mjs`
+comment). `pnpm audit --audit-level=high` clean (2026-12-23).
+
+**Status: Approved.**
+
 ### `@leviro/toolkit-pdf` — pdf-lib closure (engine evaluation)
 
 Five packages, all license files read from the installed versions (2026-12-23).
@@ -205,6 +222,66 @@ own modules; swapping them means swapping fast-xml-parser.
 
 **Status: Approved.**
 
+### `@leviro/toolkit-audio` & `@leviro/toolkit-video` — engine-injected FFmpeg (zero bundled engine)
+
+Runtime dependencies: `@leviro/toolkit-core` only (workspace). **No FFmpeg
+binary, no WASM core, and no encoder library ships with or installs
+alongside either package** — the builders are pure argv producers and the
+runners are injected.
+
+| Package          | Version | Role                                     | SPDX | Verified license source                                                                                                      |
+| ---------------- | ------- | ---------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `@ffmpeg/ffmpeg` | 0.12.15 | OPTIONAL peer of toolkit-video (browser) | MIT  | `node_modules/.pnpm/@ffmpeg+ffmpeg@0.12.15/.../package.json` declares MIT; the package is the JS orchestration wrapper only. |
+| `@ffmpeg/types`  | 0.12.4  | transitive (@ffmpeg/ffmpeg peer)         | MIT  | As declared in the installed package.                                                                                        |
+
+**The load-bearing distinction:** `@ffmpeg/ffmpeg` (MIT) is the wrapper; the
+WASM **core** (`@ffmpeg/core`, GPL-2.0-or-later, or `ffmpeg-static`,
+GPL-3.0) is a SEPARATE package the consumer must self-host and license on
+their own. The toolkit never depends on, bundles, downloads, or references a
+GPL core — `createBrowserFfmpegRunner` takes a caller-constructed instance
+pointed at the caller's self-hosted core URLs, and `createNodeFfmpegRunner`
+takes a caller-supplied binary path. The peer range `>=0.12 <0.13` excludes
+future majors; the wrapper's API surface (load/writeFile/exec/readFile/
+terminate) is stable within 0.12.x.
+
+Security: `pnpm audit --audit-level=high` clean (2026-12-23). The node
+runner spawns with `shell: false` and runner-generated file names; the
+browser wrapper never imports the peer (structural interface), so installing
+toolkit-video alone pulls no engine of any license.
+
+### `@leviro/toolkit-documents` — pdf-lib closure (external) + fontkit + fflate
+
+Three direct runtime dependencies; unlike toolkit-pdf, `dist` keeps them
+**external** (installed alongside the package, not inlined into the bundle).
+Notices still ship in the tarball (`packages/documents/THIRD_PARTY_NOTICES.md`,
+asserted by `scripts/pack-compliance.mjs`). Versions read from the installed
+packages on 2026-12-23:
+
+| Package                   | Version | Direct/Transitive                      | SPDX         | Verified license source                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ------- | -------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf-lib`                 | 1.17.1  | direct                                 | MIT          | Same installed package and LICENSE.md as the toolkit-pdf closure above.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `@pdf-lib/fontkit`        | 1.1.1   | direct                                 | MIT          | **No LICENSE file** in the installed package or its upstream repo (github.com/Hopding/fontkit — verified via the GitHub contents API, 2026-12-23). MIT is declared in the installed `package.json` and linked from its README; author field: Andrew Dillon (the pdf-lib maintainer). Recorded as-is in the notices — no fabricated copyright line. Identical situation to `@nodable/entities` above: license identified, evidence documented, not an unidentified-license approval. |
+| `fflate`                  | 0.8.4   | direct                                 | MIT          | LICENSE present — "Copyright (c) 2026 Arjun Barrett". Chosen over exceljs/unzipper precisely to stay on an unadvisored, zero-transitive-dependency ZIP implementation.                                                                                                                                                                                                                                                                                                              |
+| `@pdf-lib/standard-fonts` | 1.0.0   | transitive (pdf-lib)                   | MIT          | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `@pdf-lib/upng`           | 1.0.1   | transitive (pdf-lib)                   | MIT          | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `pako`                    | 1.0.11  | transitive (pdf-lib, @pdf-lib/fontkit) | MIT AND Zlib | As per the toolkit-pdf closure table above; both license texts + both attributions ship in the documents notices.                                                                                                                                                                                                                                                                                                                                                                   |
+| `tslib`                   | 1.14.1  | transitive (pdf-lib closure)           | 0BSD         | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+Font audit: **no font ships with this package.** `generatePdfText` takes
+caller-provided TTF bytes (conservative default recorded in DECISIONS). The
+Tajawal faces under `packages/documents/test/fixtures/` are SIL OFL-1.1 test
+fixtures with their `OFL.txt` beside them, excluded from the published
+tarball by the package `files` list — verified against `pnpm pack` output, not
+assumed. Toolbay bundled Tajawal and ink-verified its subsetting; this
+package reproduces the embedding path (fontkit shaping, logical-order drawing,
+`subset: true`) without redistributing the typeface.
+
+Security: `pnpm audit --audit-level=high` clean on the closure (re-run at the
+documents gate). fflate was selected over `unzipper` (exceljs's transitive
+dependency) after the Zip Slip advisory class made unzipper unacceptable.
+
+**Status: Approved.**
+
 ## 2. Development dependencies (not redistributed)
 
 Dev-only tooling; none ships in a runtime bundle. Audited via
@@ -233,14 +310,14 @@ dev-only, no advisories at those versions within the audited set.
 
 ## 3. Explicitly rejected / prohibited (standing)
 
-| Package                            | License              | Reason                                                                                                                                   |
-| ---------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ffmpeg/core`                     | GPL-2.0-or-later     | Copyleft. Consumer-injected only (PD-04).                                                                                                |
-| `ffmpeg-static`                    | GPL-3.0-or-later     | Copyleft + stale binary.                                                                                                                 |
-| `mupdf`                            | AGPL-3.0-or-later    | Strong network copyleft. Permanently out.                                                                                                |
-| `crypto-js@4.2.0`                  | MIT but **archived** | Replacement trigger (PD-06): WebCrypto + pure-TS MD5.                                                                                    |
-| `papaparse` / `csv-parse` / `papa` | MIT                  | Not adopted: Toolbay's hand-rolled CSV state machine (~40 lines) is the parity reference and needs no dependency (DEPENDENCY-POLICY §2). |
-| `exceljs`                          | MIT                  | Phase 2 `/spreadsheet` peer only; transitive `unzipper` Zip Slip advisory tracked in the planning pack.                                  |
+| Package                            | License              | Reason                                                                                                                                                                                                                                                                                          |
+| ---------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ffmpeg/core`                     | GPL-2.0-or-later     | Copyleft. Consumer-injected only (PD-04).                                                                                                                                                                                                                                                       |
+| `ffmpeg-static`                    | GPL-3.0-or-later     | Copyleft + stale binary.                                                                                                                                                                                                                                                                        |
+| `mupdf`                            | AGPL-3.0-or-later    | Strong network copyleft. Permanently out.                                                                                                                                                                                                                                                       |
+| `crypto-js@4.2.0`                  | MIT but **archived** | Replacement trigger (PD-06): WebCrypto + pure-TS MD5.                                                                                                                                                                                                                                           |
+| `papaparse` / `csv-parse` / `papa` | MIT                  | Not adopted: Toolbay's hand-rolled CSV state machine (~40 lines) is the parity reference and needs no dependency (DEPENDENCY-POLICY §2).                                                                                                                                                        |
+| `exceljs`                          | MIT                  | **Rejected for `@leviro/toolkit-documents`** (final, 2026-12-23): transitive `unzipper` carries a Zip Slip advisory class and the package adds ~1.5 MB. Replaced by `fflate` + a minimal OOXML reader/writer behind the core `assertOfficeArchive` guards — the fallback the plan pre-approved. |
 
 ## 4. Standing re-audit triggers
 

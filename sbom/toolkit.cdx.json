@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T13:25:06.748Z",
+    "timestamp": "2026-12-23T21:07:47.706Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "31a593edd376b39cfc33d31b290f1f40a09bdb24d7dd88f5700b2cf3668cb56e"
+        "value": "eb14fe45c5a925817d180ddced8de1176b773b889dc89ea88e129a0ad0d27430"
       },
       {
         "name": "leviro:workspace",
@@ -601,6 +601,54 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@ffmpeg/ffmpeg@0.12.15",
+      "name": "@ffmpeg/ffmpeg",
+      "version": "0.12.15",
+      "purl": "pkg:npm/@ffmpeg/ffmpeg@0.12.15",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@ffmpeg/types@0.12.4",
+      "name": "@ffmpeg/types",
+      "version": "0.12.4",
+      "purl": "pkg:npm/@ffmpeg/types@0.12.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@jridgewell/gen-mapping@0.3.13",
       "name": "@jridgewell/gen-mapping",
       "version": "0.3.13",
@@ -793,6 +841,30 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/@mixmark-io/domino@2.3.0",
+      "name": "@mixmark-io/domino",
+      "version": "2.3.0",
+      "purl": "pkg:npm/@mixmark-io/domino@2.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "(BSD-2-Clause AND MIT)"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/@nodable/entities@3.1.0",
       "name": "@nodable/entities",
       "version": "3.1.0",
@@ -836,6 +908,30 @@
         {
           "name": "leviro:direct",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@pdf-lib/fontkit@1.1.1",
+      "name": "@pdf-lib/fontkit",
+      "version": "1.1.1",
+      "purl": "pkg:npm/@pdf-lib/fontkit@1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
         }
       ]
     },
@@ -2439,11 +2535,11 @@
       "properties": [
         {
           "name": "leviro:classification",
-          "value": "development"
+          "value": "runtime"
         },
         {
           "name": "leviro:direct",
-          "value": "false"
+          "value": "true"
         }
       ]
     },
@@ -2876,6 +2972,30 @@
         {
           "name": "leviro:direct",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/marked@17.0.6",
+      "name": "marked",
+      "version": "17.0.6",
+      "purl": "pkg:npm/marked@17.0.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
         }
       ]
     },
@@ -4336,6 +4456,30 @@
         {
           "name": "leviro:classification",
           "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/turndown@7.2.5",
+      "name": "turndown",
+      "version": "7.2.5",
+      "purl": "pkg:npm/turndown@7.2.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
         },
         {
           "name": "leviro:direct",

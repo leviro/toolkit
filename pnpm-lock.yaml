@@ -43,6 +43,34 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.12)(yaml@2.9.1)
 
+  packages/audio:
+    dependencies:
+      '@leviro/toolkit-core':
+        specifier: workspace:^
+        version: link:../core
+    devDependencies:
+      '@arethetypeswrong/cli':
+        specifier: ^0.18.6
+        version: 0.18.6
+      '@size-limit/preset-small-lib':
+        specifier: ^14.3.0
+        version: 14.3.0(size-limit@14.3.0)
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      publint:
+        specifier: ^0.3.25
+        version: 0.3.25
+      tsup:
+        specifier: ^9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@26.6.12)(vite@7.3.8(@types/node@26.6.12)(yaml@2.9.1))
+
   packages/core:
     devDependencies:
       '@size-limit/preset-small-lib':
@@ -98,6 +126,43 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.12)(yaml@2.9.1)
 
+  packages/documents:
+    dependencies:
+      '@leviro/toolkit-core':
+        specifier: workspace:^
+        version: link:../core
+      '@pdf-lib/fontkit':
+        specifier: ^1.1.1
+        version: 1.1.1
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
+      pdf-lib:
+        specifier: ^1.17.1
+        version: 1.17.1
+    devDependencies:
+      '@arethetypeswrong/cli':
+        specifier: ^0.18.6
+        version: 0.18.6
+      '@size-limit/preset-small-lib':
+        specifier: ^14.3.0
+        version: 14.3.0(size-limit@14.3.0)
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      publint:
+        specifier: ^0.3.25
+        version: 0.3.25
+      tsup:
+        specifier: ^9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@26.6.12)(vite@7.3.8(@types/node@26.6.12)(yaml@2.9.1))
+
   packages/pdf:
     dependencies:
       '@leviro/toolkit-core':
@@ -141,6 +206,43 @@ importers:
       '@size-limit/preset-small-lib':
         specifier: ^14.3.0
         version: 14.3.0(size-limit@12.1.0)
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      marked:
+        specifier: ^17.0.0
+        version: 17.0.6
+      publint:
+        specifier: ^0.3.25
+        version: 0.3.25
+      tsup:
+        specifier: ^9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
+      turndown:
+        specifier: ^7.2.2
+        version: 7.2.5
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@26.6.12)(vite@7.3.8(@types/node@26.6.12)(yaml@2.9.1))
+
+  packages/video:
+    dependencies:
+      '@ffmpeg/ffmpeg':
+        specifier: '>=0.12 <0.13'
+        version: 0.12.15
+      '@leviro/toolkit-core':
+        specifier: workspace:^
+        version: link:../core
+    devDependencies:
+      '@arethetypeswrong/cli':
+        specifier: ^0.18.6
+        version: 0.18.6
+      '@size-limit/preset-small-lib':
+        specifier: ^14.3.0
+        version: 14.3.0(size-limit@14.3.0)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -506,6 +608,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@ffmpeg/ffmpeg@0.12.15':
+    resolution: {integrity: sha512-1C8Obr4GsN3xw+/1Ww6PFM84wSQAGsdoTuTWPOj2OizsRDLT4CXTaVjPhkw6ARyDus1B9X/L2LiXHqYYsGnRFw==}
+    engines: {node: '>=18.x'}
+
+  '@ffmpeg/types@0.12.4':
+    resolution: {integrity: sha512-k9vJQNBGTxE5AhYDtOYR5rO5fKsspbg51gbcwtbkw2lCdoIILzklulcjJfIDwrtn7XhDeF2M+THwJ2FGrLeV6A==}
+    engines: {node: '>=16.x'}
+
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
 
@@ -534,11 +644,17 @@ packages:
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
 
+  '@mixmark-io/domino@2.3.0':
+    resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
+
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
 
   '@oxc-project/types@0.163.0':
     resolution: {integrity: sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==}
+
+  '@pdf-lib/fontkit@1.1.1':
+    resolution: {integrity: sha512-KjMd7grNapIWS/Dm0gvfHEilSyAmeLvrEGVcqLGi0VYebuqqzTbgF29efCx7tvx+IEbG3zQciRSWl3GkUSvjZg==}
 
   '@pdf-lib/standard-fonts@1.0.0':
     resolution: {integrity: sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA==}
@@ -1137,6 +1253,11 @@ packages:
     peerDependencies:
       marked: '>=1 <19'
 
+  marked@17.0.6:
+    resolution: {integrity: sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   marked@9.1.6:
     resolution: {integrity: sha512-jcByLnIFkd5gSXZmjNvS1TlmRhCXZjIzHYlaGkPlLIekG55JDR2Z4va9tZwCiP+/RDERiNhMOFu01xd6O5ct1Q==}
     engines: {node: '>= 16'}
@@ -1428,6 +1549,10 @@ packages:
         optional: true
       typescript:
         optional: true
+
+  turndown@7.2.5:
+    resolution: {integrity: sha512-EKZvCCFHh8sWttpAMs10U6niZFJ2cpz8LkCPlylxoG4JcHF50J7EHnnBW3AY1qXtUMu7kDjCp7dnggB1sIbqEQ==}
+    engines: {node: '>=18', npm: '>=9'}
 
   typescript@5.6.1-rc:
     resolution: {integrity: sha512-E3b2+1zEFu84jB0YQi9BORDjz9+jGbwwy1Zi3G0LUNw7a7cePUrHMRNy8aPh53nXpkFGVHSxIZo5vKTfYaFiBQ==}
@@ -1848,6 +1973,12 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@ffmpeg/ffmpeg@0.12.15':
+    dependencies:
+      '@ffmpeg/types': 0.12.4
+
+  '@ffmpeg/types@0.12.4': {}
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -1879,9 +2010,15 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
+  '@mixmark-io/domino@2.3.0': {}
+
   '@nodable/entities@3.1.0': {}
 
   '@oxc-project/types@0.163.0': {}
+
+  '@pdf-lib/fontkit@1.1.1':
+    dependencies:
+      pako: 1.0.11
 
   '@pdf-lib/standard-fonts@1.0.0':
     dependencies:
@@ -2350,6 +2487,8 @@ snapshots:
       node-emoji: 2.2.0
       supports-hyperlinks: 3.2.0
 
+  marked@17.0.6: {}
+
   marked@9.1.6: {}
 
   mlly@1.8.2:
@@ -2649,6 +2788,10 @@ snapshots:
       - jiti
       - tsx
       - yaml
+
+  turndown@7.2.5:
+    dependencies:
+      '@mixmark-io/domino': 2.3.0
 
   typescript@5.6.1-rc: {}
 
