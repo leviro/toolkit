@@ -45,6 +45,13 @@ const ALLOWED = new Set([
   '(MIT AND Zlib)',
   // Permissive, ISC-class:
   'BlueOak-1.0.0', // lru-cache (transitive dev dependency)
+  // Compound AND of two already-allowlisted permissive licenses. Verified
+  // 2026-12-23 from the installed @mixmark-io/domino@2.3.0 LICENSE file: it
+  // ships the full BSD-2-Clause (Mozilla) AND MIT (Google) texts, so the AND
+  // obligations travel with the package itself. Dev-only transitive
+  // dependency of the optional `turndown` peer (its Node DOM fallback);
+  // never bundled into any published Leviro artifact.
+  '(BSD-2-Clause AND MIT)', // @mixmark-io/domino → turndown (dev/test)
   // PSF-2.0: BSD-3-class permissive. Admitted 2026-12-23 for argparse
   // (transitive of js-yaml, unavoidable). Compliance obligations
   // (docs/LICENSE-POLICY.md §3.2): full license text + PSF copyright notice

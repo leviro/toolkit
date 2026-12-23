@@ -1,0 +1,5 @@
+---
+'@leviro/toolkit-text': minor
+---
+
+0.2.0 — fifteen new text operations on the root entry (all pure, all with positive-safe-integer limits and typed `ToolkitError` codes): `convertCase` (eight cases), `transformLines`, `francoToArabic`/`arabicToFranco`, `diffLines` (LCS with a documented per-side memory knob), `slugify` (no user regex, Arabic transliteration), literal-only `findReplace` (G1-1: no ReDoS surface), `formatSql`/`minifySql`, `minifyCss`/`beautifyCss`, `morseEncode`/`morseDecode`, `buildSeoMetaTags` (with an HTML-escaping security fix over the Toolbay original), `fancyText`, plus `normalizeForMatching`/`tokenize` completing the Arabic helper set. Two new subpaths carry the optional peer engines: `/markdown` (`markdownToHtml` on `marked`, safe-by-default escaping and link-scheme checks, `allowRawHtml` only with a caller sanitizer) and `/html-to-markdown` (`htmlToMarkdown` on `turndown` with ported GFM rules), plus `/manifest` with the `ToolDescriptor[]` catalog. The root entry stays zero-dependency; missing peers fail with typed `ENGINE_MISSING` at call time.

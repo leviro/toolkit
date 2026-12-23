@@ -31,6 +31,23 @@ dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
 | Security findings          | None.                                                                                          |
 | Status                     | **Approved**                                                                                   |
 
+### `@leviro/toolkit-text` 0.2.0 — optional peer engines (marked, turndown)
+
+| Package              | Version | Role                                       | SPDX                 | Verified license source                                                                                |
+| -------------------- | ------- | ------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `marked`             | 17.0.6  | OPTIONAL peer of `/markdown` subpath       | MIT                  | `package.json` of the installed package; MIT LICENSE.md present.                                       |
+| `turndown`           | 7.2.5   | OPTIONAL peer of `/html-to-markdown`       | MIT                  | `package.json` of the installed package; MIT LICENSE present.                                          |
+| `@mixmark-io/domino` | 2.3.0   | transitive of turndown (Node DOM fallback) | BSD-2-Clause AND MIT | Installed LICENSE file ships the full Mozilla BSD-2-Clause AND Google MIT texts (verified 2026-12-23). |
+
+All three are OPTIONAL peers (or transitive of one): the toolkit-text root
+entry stays zero-dependency, and none of them is imported unless the caller
+installs the peer and uses the subpath. The compound `(BSD-2-Clause AND
+MIT)` for domino was admitted to the license gate as a compound of two
+already-allowlisted permissive licenses (see `scripts/license-check.mjs`
+comment). `pnpm audit --audit-level=high` clean (2026-12-23).
+
+**Status: Approved.**
+
 ### `@leviro/toolkit-pdf` — pdf-lib closure (engine evaluation)
 
 Five packages, all license files read from the installed versions (2026-12-23).
