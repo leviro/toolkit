@@ -1,0 +1,187 @@
+# Third-Party Notices
+
+Leviro Toolkit — Copyright 2026 Abdelrhman Diab.
+
+This file is the redistribution-notice record for third-party code bundled
+into or depended upon by Leviro Toolkit packages (see
+`docs/LICENSE-POLICY.md` §3). It ships in the repository root, and
+`@leviro/toolkit-data` — the only package with third-party code in its
+bundle — additionally ships a self-contained copy at
+`packages/data/THIRD_PARTY_NOTICES.md`, which `pnpm pack` includes in the
+published tarball (asserted by `scripts/pack-compliance.mjs`). Licenses were
+verified against the license files of the exact installed versions recorded
+in `docs/DEPENDENCY-AUDIT.md` (2026-12-23); `@nodable/entities` was
+additionally verified against its exact upstream source at tag `v3.1.0`.
+
+---
+
+## js-yaml 5.6.1 — MIT
+
+Bundled (tsup-inlined) into `@leviro/toolkit-data` (`/yaml` and root entry).
+
+```
+(The MIT License)
+
+Copyright (C) 2011-2015 by Vitaly Puzrin
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+Upstream: https://github.com/nodeca/js-yaml
+
+## argparse 3.0.5 — PSF-2.0 (Python Software Foundation License, Version 2)
+
+Bundled (transitive of js-yaml) into `@leviro/toolkit-data`. Unmodified.
+
+PSF-2.0 is a BSD-3-class permissive license. Obligations met as follows
+(docs/LICENSE-POLICY.md §3.2):
+
+1. This notice block reproduces the PSF copyright notice and license
+   identification; the full license text is available upstream and in the
+   installed package (`node_modules/argparse/LICENSE`).
+2. The PSF copyright notice is retained unaltered.
+3. No endorsement: Leviro products do not use the Python name, PSF marks,
+   or copyright to endorse or promote derived products.
+
+```
+PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
+
+1. This LICENSE AGREEMENT is between the Python Software Foundation
+("PSF"), and the Individual or Organization ("Licensee") accessing and
+otherwise using this software ("Python") in source or binary form and
+its associated documentation.
+
+2. Subject to the terms and conditions of this License Agreement, PSF hereby
+grants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,
+analyze, test, perform and/or display publicly, prepare derivative works,
+distribute, and otherwise use Python alone or in any derivative version,
+provided, however, that PSF's License Agreement and PSF's notice of copyright,
+i.e., "Copyright (c) 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010,
+2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019 Python Software Foundation;
+All Rights Reserved" are retained in Python alone or in any derivative version
+prepared by Licensee.
+
+3. In the event Licensee prepares a derivative work that is based on
+or incorporates Python or any part thereof, and wants to make
+the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to Python.
+
+4. PSF is making Python available to Licensee on an "AS IS"
+basis.  PSF MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PSF MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF PYTHON WILL NOT
+INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. PSF SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF PYTHON
+FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR LOSS AS
+A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING PYTHON,
+OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between PSF and
+Licensee.  This License Agreement does not grant permission to use PSF
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using Python, Licensee
+agrees to be bound by the terms and conditions of this License
+Agreement.
+```
+
+Upstream: https://github.com/nodeca/argparse
+
+## fast-xml-parser 5.12.1 and its closure — MIT
+
+Bundled (tsup-inlined) into `@leviro/toolkit-data` (`/xml` and root entry).
+All components unmodified. Exact attribution per installed LICENSE file:
+
+| Package                   | Version | Copyright (installed LICENSE)                    |
+| ------------------------- | ------- | ------------------------------------------------ |
+| `fast-xml-parser`         | 5.12.1  | Copyright (c) 2017 Amit Kumar Gupta              |
+| `fast-xml-builder`        | 1.3.2   | Copyright (c) 2026 Natural Intelligence          |
+| `strnum`                  | 2.5.1   | Copyright (c) 2021 Natural Intelligence          |
+| `anynum`                  | 1.0.1   | Copyright (c) 2026 Natural Intelligence          |
+| `is-unsafe`               | 2.0.3   | Copyright (c) 2026 Natural Intelligence          |
+| `xml-naming`              | 0.3.1   | Copyright (c) 2026 Natural Intelligence          |
+| `path-expression-matcher` | 1.6.2   | Copyright (c) 2024 (name not stated in file)     |
+| `@nodable/entities`       | 3.1.0   | Copyright (c) 2026 Nodable (upstream, see below) |
+
+```
+MIT License
+
+Copyright (c) 2017 Amit Kumar Gupta
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Note on `@nodable/entities@3.1.0`: the published npm package ships **no
+LICENSE file** (`files: ["src", "README.md"]`). Verified 2026-12-23 against
+the exact upstream source — https://github.com/nodable/val-parsers tag
+`v3.1.0` (commit `b89ecb0d419969e2989b74c5304bc9b66931727e`): all seven
+published source files and `package.json` are byte-identical to the tag, and
+the upstream repository-root `LICENSE` at that tag is the MIT license above,
+"Copyright (c) 2026 Nodable". The published `package.json` declares
+`"license": "MIT"` (author "Amit Gupta", the same maintainer as the rest of
+the closure). The license is identified; the upstream copyright notice is
+preserved here and in `packages/data/THIRD_PARTY_NOTICES.md`. This is not an
+unidentified-license approval.
+
+Upstream: https://github.com/NaturalIntelligence/fast-xml-parser
+
+## Leviro Toolbay extracted code — MIT (owner-relicensed)
+
+`packages/core` and `packages/text` contain code extracted from the
+proprietary Leviro Toolbay repository under the written owner relicensing
+authorization recorded in `PROVENANCE.md` (gate G0-1, 2026-12-22). Toolbay
+remains UNLICENSED/proprietary; only the listed files are MIT here.
+
+## Future packages (recorded elections, not yet in the tree)
+
+- `@leviro/toolkit-pdf`: pdf-lib (MIT); pdfjs-dist (Apache-2.0) optional
+  peer for browser rasterization — Apache-2.0 NOTICE ships with it.
+- `@leviro/toolkit-documents/fonts-tajawal`: Tajawal typeface, SIL OFL-1.1,
+  NOT relicensed as MIT; ships with `OFL.txt`.
+- dompurify ((MPL-2.0 OR Apache-2.0), Apache-2.0 elected), sharp
+  (Apache-2.0) — optional peers, notices ship with their subpaths.
+- exceljs (MIT) — Phase 2 `/spreadsheet` peer.
+
+No GPL, AGPL, LGPL, SSPL, BSL, or non-commercial-licensed code or binaries
+are bundled or directly depended upon by any package in this repository.

@@ -1,0 +1,147 @@
+{
+  "name": "@leviro/toolkit-data",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-UI data toolkit: JSON formatting/validation, JSON↔YAML↔CSV↔XML conversion, CSV parsing/serialization with formula injection guard, bounded XML entity expansion, and Toolbay-parity type inference. Pure functions, Browser + Node.",
+  "keywords": [
+    "leviro",
+    "toolkit",
+    "data",
+    "json",
+    "csv",
+    "yaml",
+    "xml",
+    "converter",
+    "parser"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.mjs"
+    },
+    "./json": {
+      "import": {
+        "types": "./dist/json.d.ts",
+        "default": "./dist/json.mjs"
+      },
+      "require": {
+        "types": "./dist/json.d.cts",
+        "default": "./dist/json.cjs"
+      },
+      "default": "./dist/json.mjs"
+    },
+    "./csv": {
+      "import": {
+        "types": "./dist/csv.d.ts",
+        "default": "./dist/csv.mjs"
+      },
+      "require": {
+        "types": "./dist/csv.d.cts",
+        "default": "./dist/csv.cjs"
+      },
+      "default": "./dist/csv.mjs"
+    },
+    "./yaml": {
+      "import": {
+        "types": "./dist/yaml.d.ts",
+        "default": "./dist/yaml.mjs"
+      },
+      "require": {
+        "types": "./dist/yaml.d.cts",
+        "default": "./dist/yaml.cjs"
+      },
+      "default": "./dist/yaml.mjs"
+    },
+    "./xml": {
+      "import": {
+        "types": "./dist/xml.d.ts",
+        "default": "./dist/xml.mjs"
+      },
+      "require": {
+        "types": "./dist/xml.d.cts",
+        "default": "./dist/xml.cjs"
+      },
+      "default": "./dist/xml.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "json",
+    "csv",
+    "yaml",
+    "xml",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md"
+  ],
+  "dependencies": {
+    "@leviro/toolkit-core": "workspace:^",
+    "fast-xml-parser": "^5.12.1",
+    "js-yaml": "^5.6.1"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "size": "size-limit",
+    "lint:pack": "publint --strict && attw --pack ."
+  },
+  "size-limit": [
+    {
+      "name": "root entry (gzip, deps inlined)",
+      "path": "dist/index.mjs",
+      "gzip": true,
+      "limit": "50 kB"
+    },
+    {
+      "name": "csv subpath (gzip, zero deps)",
+      "path": "dist/csv.mjs",
+      "gzip": true,
+      "limit": "4 kB"
+    },
+    {
+      "name": "json subpath (gzip, zero deps)",
+      "path": "dist/json.mjs",
+      "gzip": true,
+      "limit": "4 kB"
+    },
+    {
+      "name": "yaml subpath (gzip, js-yaml closure inlined)",
+      "path": "dist/yaml.mjs",
+      "gzip": true,
+      "limit": "22 kB"
+    },
+    {
+      "name": "xml subpath (gzip, fast-xml-parser closure inlined)",
+      "path": "dist/xml.mjs",
+      "gzip": true,
+      "limit": "30 kB"
+    }
+  ],
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/node": "^26.6.12",
+    "publint": "^0.3.25",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

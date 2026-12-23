@@ -5,14 +5,13 @@ This product includes software developed as part of the Leviro Toolkit,
 extracted from the Leviro Toolbay repository (https://github.com/Abdodiab2005/leviro-toolbay)
 under written owner relicensing authorization recorded in PROVENANCE.md.
 
-Third-party components (added as packages land):
-
-- Future `@leviro/toolkit-pdf` depends on pdf-lib (MIT). pdfjs-dist
-  (Apache-2.0) is an optional peer for browser rasterization only.
-- Future `@leviro/toolkit-documents/fonts-tajawal` will bundle the Tajawal
-  typeface (SIL Open Font License 1.1), which is NOT relicensed as MIT.
-- Future optional peer dependencies dompurify ((MPL-2.0 OR Apache-2.0),
-  Apache-2.0 elected) and sharp (Apache-2.0) carry their own notices.
+The full third-party notice record (js-yaml MIT, argparse PSF-2.0,
+fast-xml-parser closure MIT incl. the upstream-verified @nodable/entities,
+future package elections) lives in THIRD_PARTY_NOTICES.md at the repository
+root; @leviro/toolkit-data additionally ships a self-contained copy inside
+its published tarball (asserted by `pnpm test:compliance`). Licenses are
+verified against the installed license files of the exact resolved versions
+and audited in docs/DEPENDENCY-AUDIT.md.
 
 No GPL, AGPL, LGPL, or SSPL-licensed code or binaries are bundled or
 directly depended upon by any package in this repository.

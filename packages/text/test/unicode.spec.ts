@@ -61,7 +61,11 @@ describe('decodeUnicodeEscapes', () => {
     const t = performance.now();
     const out = decodeUnicodeEscapes(wall);
     expect(out).toBe('ا'.repeat(200_000));
-    expect(performance.now() - t).toBeLessThan(500);
+    // Absolute-ms budget: calibrated on a fast machine, and the full verify
+    // runs package suites in parallel (measured 520ms under that load). The
+    // point is linearity — a quadratic scan of 200k escapes takes minutes —
+    // so the budget stays far below that while surviving a loaded laptop.
+    expect(performance.now() - t).toBeLessThan(1500);
   });
 
   it('enforces the input limit', () => {

@@ -63,11 +63,14 @@ describe('assertSafeArchive', () => {
   });
 
   it('rejects a single entry over maxEntryBytes', () => {
+    // 300 MB fixture: deflateRawSync + crc32 over the whole buffer. The
+    // default 5s vitest timeout is tight on slower runners (measured 6.2s on
+    // a loaded laptop), so this one test gets headroom.
     const zip = buildZip([{ name: 'big.bin', data: new Uint8Array(300 * 1024 * 1024) }]);
     expect(() => assertSafeArchive(zip, 'ZIP')).toThrowError(
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
-  });
+  }, 30_000);
 
   it('rejects ZIP64 sentinel sizes', () => {
     const zip = buildZip([

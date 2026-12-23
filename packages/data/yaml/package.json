@@ -1,0 +1,4 @@
+{
+  "main": "../dist/yaml.cjs",
+  "types": "../dist/yaml.d.ts"
+}

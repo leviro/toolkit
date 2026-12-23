@@ -39,12 +39,30 @@ const ALLOWED = new Set([
   'MPL-2.0',
   // Permissive, ISC-class:
   'BlueOak-1.0.0', // lru-cache (transitive dev dependency)
+  // PSF-2.0: BSD-3-class permissive. Admitted 2026-12-23 for argparse
+  // (transitive of js-yaml, unavoidable). Compliance obligations
+  // (docs/LICENSE-POLICY.md §3.2): full license text + PSF copyright notice
+  // reproduced in THIRD_PARTY_NOTICES.md, no PSF marks used in Leviro
+  // materials, package bundled unmodified. 'Python-2.0' is the legacy SPDX
+  // alias some argparse versions declare in package.json (same license).
+  'PSF-2.0',
+  'Python-2.0',
   // Font assets only:
   'OFL-1.1',
 ]);
 
 // Hard-prohibited outright, regardless of allowlist gymnastics.
-const BANNED = [/^GPL/, /AGPL/, /^LGPL/, /SSPL/, /^CC-BY-NC/];
+const BANNED = [
+  /^GPL/,
+  /AGPL/,
+  /^LGPL/,
+  /SSPL/,
+  /^CC-BY-NC/,
+  /^BUSL/, // Business Source License — time-delayed OSS, not OSS for us
+  /^BSL/, // BSL-1.1 (Netflix et al.) — same treatment
+  /Business Source License/i,
+  /^UNLICENSED/,
+];
 
 /**
  * Evaluate a `pnpm licenses list --json` payload.
