@@ -161,6 +161,21 @@ describe('parseXml — bounded entity expansion (the billion-laughs defense)', (
     expect(() => parseXml(doc, { limits: { maxNodes: 2 } })).not.toThrow();
   });
 
+  it('charges the node budget on entity-free documents too', () => {
+    // REGRESSION (acceptance): the walk used to be skipped entirely when a
+    // document declared no entities, so maxNodes never applied to plain
+    // documents. The tree here is root(1) + r(1) + 100×(element + text)
+    // = 202 nodes; the budget must bind with or without entities.
+    const doc = `<r>${'<i>x</i>'.repeat(100)}</r>`;
+    expect(() => parseXml(doc, { limits: { maxNodes: 50 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(() => parseXml(doc, { limits: { maxNodes: 100_000 } })).not.toThrow();
+    // Entity documents behave exactly as before.
+    const withEntities = '<!DOCTYPE r [<!ENTITY n "x">]><r>&n;</r>';
+    expect(parseXml(withEntities, { limits: { maxNodes: 100_000 } })).toEqual({ r: 'x' });
+  });
+
   it('reports expansion-budget failures as typed ToolkitErrors', () => {
     let defs = '';
     for (let i = 0; i < 20; i++) {

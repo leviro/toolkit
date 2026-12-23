@@ -238,20 +238,25 @@ function setCell(target: object, key: string | number, value: unknown): void {
 }
 
 /**
- * Expand entities in every string of the parsed tree, in place. Iterative:
- * the tree can be 10 MB deep in flow form and a recursive walker would blow
- * the stack before the depth budget ever ran.
+ * Walk the parsed tree in place, charging the node budget per visited node
+ * and — when `expand` — resolving entity references in every string.
+ * Iterative: the tree can be 10 MB deep in flow form and a recursive walker
+ * would blow the stack before the depth budget ever ran.
  *
- * The node budget is charged per visited node, BEFORE that cell's expansion
- * allocates — together with the expansion-char budget in `expandEntityRefs`
- * this bounds both axes of the billion-laughs shape with typed errors. (The
- * parse tree itself is allocated by the parser and bounded by the input
- * budget; this walk is the only place the toolkit allocates per expansion.)
+ * The node budget is charged on EVERY parse, entity-free documents
+ * included: maxNodes is a limit on the returned tree's size, not a
+ * billion-laughs-only guard (acceptance fix — a large plain document
+ * previously skipped the walk entirely and never hit the budget). The
+ * expansion-char budget in `expandEntityRefs` still bounds the entity axis;
+ * together they bound both with typed errors. (The parse tree itself is
+ * allocated by the parser and bounded by the input budget; this walk is the
+ * only place the toolkit allocates per expansion.)
  */
-function expandEntitiesInPlace(
+function walkAndExpandInPlace(
   root: unknown,
   entities: Map<string, string>,
   limits: DataLimits,
+  expand: boolean,
 ): void {
   const state: ExpansionState = { chars: 0, limits, entities };
   type Frame = { value: unknown; parent?: object; key?: string | number };
@@ -264,15 +269,17 @@ function expandEntitiesInPlace(
     if (nodes > limits.maxNodes) {
       throw new ToolkitError(
         'LIMIT_EXCEEDED',
-        `XML document expands to more than ${limits.maxNodes} nodes.`,
+        `XML document exceeds the node limit of ${limits.maxNodes} nodes.`,
         { details: { nodes, maxNodes: limits.maxNodes } },
       );
     }
     const { value } = frame;
     if (typeof value === 'string') {
-      const expanded = expandEntityRefs(value, state, new Set());
-      if (expanded !== value && frame.parent && frame.key !== undefined) {
-        setCell(frame.parent, frame.key, expanded);
+      if (expand) {
+        const expanded = expandEntityRefs(value, state, new Set());
+        if (expanded !== value && frame.parent && frame.key !== undefined) {
+          setCell(frame.parent, frame.key, expanded);
+        }
       }
       continue;
     }
@@ -340,9 +347,10 @@ export function parseXml(input: string, options: ParseXmlOptions = {}): unknown 
     throw new ToolkitError('MALFORMED_INPUT', `Invalid XML: ${message}`);
   }
 
-  if (entities.size > 0 || stripped.includes('&')) {
-    expandEntitiesInPlace(doc, entities, limits);
-  }
+  // The walk ALWAYS runs — it charges the node budget even for documents
+  // without entities (acceptance fix). Entity resolution inside it runs
+  // only when there is something to resolve.
+  walkAndExpandInPlace(doc, entities, limits, entities.size > 0 || stripped.includes('&'));
   checkDepth(doc, limits, 'XML document');
   return doc;
 }

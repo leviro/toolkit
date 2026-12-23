@@ -78,7 +78,13 @@ export function parseCsv(
         { details: { columns: row.length, maxColumns: limits.maxColumns } },
       );
     }
-    cells += row.length;
+    // Charge the EXPANDED cell count, not the raw row length: every record
+    // is materialised as one entry per HEADER column (missing trailing cells
+    // become ''), so a table of short rows would otherwise slip past
+    // maxNodes while its records expand to header.length cells each.
+    // (Acceptance fix. Columns beyond the header are dropped by the
+    // expansion and are bounded by maxColumns at scan time.)
+    cells += header === undefined ? row.length : header.length;
     if (cells > limits.maxNodes) {
       throw new ToolkitError(
         'LIMIT_EXCEEDED',

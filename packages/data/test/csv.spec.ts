@@ -121,6 +121,27 @@ describe('parseCsv — limits', () => {
       100,
     );
   });
+
+  it('charges maxNodes against the EXPANDED records, missing cells included', () => {
+    // REGRESSION (acceptance): every record materialises one entry per
+    // HEADER column — missing trailing cells become ''. Charging raw row
+    // length let a table of short rows slip past the budget: raw rows here
+    // are 1 cell each (301 total), but the expansion is
+    // 100 (header) + 300×100 = 30,100 cells.
+    const header = Array.from({ length: 100 }, (_, i) => `h${i}`).join(',');
+    const body = Array.from({ length: 300 }, () => 'x').join('\n');
+    const csv = `${header}\n${body}`;
+    expect(() => parseCsv(csv, { limits: { maxNodes: 5000 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    // Above the expanded count the same document parses, with the missing
+    // cells present as empty strings (Toolbay semantics unchanged).
+    const recs = parseCsv(csv, { limits: { maxNodes: 40_000 } });
+    expect(recs).toHaveLength(300);
+    expect(Object.keys(recs[0] ?? {})).toHaveLength(100);
+    expect(recs[0]?.h0).toBe('x');
+    expect(recs[0]?.h99).toBe('');
+  });
 });
 
 describe('serializeCsv — Toolbay parity + spreadsheet safety', () => {
