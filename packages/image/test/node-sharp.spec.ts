@@ -1,0 +1,269 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fakePng } from './builders.js';
+
+const codeOf = async (fn: () => Promise<unknown>): Promise<string> => {
+  try {
+    await fn();
+  } catch (err) {
+    return (err as { code?: string }).code ?? 'NO_CODE';
+  }
+  return 'NO_THROW';
+};
+
+/** A chainable fake sharp handle: records the call sequence, returns canned data. */
+function fakeEngine(result: {
+  metadata?: Record<string, unknown>;
+  buffer?: Uint8Array;
+  throwOn?: string;
+}) {
+  const calls: string[] = [];
+  const handle: Record<string, unknown> = {
+    metadata: async () => {
+      calls.push('metadata');
+      if (result.throwOn === 'metadata')
+        throw new Error('Input buffer contains unsupported image format');
+      return result.metadata ?? { format: 'png', width: 4, height: 2, hasAlpha: true };
+    },
+    resize: (...args: unknown[]) => {
+      calls.push(`resize(${args.map((a) => JSON.stringify(a)).join(',')})`);
+      return handle;
+    },
+    rotate: (a: number) => {
+      calls.push(`rotate(${a})`);
+      return handle;
+    },
+    flop: (on: boolean) => {
+      calls.push(`flop(${on})`);
+      return handle;
+    },
+    flip: (on: boolean) => {
+      calls.push(`flip(${on})`);
+      return handle;
+    },
+    toFormat: (format: string, opts?: Record<string, unknown>) => {
+      calls.push(`toFormat(${JSON.stringify(format)},${JSON.stringify(opts ?? {})})`);
+      return handle;
+    },
+    toBuffer: async () => {
+      calls.push('toBuffer');
+      if (result.throwOn === 'toBuffer') throw new Error('encode failed');
+      return result.buffer ?? Uint8Array.of(0x01, 0x02, 0x03);
+    },
+  };
+  const factory = () => {
+    calls.push('open');
+    if (result.throwOn === 'open') throw new Error('Input image exceeds pixel limit');
+    return handle;
+  };
+  return { factory, calls };
+}
+
+describe('node-sharp — engine resolution', () => {
+  it('a missing sharp peer is a typed ENGINE_MISSING, not an import-time crash', async () => {
+    vi.resetModules();
+    vi.doMock('sharp', () => {
+      throw new Error("Cannot find module 'sharp'");
+    });
+    const { openImage } = await import('../src/node-sharp.js');
+    expect(await codeOf(() => openImage(fakePng()))).toBe('ENGINE_MISSING');
+    vi.doUnmock('sharp');
+    vi.resetModules();
+  });
+
+  it('an injected loadEngine that fails is ENGINE_MISSING', async () => {
+    const { openImage } = await import('../src/node-sharp.js');
+    expect(
+      await codeOf(() =>
+        openImage(fakePng(), {
+          loadEngine: async () => {
+            throw new Error('nope');
+          },
+        }),
+      ),
+    ).toBe('ENGINE_MISSING');
+  });
+
+  it('an injected loadEngine that is not a factory is INVALID_INPUT', async () => {
+    const { openImage } = await import('../src/node-sharp.js');
+    expect(
+      await codeOf(() => openImage(fakePng(), { loadEngine: async () => 'not-a-function' })),
+    ).toBe('INVALID_INPUT');
+  });
+
+  it("sharp's pixel-limit message maps to PIXEL_LIMIT_EXCEEDED (Toolbay detection)", async () => {
+    const { openImage } = await import('../src/node-sharp.js');
+    const { factory } = fakeEngine({ throwOn: 'open' });
+    expect(await codeOf(() => openImage(fakePng(), { loadEngine: async () => factory }))).toBe(
+      'PIXEL_LIMIT_EXCEEDED',
+    );
+  });
+
+  it('other engine failures are MALFORMED_INPUT, never raw errors', async () => {
+    const { openImage } = await import('../src/node-sharp.js');
+    const { factory } = fakeEngine({ throwOn: 'metadata' });
+    const image = await openImage(fakePng(), { loadEngine: async () => factory });
+    expect(await codeOf(() => image.metadata())).toBe('MALFORMED_INPUT');
+  });
+});
+
+describe('node-sharp — bounded operations via an injected engine', () => {
+  it('readImageMetadata returns dimensions and enforces the pixel ceiling', async () => {
+    const { readImageMetadata } = await import('../src/node-sharp.js');
+    const { factory } = fakeEngine({ metadata: { width: 10_000, height: 10_000 } });
+    expect(
+      await codeOf(() =>
+        readImageMetadata(fakePng(), { loadEngine: async () => factory, limitInputPixels: 1_000 }),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+
+    const ok = fakeEngine({ metadata: { width: 4, height: 2, format: 'png' } });
+    await expect(
+      readImageMetadata(fakePng(), { loadEngine: async () => ok.factory }),
+    ).resolves.toMatchObject({ width: 4, height: 2, format: 'png' });
+  });
+
+  it('metadata without dimensions is MALFORMED_INPUT', async () => {
+    const { readImageMetadata } = await import('../src/node-sharp.js');
+    const { factory } = fakeEngine({ metadata: {} });
+    expect(
+      await codeOf(() => readImageMetadata(fakePng(), { loadEngine: async () => factory })),
+    ).toBe('MALFORMED_INPUT');
+  });
+
+  it('hasTransparency reports the alpha flag', async () => {
+    const { hasTransparency } = await import('../src/node-sharp.js');
+    const yes = fakeEngine({ metadata: { hasAlpha: true } });
+    const no = fakeEngine({ metadata: { hasAlpha: false } });
+    await expect(hasTransparency(fakePng(), { loadEngine: async () => yes.factory })).resolves.toBe(
+      true,
+    );
+    await expect(hasTransparency(fakePng(), { loadEngine: async () => no.factory })).resolves.toBe(
+      false,
+    );
+  });
+
+  it('transform chains resize → rotate → flips → toBuffer in order', async () => {
+    const { transformImage } = await import('../src/node-sharp.js');
+    const { factory, calls } = fakeEngine({});
+    const out = await transformImage(
+      fakePng(),
+      { width: 2, rotate: 90, flipH: true, format: 'webp', quality: 80 },
+      { loadEngine: async () => factory },
+    );
+    expect(Buffer.from(out)).toEqual(Buffer.from(Uint8Array.of(1, 2, 3)));
+    // sharp ≥0.32: encoder options ride on toFormat, toBuffer takes nothing.
+    expect(calls).toEqual([
+      'open',
+      'resize(2)',
+      'rotate(90)',
+      'flop(true)',
+      'toFormat("webp",{"quality":80})',
+      'toBuffer',
+    ]);
+  });
+
+  it("one-axis resize uses sharp's single-argument / options-object forms", async () => {
+    const { transformImage } = await import('../src/node-sharp.js');
+    const w = fakeEngine({});
+    await transformImage(fakePng(), { width: 100 }, { loadEngine: async () => w.factory });
+    expect(w.calls).toContain('resize(100)');
+    const h = fakeEngine({});
+    await transformImage(fakePng(), { height: 100 }, { loadEngine: async () => h.factory });
+    expect(h.calls).toContain('resize({"height":100})');
+  });
+
+  it('quality 0 is valid; out-of-range or fractional quality is INVALID_INPUT', async () => {
+    const { transformImage } = await import('../src/node-sharp.js');
+    // Quality without a format: the source format is inferred (fake says png).
+    const zero = fakeEngine({ metadata: { format: 'png', width: 4, height: 2 } });
+    await transformImage(fakePng(), { quality: 0 }, { loadEngine: async () => zero.factory });
+    expect(zero.calls).toContain('toFormat("png",{"quality":0})');
+    for (const bad of [101, -1, 50.5]) {
+      expect(
+        await codeOf(() =>
+          transformImage(
+            fakePng(),
+            { quality: bad },
+            { loadEngine: async () => fakeEngine({}).factory },
+          ),
+        ),
+      ).toBe('INVALID_INPUT');
+    }
+  });
+
+  it('a zero or negative resize target is INVALID_INPUT before the engine call', async () => {
+    const { transformImage } = await import('../src/node-sharp.js');
+    const { factory, calls } = fakeEngine({});
+    expect(
+      await codeOf(() =>
+        transformImage(fakePng(), { width: 0 }, { loadEngine: async () => factory }),
+      ),
+    ).toBe('INVALID_INPUT');
+    // The engine was opened (openImage validates budgets first), but the bad
+    // target never reached a resize/toBuffer call.
+    expect(calls).toEqual(['open']);
+  });
+
+  it('budget validation happens before engine resolution', async () => {
+    const { openImage } = await import('../src/node-sharp.js');
+    expect(await codeOf(() => openImage(fakePng(), { maxBytes: 0 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => openImage(fakePng(), { limitInputPixels: -1 }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => openImage(fakePng(), { timeoutMs: 1.5 }))).toBe('INVALID_INPUT');
+  });
+});
+
+describe('withImageTimeout', () => {
+  it('resolves when the work beats the deadline', async () => {
+    const { withImageTimeout } = await import('../src/node-sharp.js');
+    await expect(withImageTimeout(Promise.resolve(7), 'work', 1_000)).resolves.toBe(7);
+  });
+
+  it('rejects with TIMEOUT when it does not (the caller is freed; libvips is not)', async () => {
+    const { withImageTimeout } = await import('../src/node-sharp.js');
+    const never = new Promise<never>(() => {});
+    await expect(withImageTimeout(never, 'Encoding', 10)).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+  });
+});
+
+// sharp's prebuilt libvips binaries are LGPL-3.0-or-later — hard-banned by
+// scripts/license-check.mjs — so sharp is an OPTIONAL peer only and is never
+// installed here (root .npmrc sets auto-install-peers=false). The real-engine
+// test runs wherever a consumer (or a manually-installed sharp) makes it
+// available, and skips otherwise; the injected-fake-engine suites above are
+// the always-on coverage.
+//
+// The specifier is a non-literal on purpose: tsc must NOT try to resolve
+// 'sharp' at compile time, since it is absent from this workspace's graph.
+interface SharpLike {
+  png(): { toBuffer(): Promise<Uint8Array> };
+  metadata(): Promise<{ format?: string; width?: number }>;
+}
+const sharpSpecifier: string = 'sharp';
+const sharpAvailable = await import(sharpSpecifier).then(() => true).catch(() => false);
+
+describe.runIf(sharpAvailable)('node-sharp — real engine (when sharp is installed)', () => {
+  it('decodes a real PNG: metadata, transparency and a WebP re-encode', async () => {
+    const sharp = ((await import(sharpSpecifier)) as { default: (input: unknown) => SharpLike })
+      .default;
+    const png = await sharp({
+      create: { width: 8, height: 4, channels: 3, background: { r: 200, g: 30, b: 30 } },
+    })
+      .png()
+      .toBuffer();
+    const { readImageMetadata, hasTransparency, transformImage } = await import(
+      '../src/node-sharp.js'
+    );
+    const meta = await readImageMetadata(new Uint8Array(png));
+    expect(meta).toMatchObject({ format: 'png', width: 8, height: 4 });
+    await expect(hasTransparency(new Uint8Array(png))).resolves.toBe(false);
+    const webp = await transformImage(new Uint8Array(png), { format: 'webp', width: 4 });
+    expect(webp.length).toBeGreaterThan(0);
+    const back = await sharp(webp).metadata();
+    expect(back.format).toBe('webp');
+    expect(back.width).toBe(4);
+  }, 30_000);
+});

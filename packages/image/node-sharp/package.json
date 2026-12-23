@@ -1,0 +1,4 @@
+{
+  "main": "../dist/node-sharp.cjs",
+  "types": "../dist/node-sharp.d.ts"
+}
