@@ -1,0 +1,4 @@
+{
+  "main": "../dist/encoding.cjs",
+  "types": "../dist/encoding.d.ts"
+}

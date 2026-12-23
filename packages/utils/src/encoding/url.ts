@@ -1,0 +1,79 @@
+/**
+ * URL encoding helpers — ported from Toolbay `UrlEncoder.tsx` (encodeURI vs
+ * encodeURIComponent modes; parse failures surface as an error state).
+ * Toolkit: failures are typed `MALFORMED_INPUT` instead of a UI string, and
+ * query helpers are added.
+ */
+
+import { ToolkitError } from '@leviro/toolkit-core';
+
+export interface UrlEncodeOptions {
+  /**
+   * Encode everything except URL-reserved characters (encodeURI semantics).
+   * Default false → encodeURIComponent semantics (safe inside a query value).
+   */
+  wholeUrl?: boolean;
+}
+
+/** Percent-encode. `wholeUrl: true` mirrors encodeURI; otherwise encodeURIComponent. */
+export function urlEncode(input: string, options: UrlEncodeOptions = {}): string {
+  try {
+    return options.wholeUrl === true ? encodeURI(input) : encodeURIComponent(input);
+  } catch (cause) {
+    throw new ToolkitError('MALFORMED_INPUT', 'urlEncode: input cannot be percent-encoded.', {
+      cause,
+    });
+  }
+}
+
+/**
+ * Percent-decode. Malformed `%` sequences (`%zz`, a trailing `%`, a truncated
+ * `%2`) throw URIError natively — here they become typed `MALFORMED_INPUT`.
+ */
+export function urlDecode(input: string, options: UrlEncodeOptions = {}): string {
+  try {
+    return options.wholeUrl === true ? decodeURI(input) : decodeURIComponent(input);
+  } catch (cause) {
+    throw new ToolkitError('MALFORMED_INPUT', 'urlDecode: malformed percent-encoded input.', {
+      cause,
+    });
+  }
+}
+
+/**
+ * Serialize a record as an `application/x-www-form-urlencoded` query string
+ * (no leading `?`). Values are percent-encoded per URLSearchParams rules.
+ */
+export function encodeQueryParams(params: Record<string, string | number | boolean>): string {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) sp.append(key, String(value));
+  return sp.toString();
+}
+
+/**
+ * Parse a query string (with or without the leading `?`) into every value of
+ * every key. A malformed `%` escape anywhere in the raw query (`%zz`, a lone
+ * trailing `%`) is typed `MALFORMED_INPUT` — checked BEFORE parsing, because
+ * `URLSearchParams` silently keeps bad escapes as literal text and the tool's
+ * contract is that they are errors, not data.
+ */
+export function decodeQueryParams(query: string): Record<string, string[]> {
+  const raw = query.startsWith('?') ? query.slice(1) : query;
+  if (/%(?![0-9a-fA-F]{2})/.test(raw)) {
+    throw new ToolkitError(
+      'MALFORMED_INPUT',
+      'decodeQueryParams: malformed percent-escape in query string.',
+    );
+  }
+  const sp = new URLSearchParams(raw);
+  // Null-prototype accumulator: with a plain object, `out['__proto__']`
+  // reads Object.prototype (truthy, not an array) and the `??= []` below
+  // crashes with a raw TypeError — an untyped crash on a crafted query key.
+  const out: Record<string, string[]> = Object.create(null);
+  for (const [key, value] of sp.entries()) {
+    const bucket = out[key];
+    if (bucket === undefined) out[key] = [value];
+    else bucket.push(value);
+  }
+  return out;
+}

@@ -1,0 +1,4 @@
+{
+  "main": "../dist/codes.cjs",
+  "types": "../dist/codes.d.ts"
+}

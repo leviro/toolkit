@@ -1,0 +1,4 @@
+{
+  "main": "../dist/crypto.cjs",
+  "types": "../dist/crypto.d.ts"
+}
