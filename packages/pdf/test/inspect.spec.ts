@@ -73,6 +73,21 @@ describe('inspectPdf', () => {
     expect(info.version).toBe('1.7');
   });
 
+  it('does NOT return a successful inspection when cancelled during parsing', async () => {
+    // REGRESSION (acceptance): the abort lands at the first await boundary
+    // INSIDE the operation — while the parse is in flight, not before it
+    // starts (a pre-aborted signal is caught by the entry check and would
+    // not exercise this path). A timer cannot interrupt pdf-lib's
+    // synchronous parse, so the microtask is the deterministic stand-in for
+    // concurrent cancellation. The encrypted path must re-check the abort
+    // context instead of handing back a verdict: cancellation wins.
+    const controller = new AbortController();
+    queueMicrotask(() => controller.abort());
+    await expect(
+      inspectPdf(fixture('encrypted.pdf'), { signal: controller.signal }),
+    ).rejects.toMatchObject({ code: 'ABORTED' });
+  });
+
   it('normalizes negative and >360 rotations', async () => {
     const { PDFDocument, degrees } = await import('pdf-lib');
     const doc = await PDFDocument.create();

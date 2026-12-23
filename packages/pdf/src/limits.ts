@@ -34,6 +34,16 @@ export interface PdfLimits {
   maxPages: number;
   /** Maximum size of the returned document, checked after save. */
   maxOutputBytes: number;
+  /**
+   * Cumulative output cap for a CHUNKED split: after each part is
+   * serialized, the running sum of all part sizes is checked against this
+   * budget BEFORE the part is retained. `maxOutputBytes` remains the
+   * per-part limit. Like `maxOutputBytes`, the check runs AFTER the part's
+   * serialization allocated it — serialization is atomic and cannot be
+   * interrupted, so the transient peak is "budget + one in-flight part"
+   * (see README "Limits and honesty").
+   */
+  maxTotalOutputBytes: number;
 }
 
 export const DEFAULT_PDF_LIMITS: PdfLimits = {
@@ -42,21 +52,33 @@ export const DEFAULT_PDF_LIMITS: PdfLimits = {
   maxFiles: 300,
   maxPages: 10_000,
   maxOutputBytes: 200 * 1024 * 1024,
+  // Two per-part budgets: one input file (the split's cap) re-serialised
+  // chunk-wise cannot legitimately need more, while leaving room for
+  // per-part re-serialization overhead. Generous by design — it is a
+  // backstop against runaway aggregate output, not a tight cap.
+  maxTotalOutputBytes: 400 * 1024 * 1024,
 };
 
 const LIMIT_KEYS = Object.keys(DEFAULT_PDF_LIMITS) as Array<keyof PdfLimits>;
 
-/** Validate a partial limit set into a complete one. Fail-closed on junk. */
+/**
+ * Validate a partial limit set into a complete one. Fail-closed on junk:
+ * every limit must be a POSITIVE SAFE INTEGER — fractional, unsafe
+ * (>= 2^53), Infinity, NaN, zero and negative values are all
+ * `INVALID_INPUT`. Every PDF operation resolves its limits through this
+ * function, so the rule applies uniformly (acceptance fix: the previous
+ * "positive finite number" rule admitted fractions and unsafe integers).
+ */
 export function resolveLimits(partial?: Partial<PdfLimits>): PdfLimits {
   const resolved: PdfLimits = { ...DEFAULT_PDF_LIMITS };
   if (!partial) return resolved;
   for (const key of LIMIT_KEYS) {
     const value = partial[key];
     if (value === undefined) continue;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
       throw new ToolkitError(
         'INVALID_INPUT',
-        `${key} must be a positive finite number, got ${String(value)}.`,
+        `${key} must be a positive safe integer, got ${String(value)}.`,
         { details: { [key]: value } },
       );
     }

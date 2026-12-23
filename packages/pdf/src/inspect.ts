@@ -104,6 +104,10 @@ export async function inspectPdf(
       ({ doc } = await loadPdf(bytes, limits));
     } catch (error) {
       if (error instanceof ToolkitError && error.code === 'ENCRYPTED_INPUT') {
+        // Cancellation lands BEFORE the encrypted verdict is returned: an
+        // abort or timeout that fires during the parse must not come back
+        // as a successful inspection result.
+        throwIfAbortedWithContext(ctx.signal);
         return {
           byteSize: bytes.byteLength,
           version,

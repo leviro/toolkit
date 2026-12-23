@@ -68,13 +68,14 @@ Two shapes, chosen by options:
   `parsePageRanges`, never a budget exemption).
 - `{ chunkPages: n }` → **`Uint8Array[]`** of at most `n` pages each, in
   page order (Toolbay's "burst" mode without the ZIP wrapper — zip it
-  yourself if you need one). **Output limits are per part, not aggregate:**
-  `maxOutputBytes` is enforced on each saved part, and the parts' sum is
-  bounded only by the input document's structure (each part re-serialises
-  its own pages plus a small per-document overhead), so the aggregate can
-  exceed `maxOutputBytes` even though no part does. If you need an aggregate
-  ceiling, sum `part.byteLength` and check it yourself — the toolkit states
-  the bound instead of pretending a per-part cap is one.
+  yourself if you need one). Output is bounded on **both** axes:
+  `maxOutputBytes` is the per-part cap, and `maxTotalOutputBytes` (default
+  400 MB = 2× the per-part budget) is the **cumulative** cap — after each
+  part is serialized, the running sum is enforced _before the part is
+  retained_. **Honest caveat:** serialization is atomic and cannot be
+  interrupted, so the cumulative check runs after a part's bytes exist;
+  the transient memory bound is `maxTotalOutputBytes` + one in-flight part
+  (≤ `maxOutputBytes`), not the budget alone.
 
 ### `organizePdf(input, plan, options?)`
 
@@ -106,15 +107,16 @@ _re-stamps_ `ModDate`/`Producer` at load time. (`save()` never restamps;
 output documents created by the mutating operations carry pdf-lib's
 creation stamp, as any generated PDF would.)
 
-### Limits (all overridable per call)
+### Limits (all overridable per call; every limit must be a positive safe integer)
 
-| Limit            | Default | Enforced                                                        |
-| ---------------- | ------- | --------------------------------------------------------------- |
-| `maxFileBytes`   | 60 MB   | **before parsing**, per input (matches Toolbay's upload config) |
-| `maxTotalBytes`  | 100 MB  | **before parsing**, cumulative across merge inputs              |
-| `maxFiles`       | 300     | merge input count                                               |
-| `maxPages`       | 10,000  | per document and merge output — checked **before any copying**  |
-| `maxOutputBytes` | 200 MB  | after `save()` (see honesty notes)                              |
+| Limit                 | Default | Enforced                                                                                         |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `maxFileBytes`        | 60 MB   | **before parsing**, per input (matches Toolbay's upload config)                                  |
+| `maxTotalBytes`       | 100 MB  | **before parsing**, cumulative across merge inputs                                               |
+| `maxFiles`            | 300     | merge input count                                                                                |
+| `maxPages`            | 10,000  | per document and merge output — checked **before any copying**                                   |
+| `maxOutputBytes`      | 200 MB  | after `save()`, per part in a chunked split (see honesty notes)                                  |
+| `maxTotalOutputBytes` | 400 MB  | cumulative chunked-split output, checked after each part is serialized and before it is retained |
 
 Defaults mirror Leviro Toolbay's `pdf-toolkit-merge` upload configuration,
 so a document Toolbay's server would refuse is refused here too — with a
@@ -159,6 +161,11 @@ The toolkit's bounds:
    `maxPages`.
 3. **Output cap after save** — bounds what is returned, not what was
    transiently allocated. Documented, not pretended away.
+4. **Cumulative chunk cap** (`maxTotalOutputBytes`) — enforced after each
+   part's serialization and before retention. Because serialization is
+   atomic, the transient peak is the cumulative budget **plus one
+   in-flight part** (≤ `maxOutputBytes`); the check bounds what is
+   retained, not the allocation that produced it.
 
 A pathological _compressed_ bomb inside a file under the byte cap is the
 residual risk no in-memory JS parser fully removes; the caps shrink it to

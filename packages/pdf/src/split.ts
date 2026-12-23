@@ -18,7 +18,14 @@ import {
   throwIfAbortedWithContext,
 } from '@leviro/toolkit-core';
 import { PDFDocument } from 'pdf-lib';
-import { enforcePages, loadPdf, normalizeInput, resolveLimits, savePdf } from './internal.js';
+import {
+  enforceBytes,
+  enforcePages,
+  loadPdf,
+  normalizeInput,
+  resolveLimits,
+  savePdf,
+} from './internal.js';
 import type { PdfLimits } from './limits.js';
 import { parsePageRanges } from './ranges.js';
 
@@ -73,6 +80,7 @@ export async function splitPdf(
       }
       const partCount = Math.max(1, Math.ceil(pageCount / chunkPages));
       const parts: Uint8Array[] = [];
+      let totalOut = 0;
       for (let start = 0; start < pageCount; start += chunkPages) {
         throwIfAbortedWithContext(ctx.signal);
         const end = Math.min(start + chunkPages, pageCount);
@@ -81,7 +89,19 @@ export async function splitPdf(
         const part = await PDFDocument.create();
         const pages = await part.copyPages(doc, indices);
         for (const page of pages) part.addPage(page);
-        parts.push(await savePdf(part, limits, `split part ${parts.length + 1}`));
+        // savePdf enforces the PER-PART cap (maxOutputBytes). The cumulative
+        // budget is then checked BEFORE the part is retained: serialization
+        // is atomic and cannot be interrupted, so the honest bound is
+        // "budget + one in-flight part" (documented in README).
+        const serialized = await savePdf(part, limits, `split part ${parts.length + 1}`);
+        totalOut += serialized.byteLength;
+        enforceBytes(
+          totalOut,
+          limits.maxTotalOutputBytes,
+          `Split output (cumulative, ${parts.length + 1} parts)`,
+          'output',
+        );
+        parts.push(serialized);
         // Cancellation after the atomic save, before the result is handed on.
         throwIfAbortedWithContext(ctx.signal);
         reportProgress(options.onProgress, {
