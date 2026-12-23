@@ -1,0 +1,106 @@
+/**
+ * Hijri (Umm al-Qura) ↔ Gregorian conversion — logic ported from Toolbay
+ * `HijriConverter.tsx` (inventory #50): the `Intl` umalqura formatter and the
+ * estimate-and-search `fromHijri`. Toolkit changes: typed validation, a real
+ * failure mode when the search does not converge (`LIMIT_EXCEEDED` instead of
+ * silently returning the last guess), and the ICU-version caveat moved from
+ * the inventory's risk column into the README.
+ *
+ * ICU sensitivity (documented): Umm al-Qura dates come from the runtime's ICU
+ * calendar data. Different ICU versions can disagree by ±1 day around month
+ * boundaries; that is inherent to `Intl`, not a bug in this wrapper. The
+ * known-date table in `test/dates.spec.ts` pins the behaviour of the ICU
+ * bundled with the tested Node builds.
+ */
+
+import { ToolkitError } from '@leviro/toolkit-core';
+
+export interface HijriDate {
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** Search cap for the reverse conversion (Toolbay used the same 2000). */
+const SEARCH_CAP = 2000;
+
+function umalquraFormatter(): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+  } catch {
+    throw new ToolkitError(
+      'RUNTIME_UNSUPPORTED',
+      'gregorianToHijri: this runtime has no islamic-umalqura calendar in its Intl data (needs full-ICU).',
+    );
+  }
+}
+
+/** Gregorian Date (UTC) → Hijri parts. Ported. */
+export function gregorianToHijri(date: Date | string): HijriDate {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) {
+    throw new ToolkitError('INVALID_INPUT', `gregorianToHijri: invalid date ${String(date)}.`);
+  }
+  const fmt = umalquraFormatter();
+  const p: Record<string, number> = {};
+  for (const part of fmt.formatToParts(d)) {
+    if (part.type !== 'literal') {
+      // umalqura years may render with an AH suffix in some locales; digits only.
+      const n = parseInt(part.value.replace(/[^\d]/g, ''), 10);
+      if (!Number.isNaN(n)) p[part.type] = n;
+    }
+  }
+  if (typeof p.year !== 'number' || typeof p.month !== 'number' || typeof p.day !== 'number') {
+    throw new ToolkitError(
+      'PROCESSING_FAILED',
+      'gregorianToHijri: Intl returned no umalqura date parts.',
+    );
+  }
+  return { year: p.year, month: p.month, day: p.day };
+}
+
+/**
+ * Hijri parts → Gregorian Date (UTC midnight). Ported estimate-and-search:
+ * start from `hy * 0.970229 + 621.5643`, then step day by day toward a match.
+ * Non-convergence is `LIMIT_EXCEEDED`, never a silent wrong answer.
+ */
+export function hijriToGregorian(hijri: HijriDate): Date {
+  const { year: hy, month: hm, day: hd } = hijri;
+  if (!Number.isInteger(hy) || hy < 1 || hy > 2000) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `hijriToGregorian: year must be an integer in [1, 2000], got ${String(hy)}.`,
+    );
+  }
+  if (!Number.isInteger(hm) || hm < 1 || hm > 12) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `hijriToGregorian: month must be an integer in [1, 12], got ${String(hm)}.`,
+    );
+  }
+  if (!Number.isInteger(hd) || hd < 1 || hd > 30) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `hijriToGregorian: day must be an integer in [1, 30], got ${String(hd)}.`,
+    );
+  }
+
+  const approxGregYear = Math.floor(hy * 0.970229 + 621.5643);
+  let guess = Date.UTC(approxGregYear, 0, 1);
+  for (let i = 0; i < SEARCH_CAP; i++) {
+    const h = gregorianToHijri(new Date(guess));
+    const cmp = h.year - hy || h.month - hm || h.day - hd;
+    if (cmp === 0) return new Date(guess);
+    guess += (cmp < 0 ? 1 : -1) * 86400000;
+  }
+  throw new ToolkitError(
+    'LIMIT_EXCEEDED',
+    `hijriToGregorian: no match for ${String(hy)}-${String(hm)}-${String(hd)} within ${String(SEARCH_CAP)} search steps (ICU data may be inconsistent).`,
+    { details: { hijri } },
+  );
+}

@@ -1,0 +1,248 @@
+{
+  "name": "@leviro/toolkit-utils",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-UI utilities toolkit: CSPRNG password/secret/UUID/random-int generators, MD5+SHA hashes, base64/URL/JWT/binary/number-base encoders, WiFi-QR/vCard/Code-128 payloads, QR generation (optional qrcode peer), date/timestamp/age/timezone/Hijri/cron helpers, calculators (unit, BMI, TDEE, VAT, tip, discount, percentage, GPA, savings, zakat), color conversion/palettes, and prayer times (optional adhan peer). Pure functions, Browser + Node.",
+  "keywords": [
+    "leviro",
+    "toolkit",
+    "utils",
+    "crypto",
+    "password",
+    "hash",
+    "md5",
+    "base64",
+    "jwt",
+    "qr",
+    "barcode",
+    "cron",
+    "hijri",
+    "calculators"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.mjs"
+    },
+    "./crypto": {
+      "import": {
+        "types": "./dist/crypto.d.ts",
+        "default": "./dist/crypto.mjs"
+      },
+      "require": {
+        "types": "./dist/crypto.d.cts",
+        "default": "./dist/crypto.cjs"
+      },
+      "default": "./dist/crypto.mjs"
+    },
+    "./encoding": {
+      "import": {
+        "types": "./dist/encoding.d.ts",
+        "default": "./dist/encoding.mjs"
+      },
+      "require": {
+        "types": "./dist/encoding.d.cts",
+        "default": "./dist/encoding.cjs"
+      },
+      "default": "./dist/encoding.mjs"
+    },
+    "./codes": {
+      "import": {
+        "types": "./dist/codes.d.ts",
+        "default": "./dist/codes.mjs"
+      },
+      "require": {
+        "types": "./dist/codes.d.cts",
+        "default": "./dist/codes.cjs"
+      },
+      "default": "./dist/codes.mjs"
+    },
+    "./qr": {
+      "import": {
+        "types": "./dist/qr.d.ts",
+        "default": "./dist/qr.mjs"
+      },
+      "require": {
+        "types": "./dist/qr.d.cts",
+        "default": "./dist/qr.cjs"
+      },
+      "default": "./dist/qr.mjs"
+    },
+    "./dates": {
+      "import": {
+        "types": "./dist/dates.d.ts",
+        "default": "./dist/dates.mjs"
+      },
+      "require": {
+        "types": "./dist/dates.d.cts",
+        "default": "./dist/dates.cjs"
+      },
+      "default": "./dist/dates.mjs"
+    },
+    "./calculators": {
+      "import": {
+        "types": "./dist/calculators.d.ts",
+        "default": "./dist/calculators.mjs"
+      },
+      "require": {
+        "types": "./dist/calculators.d.cts",
+        "default": "./dist/calculators.cjs"
+      },
+      "default": "./dist/calculators.mjs"
+    },
+    "./color": {
+      "import": {
+        "types": "./dist/color.d.ts",
+        "default": "./dist/color.mjs"
+      },
+      "require": {
+        "types": "./dist/color.d.cts",
+        "default": "./dist/color.cjs"
+      },
+      "default": "./dist/color.mjs"
+    },
+    "./prayer-times": {
+      "import": {
+        "types": "./dist/prayer-times.d.ts",
+        "default": "./dist/prayer-times.mjs"
+      },
+      "require": {
+        "types": "./dist/prayer-times.d.cts",
+        "default": "./dist/prayer-times.cjs"
+      },
+      "default": "./dist/prayer-times.mjs"
+    },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.ts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      },
+      "default": "./dist/manifest.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "crypto",
+    "encoding",
+    "codes",
+    "qr",
+    "dates",
+    "calculators",
+    "color",
+    "prayer-times",
+    "manifest",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@leviro/toolkit-core": "workspace:^"
+  },
+  "peerDependencies": {
+    "adhan": "^4.4.4",
+    "qrcode": "^1.5.4"
+  },
+  "peerDependenciesMeta": {
+    "adhan": {
+      "optional": true
+    },
+    "qrcode": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "size": "size-limit",
+    "lint:pack": "publint --strict && attw --pack ."
+  },
+  "size-limit": [
+    {
+      "name": "root entry (gzip, deps inlined)",
+      "path": "dist/index.mjs",
+      "gzip": true,
+      "limit": "40 kB"
+    },
+    {
+      "name": "crypto subpath (gzip)",
+      "path": "dist/crypto.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "encoding subpath (gzip)",
+      "path": "dist/encoding.mjs",
+      "gzip": true,
+      "limit": "6 kB"
+    },
+    {
+      "name": "codes subpath (gzip)",
+      "path": "dist/codes.mjs",
+      "gzip": true,
+      "limit": "6 kB"
+    },
+    {
+      "name": "qr subpath (gzip, qrcode NOT bundled)",
+      "path": "dist/qr.mjs",
+      "gzip": true,
+      "limit": "4 kB"
+    },
+    {
+      "name": "dates subpath (gzip)",
+      "path": "dist/dates.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "calculators subpath (gzip)",
+      "path": "dist/calculators.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "color subpath (gzip)",
+      "path": "dist/color.mjs",
+      "gzip": true,
+      "limit": "4 kB"
+    },
+    {
+      "name": "prayer-times subpath (gzip, adhan NOT bundled)",
+      "path": "dist/prayer-times.mjs",
+      "gzip": true,
+      "limit": "3 kB"
+    }
+  ],
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.5",
+    "adhan": "^4.4.4",
+    "publint": "^0.3.25",
+    "qrcode": "^1.5.4",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

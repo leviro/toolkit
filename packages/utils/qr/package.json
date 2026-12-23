@@ -1,0 +1,4 @@
+{
+  "main": "../dist/qr.cjs",
+  "types": "../dist/qr.d.ts"
+}

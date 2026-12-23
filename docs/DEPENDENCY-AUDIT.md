@@ -310,6 +310,23 @@ gate was NOT weakened). Therefore:
   the repo by necessity; the skipped-test design is the standing guard.
 - a consumer who installs `sharp` satisfies the LGPL obligations for the
   binaries they download; this MIT package never ships or links them.
+### `@leviro/toolkit-utils` — zero runtime deps; `qrcode` + `adhan` optional peers
+
+Runtime dependencies: `@leviro/toolkit-core` only (workspace).
+
+| Package  | Version | Role                                        | SPDX | Verified license source                                    |
+| -------- | ------- | ------------------------------------------- | ---- | ---------------------------------------------------------- |
+| `qrcode` | 1.5.4   | OPTIONAL peer of `/qr` (+ devDep for tests) | MIT  | Installed `package.json` (MIT); no bundled fonts/binaries. |
+| `adhan`  | 4.4.4   | OPTIONAL peer of `/prayer-times` (+ devDep) | MIT  | Installed `package.json` (MIT).                            |
+
+Both are MIT with no copyleft obligations and no transitive runtime
+dependencies beyond each other's declared deps (verified in the installed
+tree). Unlike `sharp` (image package), neither pulls banned binaries, so
+they MAY sit in devDependencies and the real-engine tests DO run in this
+repo (159/159, zero skips). Root `.npmrc` `auto-install-peers=false` still
+applies so a consumer's install of toolkit-utils alone pulls no engine.
+
+`pnpm audit --audit-level=high` clean (2026-12-23).
 
 **Status: Approved.**
 
