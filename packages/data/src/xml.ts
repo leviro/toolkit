@@ -39,10 +39,76 @@ const BUILTIN_ENTITIES: Readonly<Record<string, string>> = {
   apos: "'",
 };
 
-/** `<!DOCTYPE r [ ... ]>` → the internal subset (or '' when absent). */
-const DOCTYPE_WITH_SUBSET = /<!DOCTYPE[^>[]*\[([\s\S]*?)\]\s*>/g;
-const DOCTYPE_BARE = /<!DOCTYPE[^>[]*>\s*/g;
 const ENTITY_DEF = /<!ENTITY\s+(?!%)([A-Za-z_:][\w.:.-]*)\s+(?:"([^"]*)"|'([^']*)')\s*>/g;
+
+/**
+ * Strip DOCTYPE declarations and collect the internal-subset entity
+ * definitions, in a single linear pass.
+ *
+ * Hand-written scanner, not a regex: the regex version
+ * (`/<!DOCTYPE[^>[]*\[([\s\S]*?)\]\s*>/g`) was flagged by CodeQL's ReDoS
+ * analysis as slow on DOCTYPE-heavy input. The scanner visits every character
+ * at most once and never rescans a position, so it is linear by construction —
+ * the same "linearity, not speed" standard the text package's scanners meet.
+ *
+ * At each `<!DOCTYPE`: scan forward to the first `[` or `>`. A `[` opens the
+ * internal subset — definitions are read from up to the first `]` (under the
+ * same definition cap as before) and the declaration ends past `]` plus
+ * optional whitespace plus `>` (the `>` is not required: a truncated subset
+ * still yields its entities, and the parser judges the remainder). A `>` ends
+ * a bare declaration. If neither bracket appears before EOF the remainder is
+ * kept verbatim and stripping stops — such a document has no well-formed
+ * DOCTYPE and is rejected downstream regardless.
+ */
+function stripDoctypes(text: string, entities: Map<string, string>, limits: DataLimits): string {
+  const isWs = (c: string | undefined) => c === ' ' || c === '\t' || c === '\r' || c === '\n';
+  let out = '';
+  let i = 0;
+  let defCount = 0;
+  for (;;) {
+    const start = text.indexOf('<!DOCTYPE', i);
+    if (start === -1) {
+      out += text.slice(i);
+      break;
+    }
+    out += text.slice(i, start);
+    let j = start + '<!DOCTYPE'.length;
+    while (j < text.length && text[j] !== '[' && text[j] !== '>') j++;
+    if (j >= text.length) {
+      out += text.slice(start);
+      break;
+    }
+    if (text[j] === '[') {
+      const close = text.indexOf(']', j + 1);
+      if (close === -1) {
+        out += text.slice(start);
+        break;
+      }
+      for (const def of text.slice(j + 1, close).matchAll(ENTITY_DEF)) {
+        defCount++;
+        if (defCount > limits.maxEntityDefinitions) {
+          throw new ToolkitError(
+            'LIMIT_EXCEEDED',
+            `XML declares more than ${limits.maxEntityDefinitions} entities.`,
+            {
+              details: { definitions: defCount, maxEntityDefinitions: limits.maxEntityDefinitions },
+            },
+          );
+        }
+        const name = def[1];
+        if (name !== undefined) entities.set(name, def[2] ?? def[3] ?? '');
+      }
+      j = close + 1;
+      while (j < text.length && isWs(text[j])) j++;
+      if (j < text.length && text[j] === '>') j++;
+    } else {
+      j++; // past the '>'
+      while (j < text.length && isWs(text[j])) j++;
+    }
+    i = j;
+  }
+  return out;
+}
 
 interface ExpansionState {
   chars: number;
@@ -229,23 +295,7 @@ export function parseXml(input: string, options: ParseXmlOptions = {}): unknown 
   // native entity expansion, so the subset would otherwise be ignored (or,
   // with it enabled, unbounded).
   const entities = new Map<string, string>();
-  let defCount = 0;
-  let stripped = text.replace(DOCTYPE_WITH_SUBSET, (_m, subset: string) => {
-    for (const def of subset.matchAll(ENTITY_DEF)) {
-      defCount++;
-      if (defCount > limits.maxEntityDefinitions) {
-        throw new ToolkitError(
-          'LIMIT_EXCEEDED',
-          `XML declares more than ${limits.maxEntityDefinitions} entities.`,
-          { details: { definitions: defCount, maxEntityDefinitions: limits.maxEntityDefinitions } },
-        );
-      }
-      const name = def[1];
-      if (name !== undefined) entities.set(name, def[2] ?? def[3] ?? '');
-    }
-    return '';
-  });
-  stripped = stripped.replace(DOCTYPE_BARE, '');
+  const stripped = stripDoctypes(text, entities, limits);
 
   let doc: unknown;
   try {

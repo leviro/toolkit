@@ -138,6 +138,24 @@ describe('parseXml — bounded entity expansion (the billion-laughs defense)', (
     expect(parseXml('<!DOCTYPE r><r a="1"/>')).toEqual({ r: { '@_a': '1' } });
   });
 
+  it('DOCTYPE stripping is linear (CodeQL ReDoS regression)', () => {
+    // 100k `<!DOCTYPE` prefixes with no `[`, `]` or `>` anywhere: the strip
+    // scanner must visit each character once. Quadratic behaviour would take
+    // minutes here; a MALFORMED_INPUT error downstream is an acceptable
+    // outcome — the point is that the strip itself never hangs.
+    const input = '<!DOCTYPE'.repeat(100_000);
+    const t = performance.now();
+    try {
+      parseXml(input);
+    } catch {
+      // malformed-document error is fine
+    }
+    expect(performance.now() - t).toBeLessThan(2000);
+    // And a DOCTYPE-heavy *well-formed* document still strips correctly.
+    const many = '<!DOCTYPE r [<!ENTITY n "42">]>'.repeat(50);
+    expect(() => parseXml(`${many}<r>&n;</r>`)).not.toThrow();
+  });
+
   it('enforces the input budget', () => {
     expect(() => parseXml(`<r>${'x'.repeat(500)}</r>`, { limits: { maxInputChars: 100 } })).toThrow(
       /exceeds/,
