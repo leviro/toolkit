@@ -166,6 +166,24 @@ unidentified-license approval.
 
 Upstream: https://github.com/NaturalIntelligence/fast-xml-parser
 
+## pdf-lib 1.17.1 and its closure — MIT / 0BSD
+
+Bundled (tsup-inlined) into `@leviro/toolkit-pdf` (root entry). All
+components unmodified. Exact attribution per installed LICENSE file:
+
+| Package                   | Version | License | Copyright (installed LICENSE)                                                                                                                                                                            |
+| ------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf-lib`                 | 1.17.1  | MIT     | Copyright (c) 2019 Andrew Dillon                                                                                                                                                                         |
+| `@pdf-lib/standard-fonts` | 1.0.0   | MIT     | Copyright (c) 2018 Andrew Dillon                                                                                                                                                                         |
+| `@pdf-lib/upng`           | 1.0.1   | MIT     | Copyright (c) 2017 Photopea                                                                                                                                                                              |
+| `pako`                    | 1.0.11  | MIT     | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn (package.json also declares Zlib; the shipped LICENSE file is MIT-only — verified from the installed package; Zlib is permissive MIT-class) |
+| `tslib`                   | 1.14.1  | 0BSD    | Copyright (c) Microsoft Corporation                                                                                                                                                                      |
+
+`@leviro/toolkit-pdf` ships a self-contained copy of these notices at
+`packages/pdf/THIRD_PARTY_NOTICES.md` (in the published tarball, asserted
+by `pnpm test:compliance`). Engine-selection rationale (pdf-lib vs
+mupdf vs pdfjs-dist): `docs/DEPENDENCY-AUDIT.md` §1.
+
 ## Leviro Toolbay extracted code — MIT (owner-relicensed)
 
 `packages/core` and `packages/text` contain code extracted from the

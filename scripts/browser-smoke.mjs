@@ -73,6 +73,8 @@ execFileSync(
     `--alias:@leviro/toolkit-data/csv=${join(ROOT, 'packages', 'data', 'dist', 'csv.mjs')}`,
     `--alias:@leviro/toolkit-data/yaml=${join(ROOT, 'packages', 'data', 'dist', 'yaml.mjs')}`,
     `--alias:@leviro/toolkit-data/xml=${join(ROOT, 'packages', 'data', 'dist', 'xml.mjs')}`,
+    `--alias:@leviro/toolkit-pdf=${join(ROOT, 'packages', 'pdf', 'dist', 'index.mjs')}`,
+    '--loader:.pdf=dataurl',
     `--outfile=${bundle}`,
   ],
   { cwd: ROOT, stdio: 'inherit' },

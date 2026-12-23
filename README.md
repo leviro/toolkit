@@ -2,15 +2,16 @@
 
 Zero-dependency-first TypeScript toolkit extracted from [Leviro Toolbay](https://github.com/Abdodiab2005/leviro-toolbay). Simple functions, web-standards binary contracts (`Uint8Array`), dual ESM+CJS builds, browser and Node.js compatibility, defense-by-default input limits.
 
-**Status: Phase 1 (in progress).** Currently ships `@leviro/toolkit-core`, `@leviro/toolkit-text`, and `@leviro/toolkit-data`. `toolkit-pdf` is designed in the planning pack and not yet implemented.
+**Status: Phase 1 (in progress).** Currently ships `@leviro/toolkit-core`, `@leviro/toolkit-text`, `@leviro/toolkit-data`, and `@leviro/toolkit-pdf`.
 
 ## Packages
 
-| Package                                   | Version | Deps                           | Contents                                                                                                                                                                                                                                                                                                     |
-| ----------------------------------------- | ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`@leviro/toolkit-core`](./packages/core) | 0.1.0   | **none**                       | `ToolkitError` + stable error codes, `toUint8Array` binary contract, `sniffFormat` magic bytes, ZIP-bomb / Zip Slip / ZIP64 / office-polyglot guards (`inspectZip`, `assertSafeArchive`, `assertOfficeArchive`), `sanitizeFilename`, abort/timeout/progress contracts, `ToolDescriptor` types.               |
-| [`@leviro/toolkit-text`](./packages/text) | 0.1.0   | core                           | `markdownToWhatsapp` (locale-neutral table blocks), `removeTashkeel`, `normalizeArabic`, `normalizeDigits`, `detectScript`/`arabicLetterRatio`, `countTextStats`.                                                                                                                                            |
-| [`@leviro/toolkit-data`](./packages/data) | 0.1.0   | core, js-yaml, fast-xml-parser | `formatJson`/`validateJson`/`jsonToTypeScript`, `parseCsv`/`serializeCsv` (formula-injection guard), `parseYaml`/`dumpYaml` (Toolbay resolution parity, alias-bomb budget), `parseXml`/`serializeXml` (bounded entity expansion), `convertData` (JSON↔YAML↔CSV↔XML). Subpaths `/json` `/csv` `/yaml` `/xml`. |
+| Package                                   | Version | Deps                           | Contents                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------- | ------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@leviro/toolkit-core`](./packages/core) | 0.1.0   | **none**                       | `ToolkitError` + stable error codes, `toUint8Array` binary contract, `sniffFormat` magic bytes, ZIP-bomb / Zip Slip / ZIP64 / office-polyglot guards (`inspectZip`, `assertSafeArchive`, `assertOfficeArchive`), `sanitizeFilename`, abort/timeout/progress contracts, `ToolDescriptor` types.                                                                         |
+| [`@leviro/toolkit-text`](./packages/text) | 0.1.0   | core                           | `markdownToWhatsapp` (locale-neutral table blocks), `removeTashkeel`, `normalizeArabic`, `normalizeDigits`, `detectScript`/`arabicLetterRatio`, `countTextStats`.                                                                                                                                                                                                      |
+| [`@leviro/toolkit-data`](./packages/data) | 0.1.0   | core, js-yaml, fast-xml-parser | `formatJson`/`validateJson`/`jsonToTypeScript`, `parseCsv`/`serializeCsv` (formula-injection guard), `parseYaml`/`dumpYaml` (Toolbay resolution parity, alias-bomb budget), `parseXml`/`serializeXml` (bounded entity expansion), `convertData` (JSON↔YAML↔CSV↔XML). Subpaths `/json` `/csv` `/yaml` `/xml`.                                                           |
+| [`@leviro/toolkit-pdf`](./packages/pdf)   | 0.1.0   | core, pdf-lib                  | `mergePdf` (input-order page contract), `splitPdf` (strict-range extract + chunked burst), `organizePdf` (reorder/drop/duplicate + rotation), `inspectPdf` (geometry/metadata/encrypted verdict), `parsePageRanges` (strict by default; Toolbay-parity tolerant mode). Byte/page/output budgets, typed encrypted/malformed handling, per-page progress + cancellation. |
 
 ## Install
 
@@ -52,6 +53,8 @@ pnpm verify        # lint + typecheck + build + test + size-limit + consumer & b
 - `pnpm test:consumer` — installs the **packed tarball** into isolated temp projects (ESM, CJS, esbuild CJS bundle) and runs them
 - `pnpm test:browser` — runs the same core suite inside headless Chromium
 - `pnpm test:compliance` — packs every tarball and asserts `LICENSE`, `README.md`, and (for packages bundling third-party code) `THIRD_PARTY_NOTICES.md` with the exact per-dependency copyright attributions actually ship inside the artifact
+- `pnpm test:docker` — installs the packed tarballs into a clean `node:24-slim` container and runs the PDF pipeline (CI runs it; exits 2 when no local Docker daemon)
+- `pnpm test:sea` — Node SEA feasibility harness: packed tarball → esbuild CJS bundle → injected into a real Node single-executable (exits 2 when postject is unavailable)
 
 ## Governance
 

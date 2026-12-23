@@ -76,6 +76,29 @@ const EXPECTED_NOTICES = {
     // generic MIT text
     'MIT License',
   ],
+  '@leviro/toolkit-pdf': [
+    // pdf-lib — MIT, exact installed attribution
+    'pdf-lib',
+    '1.17.1',
+    'Copyright (c) 2019 Andrew Dillon',
+    // closure
+    '@pdf-lib/standard-fonts',
+    '1.0.0',
+    'Copyright (c) 2018 Andrew Dillon',
+    '@pdf-lib/upng',
+    '1.0.1',
+    'Copyright (c) 2017 Photopea',
+    'pako',
+    '1.0.11',
+    'Vitaly Puzrin and Andrei Tuputcyn',
+    // tslib — 0BSD
+    'tslib',
+    '1.14.1',
+    'Copyright (c) Microsoft Corporation',
+    'Permission to use, copy, modify, and/or distribute this software',
+    // generic MIT text
+    'MIT License',
+  ],
 };
 
 function discoverPublishable() {

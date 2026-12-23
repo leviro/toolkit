@@ -1,0 +1,118 @@
+/**
+ * Split a PDF, two shapes, chosen by options:
+ *
+ * - `{ ranges: "1-3,5" }` → ONE document with the selected pages, in spec
+ *   order, duplicates honoured (Toolbay's "extract" mode).
+ * - `{ chunkPages: n }`   → an ARRAY of documents of at most n pages each,
+ *   in page order (Toolbay's "burst" mode, minus the ZIP wrapper — the
+ *   caller zips or saves as it likes; the toolkit returns the parts).
+ *
+ * Ranges go through `parsePageRanges` in STRICT mode by default (accurate
+ * validation); pass `tolerant: true` for Toolbay's silent-skip semantics.
+ */
+import {
+  createAbortContext,
+  type ProgressEvent,
+  reportProgress,
+  ToolkitError,
+  throwIfAbortedWithContext,
+} from '@leviro/toolkit-core';
+import { PDFDocument } from 'pdf-lib';
+import { loadPdf, normalizeInput, resolveLimits, savePdf } from './internal.js';
+import type { PdfLimits } from './limits.js';
+import { parsePageRanges } from './ranges.js';
+
+interface SplitBaseOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  onProgress?: (event: ProgressEvent) => void;
+  limits?: Partial<PdfLimits>;
+  /** Toolbay tolerant range semantics; default false (strict validation). */
+  tolerant?: boolean;
+}
+
+export interface SplitRangesOptions extends SplitBaseOptions {
+  /** Page spec like "1-3,5,8". */
+  ranges: string;
+}
+
+export interface SplitChunksOptions extends SplitBaseOptions {
+  /** Max pages per output document. */
+  chunkPages: number;
+}
+
+export async function splitPdf(
+  input: Uint8Array | ArrayBuffer | ArrayBufferView | Blob,
+  options: SplitRangesOptions,
+): Promise<Uint8Array>;
+export async function splitPdf(
+  input: Uint8Array | ArrayBuffer | ArrayBufferView | Blob,
+  options: SplitChunksOptions,
+): Promise<Uint8Array[]>;
+export async function splitPdf(
+  input: Uint8Array | ArrayBuffer | ArrayBufferView | Blob,
+  options: SplitRangesOptions | SplitChunksOptions,
+): Promise<Uint8Array | Uint8Array[]> {
+  const limits = resolveLimits(options.limits);
+  const ctx = createAbortContext({ signal: options.signal, timeoutMs: options.timeoutMs });
+  try {
+    throwIfAbortedWithContext(ctx.signal);
+    reportProgress(options.onProgress, { phase: 'validate' });
+    const bytes = await normalizeInput(input, limits);
+    const { doc } = await loadPdf(bytes, limits);
+    throwIfAbortedWithContext(ctx.signal);
+    const pageCount = doc.getPageCount();
+
+    if ('chunkPages' in options) {
+      const { chunkPages } = options;
+      if (!Number.isInteger(chunkPages) || chunkPages < 1) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `chunkPages must be an integer >= 1, got ${String(chunkPages)}.`,
+        );
+      }
+      const partCount = Math.max(1, Math.ceil(pageCount / chunkPages));
+      const parts: Uint8Array[] = [];
+      for (let start = 0; start < pageCount; start += chunkPages) {
+        throwIfAbortedWithContext(ctx.signal);
+        const end = Math.min(start + chunkPages, pageCount);
+        const indices: number[] = [];
+        for (let i = start; i < end; i++) indices.push(i);
+        const part = await PDFDocument.create();
+        const pages = await part.copyPages(doc, indices);
+        for (const page of pages) part.addPage(page);
+        parts.push(await savePdf(part, limits, `split part ${parts.length + 1}`));
+        reportProgress(options.onProgress, {
+          phase: 'process',
+          completed: parts.length,
+          total: partCount,
+          ratio: pageCount === 0 ? 1 : parts.length / partCount,
+        });
+      }
+      reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
+      return parts;
+    }
+
+    const { ranges } = options;
+    const strict = options.tolerant !== true;
+    const indices = parsePageRanges(ranges, {
+      pageCount,
+      strict,
+      maxIndices: limits.maxPages,
+    });
+    if (indices.length === 0) {
+      throw new ToolkitError('INVALID_INPUT', 'The page selection resolved to zero pages.', {
+        details: { ranges },
+      });
+    }
+    reportProgress(options.onProgress, { phase: 'process', ratio: 0.5 });
+    const out = await PDFDocument.create();
+    const pages = await out.copyPages(doc, indices);
+    for (const page of pages) out.addPage(page);
+    const bytesOut = await savePdf(out, limits, 'Split PDF');
+    reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
+    return bytesOut;
+  } finally {
+    ctx.cleanup();
+  }
+}

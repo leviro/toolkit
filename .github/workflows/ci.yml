@@ -53,6 +53,8 @@ jobs:
       - run: pnpm test:pack
       - run: pnpm test:consumer
       - run: pnpm test:compliance
+      - run: pnpm test:docker
+      - run: pnpm test:sea
 
   browser:
     runs-on: ubuntu-latest

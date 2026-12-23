@@ -37,6 +37,11 @@ const ALLOWED = new Set([
   '(MPL-2.0 OR Apache-2.0)', // dompurify → Apache-2.0 elected
   'MIT OR Apache-2.0', // biome → Apache-2.0 elected (dev tooling)
   'MPL-2.0',
+  // pako 1.0.11 declares "(MIT AND Zlib)" in package.json, but its shipped
+  // LICENSE file is MIT-only (verified 2026-12-23 from the installed
+  // package). Both terms are permissive and MIT-class; bundling unmodified
+  // with the MIT notice satisfies both. Admitted with that evidence.
+  '(MIT AND Zlib)',
   // Permissive, ISC-class:
   'BlueOak-1.0.0', // lru-cache (transitive dev dependency)
   // PSF-2.0: BSD-3-class permissive. Admitted 2026-12-23 for argparse
