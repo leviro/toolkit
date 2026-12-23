@@ -4,8 +4,47 @@ import {
   detectScript,
   normalizeArabic,
   normalizeDigits,
+  normalizeForMatching,
   removeTashkeel,
+  tokenize,
 } from '../src/arabic.js';
+
+describe('normalizeForMatching (0.2.0, Toolbay text-script parity)', () => {
+  it('is normalizeArabic(normalizeDigits(text)).toLowerCase() in one pass', () => {
+    const text = 'الإدارة ١٢٣ ABC';
+    expect(normalizeForMatching(text)).toBe(normalizeArabic(normalizeDigits(text)).toLowerCase());
+    expect(normalizeForMatching(text)).toBe('الاداره 123 abc');
+  });
+
+  it('empty input yields empty output', () => {
+    expect(normalizeForMatching('')).toBe('');
+  });
+});
+
+describe('tokenize (0.2.0, Toolbay text-script parity)', () => {
+  it('does not assume an alphabet — Arabic tokens survive', () => {
+    expect(tokenize('مرحبا React')).toEqual(['مرحبا', 'react']);
+  });
+
+  it('keeps + # . inside tokens (hashtags, tech terms) and trims them at edges', () => {
+    expect(tokenize('Hello, Node.js! C++ #OpenSource v1.2.')).toEqual([
+      'hello',
+      'node.js',
+      'c++',
+      '#opensource',
+      'v1.2',
+    ]);
+  });
+
+  it('punctuation-only input yields no tokens', () => {
+    expect(tokenize('... !!! ,;')).toEqual([]);
+    expect(tokenize('')).toEqual([]);
+  });
+
+  it('normalizes before splitting (matching-ready output)', () => {
+    expect(tokenize('الإدارة ٢٠٢١')).toEqual(['الاداره', '2021']);
+  });
+});
 
 describe('detectScript', () => {
   it('detects pure Arabic', () => {

@@ -108,6 +108,35 @@ export function normalizeArabic(text: string, options?: { maxChars?: number }): 
 const TASHKEEL = /[ً-ٰٟۖ-ۭ]/g;
 const TATWEEL = /ـ/g;
 
+/**
+ * Everything a cross-script comparison needs, in one pass.
+ *
+ * Ported verbatim from Toolbay's `packages/shared/src/text-script.ts`
+ * (normalizeArabic(normalizeDigits(text)).toLowerCase()) — the Phase-1 deferral
+ * is closed; this completes the helper set that file promised.
+ */
+export function normalizeForMatching(text: string, options?: { maxChars?: number }): string {
+  enforceCharLimit(text, options?.maxChars);
+  return normalizeArabic(normalizeDigits(text)).toLowerCase();
+}
+
+/**
+ * Split text into words in a way that does not assume an alphabet.
+ *
+ * Verbatim port from Toolbay's `text-script.ts`. The tokeniser this replaced
+ * in Toolbay used `[^a-z0-9+#.]+` as its separator, which discards every
+ * Arabic character in the input — so an Arabic job description produced zero
+ * keywords. `+`, `#` and `.` are kept inside tokens (hashtags, tech terms,
+ * dotted identifiers) and only stripped from token edges.
+ */
+export function tokenize(text: string, options?: { maxChars?: number }): string[] {
+  enforceCharLimit(text, options?.maxChars);
+  return normalizeForMatching(text, options)
+    .split(/[^\p{L}\p{N}+#.]+/u)
+    .map((w) => w.replace(/^[.]+|[.]+$/g, ''))
+    .filter((w) => w.length > 0);
+}
+
 export interface RemoveTashkeelOptions {
   /** Also strip the tatweel/kashida stretching dash (ـ). Default false. */
   tatweel?: boolean;

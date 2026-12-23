@@ -165,27 +165,60 @@ function legacyMarkdown(md: string, rowLabel: (n: number) => string): string {
 }
 
 describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () => {
+  /**
+   * Best-of-`runs` wall time after a warm-up call: single measurements on a
+   * loaded CI box are dominated by GC/JIT noise (the absolute-250 ms budgets
+   * this replaces flaked at ~306 ms under parallel load on a machine where
+   * the same scan costs ~40 ms idle).
+   */
+  const bestOf = (build: () => unknown, runs = 3): number => {
+    build(); // warm-up: JIT before measuring
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < runs; i++) {
+      const t = performance.now();
+      build();
+      best = Math.min(best, performance.now() - t);
+    }
+    return best;
+  };
+
+  /**
+   * Asymptotic linearity: time t(N) and t(4N) and require the growth ratio
+   * to stay well below the quadratic signature (linear ⇒ ~4, quadratic ⇒ ~16;
+   * the bar is 8). This is machine-speed-independent — it passes on a slow
+   * or contended machine and still fails a true O(n²) regression — plus a
+   * generous absolute ceiling so a pathological constant factor cannot hide
+   * behind a small denominator.
+   */
+  const expectLinear = (
+    build: (n: number) => () => unknown,
+    n: number,
+    ceilingMs: number,
+  ): void => {
+    const small = bestOf(build(n));
+    const large = bestOf(build(n * 4));
+    const ratio = large / Math.max(small, 0.25);
+    expect(
+      ratio,
+      `t(4N)/t(N) = ${ratio.toFixed(2)} (small=${small.toFixed(2)}ms, large=${large.toFixed(2)}ms)`,
+    ).toBeLessThan(8);
+    expect(large).toBeLessThan(ceilingMs);
+  };
+
   it('HTML strip with no closing ">" is linear', () => {
-    const s = '<a'.repeat(60_000); // 120k chars, no ">" anywhere
-    const t = performance.now();
-    const out = convert(s);
-    const ms = performance.now() - t;
-    expect(out.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(250);
+    expectLinear((n) => () => convert('<a'.repeat(n)), 150_000, 3000); // 600k → 2.4M chars
   });
 
   it('image strip with no ")" is linear', () => {
-    const s = '![x'.repeat(60_000);
-    const t = performance.now();
-    convert(s);
-    expect(performance.now() - t).toBeLessThan(250);
+    expectLinear((n) => () => convert('![x'.repeat(n)), 150_000, 3000);
   });
 
   it('inline links with no ")" are linear', () => {
-    const s = `[a](${'b'.repeat(50_000)}${'[c](d'.repeat(20_000)})`;
-    const t = performance.now();
-    convert(s);
-    expect(performance.now() - t).toBeLessThan(400);
+    const build = (n: number) => () => {
+      const tail = '[c](d'.repeat(Math.floor(n / 3));
+      convert(`[a](${'b'.repeat(n)}${tail})`);
+    };
+    expectLinear(build, 15_000, 3000);
   });
 
   it('angle-bracket autolinks (stripped as HTML by step 2) are linear', () => {
@@ -204,10 +237,7 @@ describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () =>
   });
 
   it('reference definitions on a wall of "[" lines are linear', () => {
-    const s = `${`[ref`.repeat(40_000)}\n[last]: http://x\n`;
-    const t = performance.now();
-    convert(s);
-    expect(performance.now() - t).toBeLessThan(400);
+    expectLinear((n) => () => convert(`${'[ref'.repeat(n)}\n[last]: http://x\n`), 100_000, 3000);
   });
 });
 

@@ -144,12 +144,18 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      marked:
+        specifier: ^17.0.0
+        version: 17.0.6
       publint:
         specifier: ^0.3.25
         version: 0.3.25
       tsup:
         specifier: ^9.0.0
         version: 9.0.0(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
+      turndown:
+        specifier: ^7.2.2
+        version: 7.2.5
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -496,6 +502,9 @@ packages:
   '@manypkg/tools@2.1.2':
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
+
+  '@mixmark-io/domino@2.3.0':
+    resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
 
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
@@ -1072,6 +1081,11 @@ packages:
     peerDependencies:
       marked: '>=1 <19'
 
+  marked@17.0.6:
+    resolution: {integrity: sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   marked@9.1.6:
     resolution: {integrity: sha512-jcByLnIFkd5gSXZmjNvS1TlmRhCXZjIzHYlaGkPlLIekG55JDR2Z4va9tZwCiP+/RDERiNhMOFu01xd6O5ct1Q==}
     engines: {node: '>= 16'}
@@ -1337,6 +1351,10 @@ packages:
         optional: true
       typescript:
         optional: true
+
+  turndown@7.2.5:
+    resolution: {integrity: sha512-EKZvCCFHh8sWttpAMs10U6niZFJ2cpz8LkCPlylxoG4JcHF50J7EHnnBW3AY1qXtUMu7kDjCp7dnggB1sIbqEQ==}
+    engines: {node: '>=18', npm: '>=9'}
 
   typescript@5.6.1-rc:
     resolution: {integrity: sha512-E3b2+1zEFu84jB0YQi9BORDjz9+jGbwwy1Zi3G0LUNw7a7cePUrHMRNy8aPh53nXpkFGVHSxIZo5vKTfYaFiBQ==}
@@ -1770,6 +1788,8 @@ snapshots:
       jju: 1.4.0
       tinyglobby: 0.2.17
       yaml: 2.9.1
+
+  '@mixmark-io/domino@2.3.0': {}
 
   '@nodable/entities@3.1.0': {}
 
@@ -2230,6 +2250,8 @@ snapshots:
       node-emoji: 2.2.0
       supports-hyperlinks: 3.2.0
 
+  marked@17.0.6: {}
+
   marked@9.1.6: {}
 
   mlly@1.8.2:
@@ -2510,6 +2532,10 @@ snapshots:
       - jiti
       - tsx
       - yaml
+
+  turndown@7.2.5:
+    dependencies:
+      '@mixmark-io/domino': 2.3.0
 
   typescript@5.6.1-rc: {}
 
