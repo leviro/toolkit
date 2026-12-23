@@ -105,6 +105,41 @@ const EXPECTED_NOTICES = {
     // generic MIT text
     'MIT License',
   ],
+  '@leviro/toolkit-documents': [
+    // Direct deps (external, not inlined — notices still ship per §3.1).
+    'pdf-lib',
+    '1.17.1',
+    'Copyright (c) 2019 Andrew Dillon',
+    '@pdf-lib/fontkit',
+    '1.1.1',
+    // fontkit ships no LICENSE file; the record must say so honestly.
+    'ships **no LICENSE file**',
+    'fflate',
+    '0.8.4',
+    'Copyright (c) 2026 Arjun Barrett',
+    // pdf-lib closure (installs alongside the package)
+    '@pdf-lib/standard-fonts',
+    '1.0.0',
+    'Copyright (c) 2018 Andrew Dillon',
+    '@pdf-lib/upng',
+    '1.0.1',
+    'Copyright (c) 2017 Photopea',
+    'pako',
+    '1.0.11',
+    'Vitaly Puzrin and Andrei Tuputcyn',
+    // pako declares "(MIT AND Zlib)" — BOTH texts + both attributions.
+    '(MIT AND Zlib)',
+    'This software is provided',
+    'Altered source versions must be plainly marked as such',
+    'Jean-loup Gailly and Mark Adler',
+    // tslib — 0BSD
+    'tslib',
+    '1.14.1',
+    'Copyright (c) Microsoft Corporation',
+    'Permission to use, copy, modify, and/or distribute this software',
+    // generic MIT text
+    'MIT License',
+  ],
 };
 
 function discoverPublishable() {
