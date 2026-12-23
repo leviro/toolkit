@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T22:53:33.356Z",
+    "timestamp": "2026-12-23T13:25:06.748Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "90e37a94cf5d927a06262713d7bd3689a63fea30c485b298f57f6a4e9699ae09"
+        "value": "31a593edd376b39cfc33d31b290f1f40a09bdb24d7dd88f5700b2cf3668cb56e"
       },
       {
         "name": "leviro:workspace",
@@ -832,6 +832,54 @@
         {
           "name": "leviro:classification",
           "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@pdf-lib/standard-fonts@1.0.0",
+      "name": "@pdf-lib/standard-fonts",
+      "version": "1.0.0",
+      "purl": "pkg:npm/@pdf-lib/standard-fonts@1.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@pdf-lib/upng@1.0.1",
+      "name": "@pdf-lib/upng",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@pdf-lib/upng@1.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
         },
         {
           "name": "leviro:direct",
@@ -1925,6 +1973,30 @@
       "name": "commander",
       "version": "4.1.1",
       "purl": "pkg:npm/commander@4.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/commander@9.5.0",
+      "name": "commander",
+      "version": "9.5.0",
+      "purl": "pkg:npm/commander@9.5.0",
       "licenses": [
         {
           "license": {
@@ -3097,6 +3169,30 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/pako@1.0.11",
+      "name": "pako",
+      "version": "1.0.11",
+      "purl": "pkg:npm/pako@1.0.11",
+      "licenses": [
+        {
+          "license": {
+            "id": "(MIT AND Zlib)"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/parse5@5.1.1",
       "name": "parse5",
       "version": "5.1.1",
@@ -3212,6 +3308,30 @@
         {
           "name": "leviro:direct",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pdf-lib@1.17.1",
+      "name": "pdf-lib",
+      "version": "1.17.1",
+      "purl": "pkg:npm/pdf-lib@1.17.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
         }
       ]
     },
@@ -3404,6 +3524,30 @@
         {
           "name": "leviro:direct",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/postject@1.0.0-alpha.6",
+      "name": "postject",
+      "version": "1.0.0-alpha.6",
+      "purl": "pkg:npm/postject@1.0.0-alpha.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
         }
       ]
     },
@@ -4144,6 +4288,30 @@
         {
           "name": "leviro:classification",
           "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tslib@1.14.1",
+      "name": "tslib",
+      "version": "1.14.1",
+      "purl": "pkg:npm/tslib@1.14.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "0BSD"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
         },
         {
           "name": "leviro:direct",

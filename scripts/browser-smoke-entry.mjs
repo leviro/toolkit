@@ -23,6 +23,7 @@ import { parseCsv as csvSubpath } from '@leviro/toolkit-data/csv';
 import { formatJson as jsonSubpath } from '@leviro/toolkit-data/json';
 import { parseXml as xmlSubpath } from '@leviro/toolkit-data/xml';
 import { parseYaml as yamlSubpath } from '@leviro/toolkit-data/yaml';
+import { inspectPdf, mergePdf, organizePdf, parsePageRanges, splitPdf } from '@leviro/toolkit-pdf';
 import {
   countTextStats,
   decodeUnicodeEscapes,
@@ -32,6 +33,9 @@ import {
   normalizeDigits,
   removeTashkeel,
 } from '@leviro/toolkit-text';
+// Bundled by esbuild with --loader:.pdf=dataurl: the real fixture arrives
+// as a data URL, so the browser path exercises fetch → Blob → toolkit.
+import pdfFixtureDataUrl from '../packages/pdf/test/fixtures/native.pdf';
 
 const results = [];
 function check(name, fn) {
@@ -275,6 +279,41 @@ new Blob(['مرحبا browser'])
       new TextDecoder().decode(bytes) === 'مرحبا browser' ? 'PASS' : 'FAIL',
       'Blob roundtrip',
     ]);
+  })
+  .catch(() => {})
+  .then(async () => {
+    // PDF tail: real fixture bytes through the full pipeline in a browser
+    // runtime (data-URL fetch → Blob → the toolkit's binary contract).
+    try {
+      const response = await fetch(pdfFixtureDataUrl);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assertEqual(bytes.byteLength > 500, true, 'fixture loaded');
+
+      const info = await inspectPdf(bytes);
+      assertEqual(info.encrypted, false, 'not encrypted');
+      assertEqual((info.pageCount ?? 0) >= 1, true, 'page count');
+
+      // Blob input — the browser-native path of the binary contract.
+      const merged = await mergePdf([new Blob([bytes]), bytes]);
+      const mInfo = await inspectPdf(merged);
+      assertEqual(mInfo.pageCount, (info.pageCount ?? 0) * 2, 'merge doubles pages');
+
+      const parts = await splitPdf(merged, { chunkPages: 1 });
+      assertEqual(parts.length, mInfo.pageCount, 'burst one page per part');
+
+      const organized = await organizePdf(merged, { order: [1, 0] });
+      assertEqual((await inspectPdf(organized)).pageCount, 2, 'organize');
+
+      assertEqual(
+        JSON.stringify(parsePageRanges('1-2', { pageCount: 3 })),
+        '[0,1]',
+        'ranges strict',
+      );
+      results.push(['PASS', 'pdf pipeline in browser']);
+    } catch (e) {
+      results.push(['FAIL', `pdf pipeline in browser: ${e?.message ?? e}`]);
+    }
+
     const lines = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
     document.getElementById('out').innerHTML = lines;
     document.title = results.every(([s]) => s === 'PASS') ? 'SMOKE PASS' : 'SMOKE FAIL';

@@ -12,7 +12,15 @@
  * Run `pnpm build` first (this script does it if dist is missing).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -53,6 +61,15 @@ const dataTarball = tarballs.find((f) => f.startsWith('leviro-toolkit-data-'));
 if (!dataTarball) throw new Error(`data tarball not found among: ${tarballs.join(', ')}`);
 const dataTgz = join(PACK_DIR, dataTarball);
 console.log(`packed: ${dataTarball}`);
+
+const pdfTarball = tarballs.find((f) => f.startsWith('leviro-toolkit-pdf-'));
+if (!pdfTarball) throw new Error(`pdf tarball not found among: ${tarballs.join(', ')}`);
+const pdfTgz = join(PACK_DIR, pdfTarball);
+console.log(`packed: ${pdfTarball}`);
+
+// A real fixture PDF the smoke consumers can merge/inspect without a PDF
+// library of their own (toolkit-pdf ships the engine inlined).
+const pdfFixture = readFileSync(join(ROOT, 'packages', 'pdf', 'test', 'fixtures', 'native.pdf'));
 
 const work = mkdtempSync(join(tmpdir(), 'toolkit-smoke-'));
 
@@ -163,6 +180,47 @@ console.log('data ESM consumer OK');
   const dataEsmOut = sh('node', ['data.mjs'], { cwd: esmDir });
   console.log(`  ${dataEsmOut.trim()}`);
 
+  // pdf package, ESM: real fixture through the full pipeline.
+  writeFileSync(join(esmDir, 'native.pdf'), pdfFixture);
+  writeFileSync(
+    join(esmDir, 'pdf.mjs'),
+    `import { mergePdf, splitPdf, organizePdf, inspectPdf, parsePageRanges } from '@leviro/toolkit-pdf';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert';
+
+const bytes = new Uint8Array(readFileSync('native.pdf'));
+const info = await inspectPdf(bytes);
+assert.ok(info.pageCount >= 1, 'page count');
+assert.equal(info.encrypted, false);
+
+const merged = await mergePdf([bytes, bytes]);
+const mInfo = await inspectPdf(merged);
+assert.equal(mInfo.pageCount, info.pageCount * 2, 'merge doubles pages');
+
+const split = await splitPdf(merged, { ranges: '1' });
+assert.equal((await inspectPdf(split)).pageCount, 1, 'extract one page');
+
+const chunks = await splitPdf(merged, { chunkPages: 1 });
+assert.equal(chunks.length, mInfo.pageCount, 'burst one page per part');
+
+const organized = await organizePdf(merged, { order: [mInfo.pageCount - 1, 0], rotations: { 0: 90 } });
+const oInfo = await inspectPdf(organized);
+assert.equal(oInfo.pageCount, 2, 'organize keeps plan length');
+// order [1, 0]: output position 1 is source page 0, which carries the +90.
+assert.equal(oInfo.pages[1].rotation, 90, 'rotation applied to its source page');
+
+assert.deepEqual(parsePageRanges('1-3', { pageCount: 5 }), [0, 1, 2]);
+assert.throws(() => parsePageRanges('0-2', { pageCount: 5 }), (e) => e.code === 'MALFORMED_INPUT');
+
+console.log('pdf ESM consumer OK');
+`,
+  );
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, pdfTgz], {
+    cwd: esmDir,
+  });
+  const pdfEsmOut = sh('node', ['pdf.mjs'], { cwd: esmDir });
+  console.log(`  ${pdfEsmOut.trim()}`);
+
   // --- 2. Node CJS consumer -------------------------------------------------
   const cjsDir = join(work, 'cjs');
   mkdirSafe(cjsDir);
@@ -229,6 +287,41 @@ console.log('data CJS consumer OK');
   const dataCjsOut = sh('node', ['data.cjs'], { cwd: cjsDir });
   console.log(`  ${dataCjsOut.trim()}`);
 
+  // pdf package, CJS: require() through the packed tarball.
+  writeFileSync(join(cjsDir, 'native.pdf'), pdfFixture);
+  writeFileSync(
+    join(cjsDir, 'pdf.cjs'),
+    `const { mergePdf, splitPdf, organizePdf, inspectPdf, parsePageRanges } = require('@leviro/toolkit-pdf');
+const { readFileSync } = require('node:fs');
+const assert = require('node:assert');
+
+(async () => {
+  const bytes = new Uint8Array(readFileSync('native.pdf'));
+  const info = await inspectPdf(bytes);
+  assert.ok(info.pageCount >= 1);
+
+  const merged = await mergePdf([bytes, bytes]);
+  const mInfo = await inspectPdf(merged);
+  assert.equal(mInfo.pageCount, info.pageCount * 2);
+
+  const organized = await organizePdf(merged, { order: [1, 0] });
+  assert.equal((await inspectPdf(organized)).pageCount, 2);
+
+  const parts = await splitPdf(merged, { chunkPages: 1 });
+  assert.equal(parts.length, mInfo.pageCount);
+  assert.ok(parts[0] instanceof Uint8Array);
+
+  assert.deepEqual(parsePageRanges('2,4', { pageCount: 5 }), [1, 3]);
+  console.log('pdf CJS consumer OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+`,
+  );
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, pdfTgz], {
+    cwd: cjsDir,
+  });
+  const pdfCjsOut = sh('node', ['pdf.cjs'], { cwd: cjsDir });
+  console.log(`  ${pdfCjsOut.trim()}`);
+
   // --- 3. esbuild single-file CJS bundle (Node SEA simulation) --------------
   const seaDir = join(work, 'sea');
   mkdirSafe(seaDir);
@@ -238,6 +331,8 @@ console.log('data CJS consumer OK');
     `import { ToolkitError, sniffFormat, sanitizeFilename, createAbortContext } from '@leviro/toolkit-core';
 import { markdownToWhatsapp, removeTashkeel, normalizeDigits } from '@leviro/toolkit-text';
 import { convertData, formatJson, parseCsv, parseYaml, parseXml } from '@leviro/toolkit-data';
+import { mergePdf, inspectPdf, parsePageRanges } from '@leviro/toolkit-pdf';
+import { readFileSync } from 'node:fs';
 const ctx = createAbortContext({ timeoutMs: 5000 });
 const bytes = new TextEncoder().encode('%PDF-1.7');
 if (sniffFormat(bytes).category !== 'pdf') throw new Error('sniff failed');
@@ -251,8 +346,15 @@ if (parseCsv('a\\n1')[0].a !== '1') throw new Error('parseCsv failed');
 if (!(parseYaml('d: 2026-12-23').d instanceof Date)) throw new Error('yaml timestamp failed');
 if (parseXml('<r v="42"/>').r['@_v'] !== '42') throw new Error('xml failed');
 if (convertData('{"a":1}', 'json', 'yaml') !== 'a: 1\\n') throw new Error('convert failed');
-ctx.cleanup();
-console.log('SEA bundle OK');
+if (JSON.stringify(parsePageRanges('1-2', { pageCount: 3 })) !== '[0,1]') throw new Error('ranges failed');
+(async () => {
+  const pdf = new Uint8Array(readFileSync('native.pdf'));
+  const merged = await mergePdf([pdf, pdf]);
+  const info = await inspectPdf(merged);
+  if (!(info.pageCount >= 2)) throw new Error('pdf merge failed');
+  ctx.cleanup();
+  console.log('SEA bundle OK');
+})().catch((e) => { console.error(e); process.exit(1); });
 `,
   );
   run(
@@ -265,12 +367,14 @@ console.log('SEA bundle OK');
       coreTgz,
       textTgz,
       dataTgz,
+      pdfTgz,
       'esbuild',
     ],
     {
       cwd: seaDir,
     },
   );
+  writeFileSync(join(seaDir, 'native.pdf'), pdfFixture);
   // The esbuild bin inside a pnpm-installed project can be the raw native
   // binary, not the JS shim — invoke the workspace root's copy directly.
   execFileSync(

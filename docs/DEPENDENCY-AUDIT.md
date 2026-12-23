@@ -31,6 +31,66 @@ dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
 | Security findings          | None.                                                                                          |
 | Status                     | **Approved**                                                                                   |
 
+### `@leviro/toolkit-pdf` — pdf-lib closure (engine evaluation)
+
+Five packages, all license files read from the installed versions (2026-12-23).
+Engine selection, measured and evidence-based:
+
+| Candidate        | Version | License      | Verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------- | ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pdf-lib**      | 1.17.1  | MIT          | **Adopted.** Pure JS (no native/WASM), Browser+Node, works offline. Same engine AND same version Leviro Toolbay already ships in `apps/web` — behavioral parity is exact by construction. Merge/split/organize/inspect all map to its API. 1.17.1 is the latest release (maintenance-stale since 2022 but stable, no open high advisories per `pnpm audit`, and the API surface the toolkit uses is frozen). ~179 kB gzip inlined — the honest cost of a real PDF engine. |
+| mupdf (npm/WASM) | 1.28.x  | **AGPL-3.0** | **Rejected — license.** Copyleft is hard-prohibited (`LICENSE-POLICY` §2, license gate `BANNED` list). Also multi-MB WASM, native-binding distribution, and Leviro's own server uses it only under a paid-service isolation model that does not apply to a redistributed library. Not "unmaintained" — simply not distributable under this policy.                                                                                                                        |
+| pdfjs-dist       | 6.x     | Apache-2.0   | **Rejected — capability.** A renderer/parser: no merge, no page copying, no document writing. Would need a write engine next to it (two engines, bigger bundle) and still could not do organize/merge. 37 MB unpacked. Kept out; Toolbay uses it only for canvas PREVIEW rendering, which the toolkit deliberately does not do (rasterizing is a Levix/pro-pipeline concern).                                                                                             |
+| pdfkit           | —       | MIT          | **Rejected — capability.** Write-only document builder; cannot read/merge/split existing PDFs.                                                                                                                                                                                                                                                                                                                                                                            |
+| hand-rolled      | —       | —            | **Rejected — correctness.** PDF is a container standard with xref tables, object streams, encryption, font embedding; Toolbay's own experience (and the DEPENDENCY-POLICY "genuine complexity" clause) says use the maintained library. A from-scratch parser is a security surface, not a feature.                                                                                                                                                                       |
+
+| Package                   | Version | Direct/Transitive            | Classification | SPDX         | Verified license source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------- | ------- | ---------------------------- | -------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pdf-lib`                 | 1.17.1  | direct                       | runtime        | MIT          | `node_modules/.pnpm/pdf-lib@1.17.1/.../LICENSE.md` — "Copyright (c) 2019 Andrew Dillon"                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@pdf-lib/standard-fonts` | 1.0.0   | transitive (pdf-lib)         | runtime        | MIT          | LICENSE.md present — "Copyright (c) 2018 Andrew Dillon"                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@pdf-lib/upng`           | 1.0.1   | transitive (pdf-lib)         | runtime        | MIT          | LICENSE present — "Copyright (c) 2017 Photopea"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `pako`                    | 1.0.11  | transitive (pdf-lib)         | runtime        | MIT AND Zlib | LICENSE present — "(The MIT License) Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn". package.json declares `(MIT AND Zlib)`: ALL obligations are honored — the shipped notices reproduce the MIT grant AND the full Zlib license text with its three restrictions AND both copyright attributions (pako: Vitaly Puzrin and Andrei Tuputcyn; underlying zlib work: Jean-loup Gailly and Mark Adler), asserted inside the tarball by `pack-compliance` markers. Allowlist admits the dual declaration on that evidence. |
+| `tslib`                   | 1.14.1  | transitive (pdf-lib closure) | runtime        | 0BSD         | LICENSE.txt present — "Copyright (c) Microsoft Corporation" (full text in notices)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+Security: `pnpm audit --audit-level=high` clean on the closure (2026-12-23).
+Notices ship in `packages/pdf/THIRD_PARTY_NOTICES.md` inside the published
+tarball, asserted by `scripts/pack-compliance.mjs`.
+
+### Bundled font metrics and assets audit (2026-12-23, acceptance pass)
+
+What `@leviro/toolkit-pdf` actually bundles from the pdf-lib closure, at the
+asset level — inspected from the installed packages:
+
+- **`@pdf-lib/standard-fonts` 1.0.0 (MIT, © 2018 Andrew Dillon)** contains
+  **no binary font files** — no `.ttf`, `.otf`, or `.woff*` anywhere in the
+  package (verified by recursive search). Its payload is compressed JSON
+  **metrics and encoding tables** for the PDF standard-14 font families
+  (Helvetica/Courier/Times/Symbol/ZapfDingbats: `*.compressed.json` per
+  family plus `Encoding.js`). PDF output references the standard fonts
+  **by name** (they are not embedded), so no typeface is redistributed and
+  no font-licensing (e.g. embed-restriction) question arises. The bundled
+  portion is the metrics/encoding data pdf-lib imports for
+  `StandardFonts.*` — attributed in the tarball notices.
+- **`@pdf-lib/upng` 1.0.1 (MIT, © 2017 Photopea)** is a pure-JavaScript
+  PNG encoder/decoder — **no binary assets** in the package. pdf-lib uses
+  it only when embedding PNG images; the toolkit does not embed images, but
+  the module is in pdf-lib's import closure and ships attributed.
+- **`pako` 1.0.11** — compression JS only, no assets; dual `(MIT AND
+  Zlib)` obligations reproduced in full in the shipped notices.
+- Net: the bundle carries **zero binary font/image assets**. The only
+  data-like payloads are the standard-font metrics JSON (MIT) and code.
+
+Known engine limitations carried honestly (README "Limits and honesty"):
+pdf-lib cannot decrypt encrypted PDFs — encryption is detected
+**structurally**: pdf-lib parses the trailer, finds `/Encrypt`, and raises
+its own error, mapped to `ENCRYPTED_INPUT` (an encrypted file too damaged
+to reach the trailer surfaces as `MALFORMED_INPUT`); it parses fully in
+memory (input byte caps are the allocation bound); the load passes
+`updateMetadata:false` so inspection reports the document's ORIGINAL
+metadata — `save()` does not restamp (verified in pdf-lib 1.17.1 source);
+documents created by the mutating operations carry pdf-lib's creation
+stamp, as any generated PDF would.
+
 ### `@leviro/toolkit-data` — js-yaml closure + fast-xml-parser closure
 
 Ten packages. All license files read from the installed versions, not npm
