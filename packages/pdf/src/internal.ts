@@ -5,28 +5,48 @@
  *
  * 1. `%PDF` magic within the first 1024 bytes (ISO 32000-1:10.2) — a
  *    non-PDF never reaches the parser.
- * 2. Encryption scan — pdf-lib CANNOT parse encrypted documents (it throws
- *    its own error, and even `{ ignoreEncryption: true }` fails on real
- *    encrypted files because the string/object streams are ciphertext). So
- *    encryption is detected on the raw bytes BEFORE loading: the trailer's
- *    `/Encrypt N R` entry is always plain text (a trailer dictionary is
- *    never inside an object stream), and the token pattern requires
- *    whitespace + two integers + `R`, which rendered document text does not
- *    produce (pinned by a decoy test). A second safety net maps pdf-lib's
- *    own "is encrypted" error to the same code.
- * 3. `PDFDocument.load`, with every non-Toolkit failure mapped to
- *    `MALFORMED_INPUT` carrying the engine's error as `cause`.
+ * 2. `PDFDocument.load` with encryption rejection LEFT ON (no
+ *    `ignoreEncryption`): pdf-lib parses the trailer, finds `/Encrypt`, and
+ *    throws its own `EncryptedPDFError` — the structured, parser-level
+ *    detection. No raw-byte token scanning is needed and none is done.
+ *    pdf-lib 1.17.1's ES5 emit breaks `instanceof` for `EncryptedPDFError`
+ *    (the compiled constructor extends `Error` via `.call`, which returns a
+ *    fresh object, so the thrown value is a plain `Error`), so the check is
+ *    `instanceof` first (correct if/when upstream fixes the emit) with a
+ *    match on the error's fixed message as the working path. An encrypted
+ *    document whose parse fails before the trailer is read surfaces as
+ *    `MALFORMED_INPUT` — still rejected, with the engine cause attached.
+ * 3. `updateMetadata: false` on load: pdf-lib's default RESTAMPS the Info
+ *    dictionary at load time (ModDate/Producer), which would corrupt the
+ *    "original metadata" an inspection must report. `save()` does NOT
+ *    restamp (verified in pdf-lib 1.17.1 source); documents created with
+ *    `PDFDocument.create()` are stamped once at creation — inherent to
+ *    output documents, not to this wrapper.
  * 4. Page-count budget, before any copying allocates.
  */
 
 import { ToolkitError, toUint8Array } from '@leviro/toolkit-core';
-import { PDFDocument } from 'pdf-lib';
+import { EncryptedPDFError, PDFDocument } from 'pdf-lib';
 import { enforceBytes, enforcePages, type PdfLimits, resolveLimits } from './limits.js';
 
 export const PDF_MAGIC = '%PDF';
 /** ISO 32000-1 §7.5.2: the header must appear within the first 1024 bytes. */
 const HEADER_SEARCH_WINDOW = 1024;
-const ENCRYPT_TOKEN = '/Encrypt';
+
+/**
+ * pdf-lib 1.17.1's compiled `EncryptedPDFError` fails `instanceof` (see the
+ * module doc), so also match the fixed sentence its constructor emits. The
+ * match is the full phrase, not a loose /encrypted/i, so a malformed
+ * document whose parse error happens to mention encryption is not
+ * misclassified.
+ */
+const ENCRYPTED_MESSAGE = 'Input document to `PDFDocument.load` is encrypted.';
+
+export function isEncryptedPdfError(error: unknown): boolean {
+  if (error instanceof EncryptedPDFError) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes(ENCRYPTED_MESSAGE);
+}
 
 export type { PdfLimits };
 export { enforceBytes, enforcePages, resolveLimits, toUint8Array };
@@ -37,40 +57,6 @@ export function findPdfHeader(bytes: Uint8Array): number {
   outer: for (let i = 0; i <= limit - PDF_MAGIC.length; i++) {
     for (let j = 0; j < PDF_MAGIC.length; j++) {
       if (bytes[i + j] !== PDF_MAGIC.charCodeAt(j)) continue outer;
-    }
-    return i;
-  }
-  return -1;
-}
-
-/**
- * Detect trailer encryption on raw bytes. `Buffer.indexOf` searches latin1
- * bytes without materialising a full string copy; the small window after the
- * token is validated with a regex requiring `/Encrypt <int> <int> R`.
- */
-export function hasEncryptEntry(bytes: Uint8Array): boolean {
-  const view = bytes;
-  let from = 0;
-  for (;;) {
-    const at = indexOfAscii(view, ENCRYPT_TOKEN, from);
-    if (at === -1) return false;
-    const window = view.subarray(at, Math.min(view.length, at + ENCRYPT_TOKEN.length + 32));
-    // \s+ int \s+ int \s+ R — the trailer's dict entry, not document text.
-    if (/\/Encrypt\s+\d+\s+\d+\s+R/.test(decodeAscii(window))) return true;
-    from = at + ENCRYPT_TOKEN.length;
-  }
-}
-
-function indexOfAscii(haystack: Uint8Array, needle: string, from: number): number {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(haystack)) {
-    return (haystack as Buffer).indexOf(needle, from);
-  }
-  // Browser path: no Buffer.indexOf. Linear scan; the needle is 8 bytes.
-  const n0 = needle.charCodeAt(0);
-  outer: for (let i = from; i <= haystack.length - needle.length; i++) {
-    if (haystack[i] !== n0) continue;
-    for (let j = 1; j < needle.length; j++) {
-      if (haystack[i + j] !== needle.charCodeAt(j)) continue outer;
     }
     return i;
   }
@@ -117,21 +103,16 @@ export async function loadPdf(
       `${label} is not a PDF: no %PDF header found in the first ${HEADER_SEARCH_WINDOW} bytes.`,
     );
   }
-  if (hasEncryptEntry(input)) {
-    throw new ToolkitError(
-      'ENCRYPTED_INPUT',
-      `${label} is encrypted (password-protected). Decrypt it first — the toolkit does not attempt to bypass passwords.`,
-    );
-  }
   let doc: PDFDocument;
   let pageCount: number;
   try {
     doc = await PDFDocument.load(input, {
-      // Encrypted files never reach here (scanned above); this flag only
-      // suppresses pdf-lib's own encrypted-input error for files whose
-      // encryption marker our scan missed, which then fail parsing anyway
-      // and surface as MALFORMED_INPUT via the catch below.
-      ignoreEncryption: true,
+      // Encryption rejection deliberately NOT bypassed: pdf-lib's own
+      // trailer-level check (its `EncryptedPDFError`) is the detection
+      // mechanism, mapped to ENCRYPTED_INPUT below.
+      // updateMetadata:false keeps the document's ORIGINAL Info dict
+      // readable — pdf-lib's default restamps ModDate/Producer at load.
+      updateMetadata: false,
     });
     // getPageCount is INSIDE the try: pdf-lib "repairs" some stub documents
     // (e.g. a header-only file) into a doc with no Pages tree, and the raw
@@ -140,7 +121,7 @@ export async function loadPdf(
   } catch (error) {
     if (error instanceof ToolkitError) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    if (/encrypted/i.test(message)) {
+    if (isEncryptedPdfError(error)) {
       throw new ToolkitError('ENCRYPTED_INPUT', `${label} is encrypted (password-protected).`, {
         cause: error,
       });

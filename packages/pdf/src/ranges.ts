@@ -39,18 +39,34 @@ export interface PageRangeOptions {
    * truncation at `maxIndices`).
    */
   strict?: boolean;
-  /** Cap on the number of expanded indices. Unbounded when omitted. */
+  /**
+   * Cap on the number of expanded indices. Unbounded when omitted. Must be
+   * a safe integer >= 0 when provided.
+   */
   maxIndices?: number;
 }
 
 const STRICT_CHUNK = /^(\d+)(?:\s*[-:]\s*(\d+))?$/;
 
 function validatePageCount(pageCount: number): void {
-  if (!Number.isInteger(pageCount) || pageCount < 0) {
+  // Safe integers, not just integers: 2^53+1 and NaN/Infinity must be
+  // rejected before they can poison range comparisons or index arithmetic.
+  if (!Number.isSafeInteger(pageCount) || pageCount < 0) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `pageCount must be a non-negative integer, got ${String(pageCount)}.`,
+      `pageCount must be a non-negative safe integer, got ${String(pageCount)}.`,
       { details: { pageCount } },
+    );
+  }
+}
+
+function validateMaxIndices(maxIndices: number | undefined): void {
+  if (maxIndices === undefined) return;
+  if (!Number.isSafeInteger(maxIndices) || maxIndices < 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `maxIndices must be a non-negative safe integer or omitted, got ${String(maxIndices)}.`,
+      { details: { maxIndices } },
     );
   }
 }
@@ -61,6 +77,7 @@ export function parsePageRanges(spec: string, options: PageRangeOptions): number
   }
   const { pageCount } = options;
   validatePageCount(pageCount);
+  validateMaxIndices(options.maxIndices);
   const strict = options.strict ?? true;
   return strict
     ? strictParse(spec, pageCount, options.maxIndices)

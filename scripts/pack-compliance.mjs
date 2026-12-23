@@ -91,6 +91,10 @@ const EXPECTED_NOTICES = {
     'pako',
     '1.0.11',
     'Vitaly Puzrin and Andrei Tuputcyn',
+    // pako declares "(MIT AND Zlib)" — BOTH license texts must ship.
+    '(MIT AND Zlib)',
+    'This software is provided',
+    'Altered source versions must be plainly marked as such',
     // tslib — 0BSD
     'tslib',
     '1.14.1',

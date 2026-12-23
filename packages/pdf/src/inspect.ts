@@ -3,12 +3,21 @@
  * encrypted verdict — without mutating anything.
  *
  * Encrypted documents are reported, not rejected: `inspectPdf` is the tool
- * that tells the user WHY the other operations refuse the file. Because
- * pdf-lib cannot parse encrypted PDFs at all, an encrypted document comes
- * back as `{ encrypted: true, pageCount: null, pages: [], metadata: null }`
- * with the byte size and header version still sniffed from the raw bytes —
- * an honest "I can see it is a PDF, it is locked, and nothing more is
- * readable" rather than a thrown error or a fabricated page count.
+ * that tells the user WHY the other operations refuse the file. Encryption
+ * is detected structurally — pdf-lib parses the trailer, finds `/Encrypt`,
+ * and raises its own error (mapped to `ENCRYPTED_INPUT` by `loadPdf`) — so
+ * an encrypted document comes back as
+ * `{ encrypted: true, pageCount: null, pages: [], metadata: null }` with
+ * the byte size and header version still sniffed from the raw bytes: an
+ * honest "I can see it is a PDF, it is locked, and nothing more is
+ * readable" rather than a thrown error or a fabricated page count. An
+ * encrypted document so damaged that parsing fails before the trailer is
+ * read is reported as `MALFORMED_INPUT` like any other unreadable file.
+ *
+ * Metadata is the document's ORIGINAL Info dict: the load passes
+ * `updateMetadata: false`, because pdf-lib's default restamps ModDate and
+ * Producer at load time and an inspection must report what the file says,
+ * not what the parser wrote over it.
  */
 import {
   createAbortContext,
@@ -19,7 +28,6 @@ import {
 import {
   enforceBytes,
   findPdfHeader,
-  hasEncryptEntry,
   loadPdf,
   normalizeInput,
   resolveLimits,
@@ -90,18 +98,23 @@ export async function inspectPdf(
         'PDF is not a PDF: no %PDF header found in the first 1024 bytes.',
       );
     }
-    if (hasEncryptEntry(bytes)) {
-      return {
-        byteSize: bytes.byteLength,
-        version,
-        encrypted: true,
-        pageCount: null,
-        pages: [],
-        metadata: null,
-      };
-    }
 
-    const { doc } = await loadPdf(bytes, limits);
+    let doc: import('pdf-lib').PDFDocument;
+    try {
+      ({ doc } = await loadPdf(bytes, limits));
+    } catch (error) {
+      if (error instanceof ToolkitError && error.code === 'ENCRYPTED_INPUT') {
+        return {
+          byteSize: bytes.byteLength,
+          version,
+          encrypted: true,
+          pageCount: null,
+          pages: [],
+          metadata: null,
+        };
+      }
+      throw error;
+    }
     throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'decode', ratio: 0.5 });
 

@@ -33,7 +33,8 @@ parsePageRanges('1-3,5', { pageCount: 10 }); // [0, 1, 2, 4] — strict by defau
 
 `parsePageRanges(spec, { pageCount, strict?, maxIndices? })` returns
 **zero-based** indices. `1`-based in, comma-separated chunks, `-` or `:`
-ranges (`"1-3,5,8"`, `"1:3, 8"`).
+ranges (`"1-3,5,8"`, `"1:3, 8"`). `pageCount` and `maxIndices` must be
+non-negative **safe integers** (`INVALID_INPUT` otherwise) in both modes.
 
 - **Strict (default):** every chunk must be a bare integer or range.
   Out-of-page numbers, reversed ranges, `"3abc"`, and `1-2-3` are typed
@@ -61,10 +62,19 @@ Two shapes, chosen by options:
 - `{ ranges: '1-3,5' }` → **one** `Uint8Array` with the selected pages in
   spec order (duplicates honoured). Ranges validate strictly by default;
   `tolerant: true` switches to Toolbay semantics. An empty selection is
-  `INVALID_INPUT`.
+  `INVALID_INPUT`. The output page count is hard-capped at `maxPages`
+  **regardless of mode** — including tolerant mode, whose Toolbay-parity
+  truncation quirk can return one index past a cap (a parsing curiosity of
+  `parsePageRanges`, never a budget exemption).
 - `{ chunkPages: n }` → **`Uint8Array[]`** of at most `n` pages each, in
   page order (Toolbay's "burst" mode without the ZIP wrapper — zip it
-  yourself if you need one).
+  yourself if you need one). **Output limits are per part, not aggregate:**
+  `maxOutputBytes` is enforced on each saved part, and the parts' sum is
+  bounded only by the input document's structure (each part re-serialises
+  its own pages plus a small per-document overhead), so the aggregate can
+  exceed `maxOutputBytes` even though no part does. If you need an aggregate
+  ceiling, sum `part.byteLength` and check it yourself — the toolkit states
+  the bound instead of pretending a per-part cap is one.
 
 ### `organizePdf(input, plan, options?)`
 
@@ -78,12 +88,23 @@ indices are `INVALID_INPUT` naming the index.
 ### `inspectPdf(input, options?)`
 
 Page count, per-page geometry (points, rotation normalized 0..359), header
-version, metadata, and an `encrypted` verdict. **Never throws on
-encryption** — an encrypted document comes back as
+version, and an `encrypted` verdict. **Never throws on encryption** — an
+encrypted document comes back as
 `{ encrypted: true, pageCount: null, pages: [], metadata: null }` with the
-byte size and version still sniffed from the raw bytes: pdf-lib cannot
-parse encrypted PDFs at all, so this is the honest maximum, and it is the
-tool that tells your users _why_ the other operations refuse the file.
+byte size and version still sniffed from the header: pdf-lib cannot decrypt
+encrypted PDFs, so this is the honest maximum, and it is the tool that tells
+your users _why_ the other operations refuse the file. Encryption is
+detected **structurally** — pdf-lib parses the trailer, finds `/Encrypt`,
+and raises its own error, which maps to `ENCRYPTED_INPUT`; no raw-byte token
+scanning is involved (an encrypted file so damaged that parsing fails before
+the trailer is read is reported as `MALFORMED_INPUT` like any other
+unreadable file).
+
+`metadata` is the document's **original** Info dict, exactly as stored:
+the load passes `updateMetadata: false`, because pdf-lib's default
+_re-stamps_ `ModDate`/`Producer` at load time. (`save()` never restamps;
+output documents created by the mutating operations carry pdf-lib's
+creation stamp, as any generated PDF would.)
 
 ### Limits (all overridable per call)
 
@@ -115,9 +136,12 @@ Every operation accepts `signal`, `timeoutMs`, and `onProgress`:
   countable. A merge reports one `process` event **per copied page**; a
   chunked split, one per part. Ratios are derived from real counts, never
   estimated.
-- Cancellation is checked **between pages** — the unit of work a PDF
-  operation actually has. An abort mid-merge throws `ABORTED` and returns
-  nothing partial. A `timeoutMs` that fires mid-copy throws `TIMEOUT`.
+- Cancellation is checked **before and after every atomic operation**
+  (parse and save) and between pages — the units of work a PDF operation
+  actually has. An abort mid-merge throws `ABORTED` and returns nothing
+  partial; an abort during a save still ends in `ABORTED`/`TIMEOUT` rather
+  than handing back a document the caller already cancelled. A `timeoutMs`
+  that fires mid-copy throws `TIMEOUT`.
 - **Not** honest, stated plainly: a timeout cannot interrupt pdf-lib's
   synchronous parse of a single document (no Web-standards runtime can);
   cancellation lands at the next page boundary, so one huge document is

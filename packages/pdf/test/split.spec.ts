@@ -100,4 +100,52 @@ describe('splitPdf — guard rails', () => {
       splitPdf(fixture('native.pdf'), { ranges: '1', limits: { maxFileBytes: 10 } }),
     ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
   });
+
+  it('enforces the hard page budget even when tolerant truncation would exceed it', async () => {
+    // REGRESSION (acceptance): tolerant mode reproduces Toolbay's mid-range
+    // truncation quirk, which can return maxIndices + 1 indices. splitPdf
+    // passes limits.maxPages as maxIndices, so an overlapping spec whose
+    // expansion crosses the cap (10 pages + 1 duplicate = 11) would hand the
+    // output 11 pages against a 10-page budget. The hard enforcePages check
+    // after parsing rejects that instead — the quirk stays a parsing
+    // curiosity of parsePageRanges, never a budget exemption here.
+    const doc = await makeOrderDoc(10);
+    await expect(
+      splitPdf(doc, { ranges: '1-10,10', tolerant: true, limits: { maxPages: 10 } }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+    // At exactly the budget it succeeds (no off-by-one on the accepted side).
+    const exact = await splitPdf(doc, {
+      ranges: '1-10',
+      tolerant: true,
+      limits: { maxPages: 10 },
+    });
+    expect((await inspectPdf(exact)).pageCount).toBe(10);
+  });
+
+  it('rejects a non-safe-integer chunkPages', async () => {
+    const doc = await makeOrderDoc(4);
+    await expect(splitPdf(doc, { chunkPages: 1.5 })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(splitPdf(doc, { chunkPages: Number.MAX_SAFE_INTEGER + 2 })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('cancels AFTER the atomic save, before the result is returned', async () => {
+    // REGRESSION (acceptance): the ranges branch has no other check point
+    // between the pre-save 'process' event and the return. Aborting there
+    // must still end in ABORTED via the post-save check — a document saved
+    // after cancellation is never handed back.
+    const doc = await makeOrderDoc(4);
+    const controller = new AbortController();
+    const promise = splitPdf(doc, {
+      ranges: '1-2',
+      signal: controller.signal,
+      onProgress: (e) => {
+        if (e.phase === 'process') controller.abort();
+      },
+    });
+    await expect(promise).rejects.toMatchObject({ code: 'ABORTED' });
+  });
 });

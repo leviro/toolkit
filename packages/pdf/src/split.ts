@@ -18,7 +18,7 @@ import {
   throwIfAbortedWithContext,
 } from '@leviro/toolkit-core';
 import { PDFDocument } from 'pdf-lib';
-import { loadPdf, normalizeInput, resolveLimits, savePdf } from './internal.js';
+import { enforcePages, loadPdf, normalizeInput, resolveLimits, savePdf } from './internal.js';
 import type { PdfLimits } from './limits.js';
 import { parsePageRanges } from './ranges.js';
 
@@ -65,10 +65,10 @@ export async function splitPdf(
 
     if ('chunkPages' in options) {
       const { chunkPages } = options;
-      if (!Number.isInteger(chunkPages) || chunkPages < 1) {
+      if (!Number.isSafeInteger(chunkPages) || chunkPages < 1) {
         throw new ToolkitError(
           'INVALID_INPUT',
-          `chunkPages must be an integer >= 1, got ${String(chunkPages)}.`,
+          `chunkPages must be a safe integer >= 1, got ${String(chunkPages)}.`,
         );
       }
       const partCount = Math.max(1, Math.ceil(pageCount / chunkPages));
@@ -82,6 +82,8 @@ export async function splitPdf(
         const pages = await part.copyPages(doc, indices);
         for (const page of pages) part.addPage(page);
         parts.push(await savePdf(part, limits, `split part ${parts.length + 1}`));
+        // Cancellation after the atomic save, before the result is handed on.
+        throwIfAbortedWithContext(ctx.signal);
         reportProgress(options.onProgress, {
           phase: 'process',
           completed: parts.length,
@@ -100,6 +102,12 @@ export async function splitPdf(
       strict,
       maxIndices: limits.maxPages,
     });
+    // Hard page budget on the OUTPUT, independent of range-parsing mode.
+    // Tolerant mode reproduces Toolbay's mid-range truncation quirk, which
+    // can return maxIndices + 1 entries (see ranges.ts); the quirk is a
+    // parsing curiosity, not a budget exemption — the output still may not
+    // exceed maxPages.
+    enforcePages(indices.length, limits.maxPages, 'Split output');
     if (indices.length === 0) {
       throw new ToolkitError('INVALID_INPUT', 'The page selection resolved to zero pages.', {
         details: { ranges },
@@ -110,6 +118,8 @@ export async function splitPdf(
     const pages = await out.copyPages(doc, indices);
     for (const page of pages) out.addPage(page);
     const bytesOut = await savePdf(out, limits, 'Split PDF');
+    // Cancellation after the atomic save, before the result is handed on.
+    throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
     return bytesOut;
   } finally {

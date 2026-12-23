@@ -13,21 +13,27 @@ versions on 2026-12-23; evidence: `docs/DEPENDENCY-AUDIT.md`.
 
 ## Bundled components — exact attribution
 
-| Package                   | Version | License | Copyright (per the installed license file)                   |
-| ------------------------- | ------- | ------- | ------------------------------------------------------------ |
-| `pdf-lib`                 | 1.17.1  | MIT     | Copyright (c) 2019 Andrew Dillon                             |
-| `@pdf-lib/standard-fonts` | 1.0.0   | MIT     | Copyright (c) 2018 Andrew Dillon                             |
-| `@pdf-lib/upng`           | 1.0.1   | MIT     | Copyright (c) 2017 Photopea                                  |
-| `pako`                    | 1.0.11  | MIT     | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn |
-
-pako's `package.json` additionally declares "Zlib" (`(MIT AND Zlib)`), but
-its shipped LICENSE file is MIT-only (verified from the installed package
-2026-12-23); the Zlib license is permissive MIT-class, and unmodified
-bundling with the notice above satisfies both declarations.
-| `tslib` | 1.14.1 | 0BSD | Copyright (c) Microsoft Corporation |
+| Package                   | Version | License          | Copyright (per the installed license file)                   |
+| ------------------------- | ------- | ---------------- | ------------------------------------------------------------ |
+| `pdf-lib`                 | 1.17.1  | MIT              | Copyright (c) 2019 Andrew Dillon                             |
+| `@pdf-lib/standard-fonts` | 1.0.0   | MIT              | Copyright (c) 2018 Andrew Dillon                             |
+| `@pdf-lib/upng`           | 1.0.1   | MIT              | Copyright (c) 2017 Photopea                                  |
+| `pako`                    | 1.0.11  | MIT **and** Zlib | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn |
+| `tslib`                   | 1.14.1  | 0BSD             | Copyright (c) Microsoft Corporation                          |
 
 All components are bundled unmodified. No GPL, AGPL, LGPL, SSPL, BUSL/BSL,
 or non-commercial-licensed code is bundled by this package.
+
+### pako — full `(MIT AND Zlib)` obligations
+
+pako's `package.json` declares **both** licenses (`"(MIT AND Zlib)"`); its
+shipped `LICENSE` file carries the MIT grant. Both declarations are treated
+as binding and BOTH license texts are reproduced below, so every obligation
+of either license travels with the bundle: the MIT copyright/permission
+notice, and the Zlib notice with its three restrictions (origin not
+misrepresented; altered versions marked; notice not removed from source
+distributions — satisfied by keeping this file in the tarball and source
+distribution unaltered).
 
 ## MIT License text (applies to pdf-lib, @pdf-lib/standard-fonts, @pdf-lib/upng)
 
@@ -57,6 +63,29 @@ The per-component copyright lines are the "above copyright notice" required
 by the MIT text; they are listed in the attribution table above. pako's
 installed LICENSE is the same MIT grant with the line "Copyright (C) 2014-2017
 by Vitaly Puzrin and Andrei Tuputcyn" in place of the pdf-lib copyright line.
+
+### Zlib License text (applies to pako, in addition to MIT)
+
+Reproduced verbatim (the standard zlib license, SPDX `Zlib`; pako's upstream
+references it from its `package.json` declaration):
+
+```
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
 
 Upstream:
 

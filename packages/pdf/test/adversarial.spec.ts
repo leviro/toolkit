@@ -50,8 +50,9 @@ describe('malformed inputs', () => {
       font,
     });
     const bytes = await doc.save();
-    // Must inspect fine (no ENCRYPTED_INPUT), and the encryption scan must
-    // not fire on rendered text.
+    // Detection is structural (pdf-lib reads the parsed TRAILER's /Encrypt),
+    // so rendered page content can never look encrypted — this pins that no
+    // raw-byte token scan is relied on anymore.
     const info = await inspectPdf(bytes);
     expect(info.encrypted).toBe(false);
     expect(info.pageCount).toBe(1);

@@ -93,3 +93,36 @@ describe('parsePageRanges — tolerant: Toolbay byte-parity (quirks pinned)', ()
     expect(parsePageRanges('2,abc,4-6,99', { pageCount: 10, ...t })).toEqual([1, 3, 4, 5]);
   });
 });
+
+describe('parsePageRanges — safe-integer validation (acceptance regression)', () => {
+  const t = { strict: false } as const;
+
+  it('rejects unsafe-integer pageCount in BOTH modes', () => {
+    for (const options of [{}, t]) {
+      expect(() =>
+        parsePageRanges('1', { pageCount: Number.MAX_SAFE_INTEGER + 2, ...options }),
+      ).toThrow(/safe integer/);
+      expect(() => parsePageRanges('1', { pageCount: Infinity, ...options })).toThrow(
+        /safe integer/,
+      );
+      expect(() => parsePageRanges('1', { pageCount: NaN, ...options })).toThrow(/safe integer/);
+    }
+    // The largest safe integer is accepted (a spec that large simply yields
+    // nothing for small pageCount bounds).
+    expect(() => parsePageRanges('1', { pageCount: Number.MAX_SAFE_INTEGER, ...t })).not.toThrow();
+  });
+
+  it('rejects invalid maxIndices in BOTH modes', () => {
+    for (const bad of [1.5, -1, Number.MAX_SAFE_INTEGER + 2, Infinity, NaN]) {
+      expect(() => parsePageRanges('1-3', { pageCount: 10, maxIndices: bad })).toThrow(
+        /maxIndices/,
+      );
+      expect(() => parsePageRanges('1-3', { pageCount: 10, maxIndices: bad, ...t })).toThrow(
+        /maxIndices/,
+      );
+    }
+    // 0 is a VALID maxIndices (not INVALID_INPUT): strict then rejects any
+    // expansion as LIMIT_EXCEEDED, exactly like any other cap.
+    expect(() => parsePageRanges('1', { pageCount: 10, maxIndices: 0 })).toThrow(/more than 0/);
+  });
+});

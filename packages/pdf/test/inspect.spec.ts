@@ -31,7 +31,7 @@ describe('inspectPdf', () => {
     expect(info.pages?.every((p) => p.width > 0 && p.height > 0)).toBe(true);
   });
 
-  it('round-trips metadata', async () => {
+  it('round-trips metadata and PRESERVES the original Info dict', async () => {
     const { PDFDocument } = await import('pdf-lib');
     const doc = await PDFDocument.load(fixture('table.pdf'));
     doc.setTitle('عنوان الاختبار — Arabic title');
@@ -42,6 +42,9 @@ describe('inspectPdf', () => {
     doc.setProducer('toolkit-pdf specs');
     doc.setCreationDate(new Date('2026-12-23T00:00:00Z'));
     doc.setModificationDate(new Date('2026-12-23T00:00:00Z'));
+    // pdf-lib's save() does NOT restamp metadata (verified in its source);
+    // the load in loadPdf passes updateMetadata:false so nothing between
+    // these stored bytes and the assertion overwrites the Info dict.
     const bytes = await doc.save();
 
     const info = await inspectPdf(bytes);
@@ -51,12 +54,12 @@ describe('inspectPdf', () => {
     // pdf-lib stores keywords as an array but reads them back space-joined.
     expect(info.metadata?.keywords).toBe('pdf toolkit test');
     expect(info.metadata?.creator).toBe('toolkit-pdf specs');
+    // REGRESSION (acceptance): inspection preserves the document's ORIGINAL
+    // metadata. pdf-lib's load() default (updateMetadata: true) restamps
+    // ModDate/Producer at LOAD time; loadPdf passes updateMetadata: false,
+    // so both dates come back exactly as stored — not as "now".
     expect(info.metadata?.creationDate).toBe('2026-12-23T00:00:00.000Z');
-    // pdf-lib's save() restamps ModDate to "now" unless updateMetadata:false
-    // (engine behavior, documented) — assert it is a recent valid timestamp.
-    const modDate = new Date(info.metadata?.modificationDate ?? '').getTime();
-    expect(Number.isFinite(modDate)).toBe(true);
-    expect(Math.abs(modDate - Date.now())).toBeLessThan(60_000);
+    expect(info.metadata?.modificationDate).toBe('2026-12-23T00:00:00.000Z');
   });
 
   it('reports an encrypted document honestly instead of throwing', async () => {

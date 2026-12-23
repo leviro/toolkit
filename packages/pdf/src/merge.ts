@@ -66,6 +66,9 @@ export async function mergePdf(
       totalBytes += bytes.byteLength;
       enforceBytes(totalBytes, limits.maxTotalBytes, 'Merged input', 'input');
       const loaded = await loadPdf(bytes, limits, `input ${i + 1}`);
+      // Cancellation after each atomic parse, not only at the next input's
+      // boundary — a single-document merge has no later boundary.
+      throwIfAbortedWithContext(ctx.signal);
       docs.push(loaded.doc);
       reportProgress(options.onProgress, {
         phase: 'decode',
@@ -101,6 +104,10 @@ export async function mergePdf(
 
     reportProgress(options.onProgress, { phase: 'encode' });
     const out = await savePdf(merged, limits, 'Merged PDF');
+    // Cancellation after the atomic save, before the result is handed on:
+    // a timeout that fires during save still ends in TIMEOUT/ABORTED
+    // instead of returning a document the caller already cancelled.
+    throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
     return out;
   } finally {

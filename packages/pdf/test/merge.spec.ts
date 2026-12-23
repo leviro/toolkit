@@ -132,4 +132,20 @@ describe('mergePdf', () => {
       code: 'MALFORMED_INPUT',
     });
   });
+
+  it('cancels AFTER the atomic save, before the document is returned', async () => {
+    // REGRESSION (acceptance): aborting during the 'encode' phase (fired
+    // right before save) must still end in ABORTED via the post-save check —
+    // save itself cannot be interrupted, but its result is never returned
+    // to a caller that already cancelled.
+    const doc = await makeOrderDoc(3);
+    const controller = new AbortController();
+    const promise = mergePdf([doc], {
+      signal: controller.signal,
+      onProgress: (e) => {
+        if (e.phase === 'encode') controller.abort();
+      },
+    });
+    await expect(promise).rejects.toMatchObject({ code: 'ABORTED' });
+  });
 });

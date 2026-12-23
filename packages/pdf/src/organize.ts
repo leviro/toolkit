@@ -119,6 +119,8 @@ export async function organizePdf(
 
     reportProgress(options.onProgress, { phase: 'encode' });
     const result = await savePdf(out, limits, 'Organized PDF');
+    // Cancellation after the atomic save, before the result is handed on.
+    throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
     return result;
   } finally {
