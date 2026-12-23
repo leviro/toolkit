@@ -1,0 +1,134 @@
+{
+  "name": "@leviro/toolkit-image",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-UI image toolkit: bounds-hardened EXIF/GPS parsing, lossless JPEG metadata stripping, social upload presets, resize/crop/transform geometry, and image⇄data-URI conversion. Pure root entry; opt-in /browser (Canvas2D) and /node-sharp (optional peer) adapters. Browser + Node.",
+  "keywords": [
+    "leviro",
+    "toolkit",
+    "image",
+    "exif",
+    "jpeg",
+    "metadata",
+    "resize",
+    "compress",
+    "presets"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.mjs"
+    },
+    "./browser": {
+      "import": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.mjs"
+      },
+      "require": {
+        "types": "./dist/browser.d.cts",
+        "default": "./dist/browser.cjs"
+      },
+      "default": "./dist/browser.mjs"
+    },
+    "./node-sharp": {
+      "import": {
+        "types": "./dist/node-sharp.d.ts",
+        "default": "./dist/node-sharp.mjs"
+      },
+      "require": {
+        "types": "./dist/node-sharp.d.cts",
+        "default": "./dist/node-sharp.cjs"
+      },
+      "default": "./dist/node-sharp.mjs"
+    },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.ts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      },
+      "default": "./dist/manifest.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "browser",
+    "node-sharp",
+    "manifest",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@leviro/toolkit-core": "workspace:^"
+  },
+  "peerDependencies": {
+    "sharp": "^0.35.6"
+  },
+  "peerDependenciesMeta": {
+    "sharp": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "size": "size-limit",
+    "lint:pack": "publint --strict && attw --pack ."
+  },
+  "size-limit": [
+    {
+      "name": "root entry (gzip, pure)",
+      "path": "dist/index.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "browser entry (gzip)",
+      "path": "dist/browser.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "node-sharp entry (gzip, sharp external)",
+      "path": "dist/node-sharp.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "manifest entry (gzip)",
+      "path": "dist/manifest.mjs",
+      "gzip": true,
+      "limit": "4 kB"
+    }
+  ],
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/node": "^26.6.12",
+    "publint": "^0.3.25",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
