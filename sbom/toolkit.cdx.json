@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T21:07:47.706Z",
+    "timestamp": "2026-12-23T21:19:06.079Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "eb14fe45c5a925817d180ddced8de1176b773b889dc89ea88e129a0ad0d27430"
+        "value": "35ccfbfabbc2486678609d5a3c654d4d65e72357e01fcd8f3cce41c0fb4da50f"
       },
       {
         "name": "leviro:workspace",
@@ -3956,30 +3956,6 @@
         {
           "name": "leviro:direct",
           "value": "true"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/size-limit@14.3.0",
-      "name": "size-limit",
-      "version": "14.3.0",
-      "purl": "pkg:npm/size-limit@14.3.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "properties": [
-        {
-          "name": "leviro:classification",
-          "value": "development"
-        },
-        {
-          "name": "leviro:direct",
-          "value": "false"
         }
       ]
     },

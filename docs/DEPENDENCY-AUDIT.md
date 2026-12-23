@@ -282,6 +282,37 @@ dependency) after the Zip Slip advisory class made unzipper unacceptable.
 
 **Status: Approved.**
 
+### `@leviro/toolkit-image` — zero runtime deps; `sharp` optional peer (BANNED binaries)
+
+Runtime dependencies: `@leviro/toolkit-core` only (workspace). The root
+entry bundles no engine.
+
+| Package | Version | Role                                  | SPDX       | Verified license source                                                    |
+| ------- | ------- | ------------------------------------- | ---------- | -------------------------------------------------------------------------- |
+| `sharp` | 0.35.6  | OPTIONAL peer of `/node-sharp` (Node) | Apache-2.0 | Installed `package.json` (peer range `^0.35.6` declared, never installed). |
+
+**The load-bearing fact:** `sharp` itself is Apache-2.0, but it pulls
+`@img/sharp-libvips-*`, whose prebuilt binaries are **LGPL-3.0-or-later —
+banned by the license gate** (verified: adding sharp as a devDependency
+fails `license-check.mjs` with "banned license LGPL-3.0-or-later", and the
+gate was NOT weakened). Therefore:
+
+- root `.npmrc` sets `auto-install-peers=false`, so pnpm never installs the
+  peer into this repo's graph — the lockfile contains no libvips binaries;
+- `packages/image/test/node-sharp.spec.ts` skips its real-engine test when
+  sharp is absent (CI always skips it — stated, not hidden);
+- **real-engine evidence exists anyway**: a one-off verification ran the
+  built `/node-sharp` against sharp@0.35.6 installed OUTSIDE the repo
+  (2026-12-23, Node 24): EXIF-bearing JPEG metadata round-trip (64×48,
+  orientation, exif blob), a real 64×48→32×24 resize, and pixel-limit
+  enforcement (`limitInputPixels: 100` against a 3072-px decode → typed
+  `PIXEL_LIMIT_EXCEEDED` from sharp's own message). The script lives outside
+  the repo by necessity; the skipped-test design is the standing guard.
+- a consumer who installs `sharp` satisfies the LGPL obligations for the
+  binaries they download; this MIT package never ships or links them.
+
+**Status: Approved.**
+
 ## 2. Development dependencies (not redistributed)
 
 Dev-only tooling; none ships in a runtime bundle. Audited via
