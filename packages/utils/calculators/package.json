@@ -1,0 +1,4 @@
+{
+  "main": "../dist/calculators.cjs",
+  "types": "../dist/calculators.d.ts"
+}

@@ -1,0 +1,4 @@
+{
+  "main": "../dist/prayer-times.cjs",
+  "types": "../dist/prayer-times.d.ts"
+}
