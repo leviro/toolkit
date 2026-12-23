@@ -32,8 +32,8 @@ Merged in order (PR → merge commit): #1 `8f48eaf` core hardening ·
 
 ## Verification state at that commit
 
-All gates green locally and in CI (`.github/workflows/ci.yml`, both Node 22
-and 24 matrix legs, plus CodeQL `javascript-typescript` and `actions`):
+All gates green locally and in CI (`.github/workflows/ci.yml`, Node 20/22/24
+matrix legs, plus CodeQL `javascript-typescript` and `actions`):
 
 - `pnpm build` + `pnpm typecheck` — clean.
 - Unit + adversarial suites: **992 passed, 1 skipped** (see "Skipped" below).
