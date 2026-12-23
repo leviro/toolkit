@@ -191,15 +191,32 @@ proprietary Leviro Toolbay repository under the written owner relicensing
 authorization recorded in `PROVENANCE.md` (gate G0-1, 2026-12-22). Toolbay
 remains UNLICENSED/proprietary; only the listed files are MIT here.
 
+## `@leviro/toolkit-documents` dependencies — MIT / 0BSD
+
+`@leviro/toolkit-documents` depends on (does NOT inline) `pdf-lib` 1.17.1 and
+its closure (table above), plus `@pdf-lib/fontkit` 1.1.1 (MIT, declared in
+package.json; the installed package ships no LICENSE file — recorded as-is in
+`packages/documents/THIRD_PARTY_NOTICES.md`) and `fflate` 0.8.4 (MIT,
+Copyright (c) 2026 Arjun Barrett). The full attribution table and both pako
+license texts ship at `packages/documents/THIRD_PARTY_NOTICES.md` (asserted by
+`pnpm test:compliance`).
+
+No font files ship with any package. `generatePdfText` takes caller-provided
+TTF bytes; the Tajawal faces under `packages/documents/test/fixtures/` are
+test fixtures only (SIL OFL-1.1, `OFL.txt` beside them, excluded from the
+published tarball via the package `files` list) and are never redistributed.
+
 ## Future packages (recorded elections, not yet in the tree)
 
-- `@leviro/toolkit-pdf`: pdf-lib (MIT); pdfjs-dist (Apache-2.0) optional
-  peer for browser rasterization — Apache-2.0 NOTICE ships with it.
-- `@leviro/toolkit-documents/fonts-tajawal`: Tajawal typeface, SIL OFL-1.1,
-  NOT relicensed as MIT; ships with `OFL.txt`.
+- `@leviro/toolkit-pdf` 0.2: pdfjs-dist (Apache-2.0) optional peer for
+  browser rasterization/text extraction — Apache-2.0 NOTICE ships with it.
 - dompurify ((MPL-2.0 OR Apache-2.0), Apache-2.0 elected), sharp
   (Apache-2.0) — optional peers, notices ship with their subpaths.
-- exceljs (MIT) — Phase 2 `/spreadsheet` peer.
+- exceljs was EVALUATED AND REJECTED for the documents package: its
+  transitive `unzipper` dependency carries a Zip Slip advisory and it adds
+  ~1.5 MB; `fflate` + a minimal OOXML reader/writer with the core
+  `assertOfficeArchive` guards replaces it (approved fallback,
+  `docs/DECISIONS.md`).
 
 No GPL, AGPL, LGPL, SSPL, BSL, or non-commercial-licensed code or binaries
 are bundled or directly depended upon by any package in this repository.
