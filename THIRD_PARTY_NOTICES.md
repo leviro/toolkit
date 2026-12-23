@@ -4,10 +4,14 @@ Leviro Toolkit — Copyright 2026 Abdelrhman Diab.
 
 This file is the redistribution-notice record for third-party code bundled
 into or depended upon by Leviro Toolkit packages (see
-`docs/LICENSE-POLICY.md` §3). It ships in the repository root; published
-tarballs carry the per-package notices in their `dist` bundles' origin
-packages. Licenses were verified against the license files of the exact
-installed versions recorded in `docs/DEPENDENCY-AUDIT.md` (2026-12-23).
+`docs/LICENSE-POLICY.md` §3). It ships in the repository root, and
+`@leviro/toolkit-data` — the only package with third-party code in its
+bundle — additionally ships a self-contained copy at
+`packages/data/THIRD_PARTY_NOTICES.md`, which `pnpm pack` includes in the
+published tarball (asserted by `scripts/pack-compliance.mjs`). Licenses were
+verified against the license files of the exact installed versions recorded
+in `docs/DEPENDENCY-AUDIT.md` (2026-12-23); `@nodable/entities` was
+additionally verified against its exact upstream source at tag `v3.1.0`.
 
 ---
 
@@ -111,9 +115,18 @@ Upstream: https://github.com/nodeca/argparse
 ## fast-xml-parser 5.12.1 and its closure — MIT
 
 Bundled (tsup-inlined) into `@leviro/toolkit-data` (`/xml` and root entry).
-Packages: `fast-xml-parser`, `fast-xml-builder`, `strnum`, `anynum`,
-`is-unsafe`, `xml-naming`, `path-expression-matcher` (Amit Kumar Gupta /
-Solothought / Natural Intelligence), and `@nodable/entities`.
+All components unmodified. Exact attribution per installed LICENSE file:
+
+| Package                   | Version | Copyright (installed LICENSE)                    |
+| ------------------------- | ------- | ------------------------------------------------ |
+| `fast-xml-parser`         | 5.12.1  | Copyright (c) 2017 Amit Kumar Gupta              |
+| `fast-xml-builder`        | 1.3.2   | Copyright (c) 2026 Natural Intelligence          |
+| `strnum`                  | 2.5.1   | Copyright (c) 2021 Natural Intelligence          |
+| `anynum`                  | 1.0.1   | Copyright (c) 2026 Natural Intelligence          |
+| `is-unsafe`               | 2.0.3   | Copyright (c) 2026 Natural Intelligence          |
+| `xml-naming`              | 0.3.1   | Copyright (c) 2026 Natural Intelligence          |
+| `path-expression-matcher` | 1.6.2   | Copyright (c) 2024 (name not stated in file)     |
+| `@nodable/entities`       | 3.1.0   | Copyright (c) 2026 Nodable (upstream, see below) |
 
 ```
 MIT License
@@ -139,9 +152,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-Note on `@nodable/entities@3.1.0`: the published package ships **no LICENSE
-file**; its `package.json` declares `"license": "MIT"`. That declaration is
-carried here explicitly (flagged in `docs/DEPENDENCY-AUDIT.md` §1).
+Note on `@nodable/entities@3.1.0`: the published npm package ships **no
+LICENSE file** (`files: ["src", "README.md"]`). Verified 2026-12-23 against
+the exact upstream source — https://github.com/nodable/val-parsers tag
+`v3.1.0` (commit `b89ecb0d419969e2989b74c5304bc9b66931727e`): all seven
+published source files and `package.json` are byte-identical to the tag, and
+the upstream repository-root `LICENSE` at that tag is the MIT license above,
+"Copyright (c) 2026 Nodable". The published `package.json` declares
+`"license": "MIT"` (author "Amit Gupta", the same maintainer as the rest of
+the closure). The license is identified; the upstream copyright notice is
+preserved here and in `packages/data/THIRD_PARTY_NOTICES.md`. This is not an
+unidentified-license approval.
 
 Upstream: https://github.com/NaturalIntelligence/fast-xml-parser
 

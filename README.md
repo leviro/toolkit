@@ -42,7 +42,7 @@ Works in Node.js ≥ 20 (ESM and CJS), all evergreen browsers, and edge runtimes
 
 ```sh
 pnpm install
-pnpm verify        # lint + typecheck + build + test + size-limit + consumer & browser smoke
+pnpm verify        # lint + typecheck + build + test + size-limit + consumer & browser smoke + package & compliance gates
 ```
 
 - `pnpm lint` — Biome
@@ -51,6 +51,7 @@ pnpm verify        # lint + typecheck + build + test + size-limit + consumer & b
 - `pnpm test` — Vitest unit + adversarial tests
 - `pnpm test:consumer` — installs the **packed tarball** into isolated temp projects (ESM, CJS, esbuild CJS bundle) and runs them
 - `pnpm test:browser` — runs the same core suite inside headless Chromium
+- `pnpm test:compliance` — packs every tarball and asserts `LICENSE`, `README.md`, and (for packages bundling third-party code) `THIRD_PARTY_NOTICES.md` with the exact per-dependency copyright attributions actually ship inside the artifact
 
 ## Governance
 

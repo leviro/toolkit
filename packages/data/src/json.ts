@@ -139,6 +139,8 @@ const safeKey = (k: string) => (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k) ? k : JSON.
 interface TsContext {
   interfaces: Map<string, string>;
   order: string[];
+  /** Running declaration size, charged as interfaces are added. */
+  chars: number;
 }
 
 function tsType(
@@ -175,6 +177,17 @@ function tsType(
     const decl = `export interface ${iName} {\n${body || '  [key: string]: unknown;'}\n}`;
     // Deduplicate identical shapes under the same name.
     if (!ctx.interfaces.has(iName)) {
+      // Charge the output budget as declarations are added — a sample with
+      // 100k distinct keys produces 100k interfaces, and build-then-check
+      // would allocate the whole generated file before any limit ran.
+      ctx.chars += decl.length + 2; // +2: blank-line separator between decls
+      if (ctx.chars > limits.maxOutputChars) {
+        throw new ToolkitError(
+          'LIMIT_EXCEEDED',
+          `Generated TypeScript exceeds the limit of ${limits.maxOutputChars} characters.`,
+          { details: { outputChars: ctx.chars, maxOutputChars: limits.maxOutputChars } },
+        );
+      }
       ctx.interfaces.set(iName, decl);
       ctx.order.push(iName);
     }
@@ -202,7 +215,9 @@ export interface JsonToTypeScriptOptions {
  * `export type` alias.
  *
  * @throws ToolkitError `MALFORMED_INPUT` on invalid JSON, `LIMIT_EXCEEDED`
- *   past the depth budget.
+ *   past the depth or output budgets (the output budget is charged as
+ *   interfaces are generated, so an amplifying sample stops instead of
+ *   allocating a giant file).
  */
 export function jsonToTypeScript(input: string, options: JsonToTypeScriptOptions = {}): string {
   if (typeof input !== 'string') {
@@ -212,16 +227,22 @@ export function jsonToTypeScript(input: string, options: JsonToTypeScriptOptions
   enforceInputChars(input, limits, 'JSON');
   const parsed = parseJsonForConvert(input);
   const rootName = options.rootName || 'Root';
-  const ctx: TsContext = { interfaces: new Map(), order: [] };
+  const ctx: TsContext = { interfaces: new Map(), order: [], chars: 0 };
   const root = tsType(parsed, rootName, ctx, limits, 1);
+  let out: string;
   if (!ctx.order.length) {
-    return `export type ${pascal(rootName)} = ${root};`;
+    out = `export type ${pascal(rootName)} = ${root};`;
+  } else {
+    // Emit root interface last for readability.
+    const rootPascal = pascal(rootName);
+    const ordered = [
+      ...ctx.order.filter((n) => n !== rootPascal),
+      ...(ctx.order.includes(rootPascal) ? [rootPascal] : []),
+    ];
+    out = ordered.map((n) => ctx.interfaces.get(n)).join('\n\n');
   }
-  // Emit root interface last for readability.
-  const rootPascal = pascal(rootName);
-  const ordered = [
-    ...ctx.order.filter((n) => n !== rootPascal),
-    ...(ctx.order.includes(rootPascal) ? [rootPascal] : []),
-  ];
-  return ordered.map((n) => ctx.interfaces.get(n)).join('\n\n');
+  // Safety net for anything the per-declaration charge cannot see (e.g. a
+  // caller-supplied `rootName` of unbounded length).
+  enforceOutputChars(out.length, limits);
+  return out;
 }

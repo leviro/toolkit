@@ -6,10 +6,12 @@ extracted from the Leviro Toolbay repository (https://github.com/Abdodiab2005/le
 under written owner relicensing authorization recorded in PROVENANCE.md.
 
 The full third-party notice record (js-yaml MIT, argparse PSF-2.0,
-fast-xml-parser closure MIT, future package elections) lives in
-THIRD_PARTY_NOTICES.md at the repository root. Licenses are verified
-against the installed license files of the exact resolved versions and
-audited in docs/DEPENDENCY-AUDIT.md.
+fast-xml-parser closure MIT incl. the upstream-verified @nodable/entities,
+future package elections) lives in THIRD_PARTY_NOTICES.md at the repository
+root; @leviro/toolkit-data additionally ships a self-contained copy inside
+its published tarball (asserted by `pnpm test:compliance`). Licenses are
+verified against the installed license files of the exact resolved versions
+and audited in docs/DEPENDENCY-AUDIT.md.
 
 No GPL, AGPL, LGPL, or SSPL-licensed code or binaries are bundled or
 directly depended upon by any package in this repository.

@@ -5,7 +5,7 @@ as `@leviro/toolkit-*` (MIT). Phase 0: only `packages/core` exists.
 
 ## Commands
 
-- `pnpm install` / `pnpm verify` (lint → typecheck → build → test → size → consumer smoke → browser smoke)
+- `pnpm install` / `pnpm verify` (lint → typecheck → build → test → license tests → SBOM drift → consumer smoke → browser smoke → package gates → packed-artifact compliance)
 - `pnpm --filter @leviro/toolkit-core <script>` for per-package work.
 - `pnpm test:consumer` packs the tarball and tests it in isolated temp projects. Run this after ANY change to `exports`, `files`, or build output — workspace tests do not catch packaging regressions.
 
@@ -58,13 +58,21 @@ Every package follows `docs/DEPENDENCY-POLICY.md` and
   Verify the actual LICENSE files of the exact installed version, not npm
   metadata.
 - **Notices:** third-party code bundled into a published entry is recorded in
-  `THIRD_PARTY_NOTICES.md` (ships at repo root; NOTICE points to it).
+  `THIRD_PARTY_NOTICES.md` (ships at repo root; NOTICE points to it), and in
+  a self-contained `packages/<pkg>/THIRD_PARTY_NOTICES.md` when the package
+  itself bundles third-party code — that file is in the package's `files`
+  array and `pnpm pack` must ship it. A dependency with no LICENSE file of
+  its own is verified against its exact upstream source at the published tag
+  (byte-compare the shipped files) before its package.json declaration is
+  carried; unverifiable means rejected, never waved through.
 - **SBOM:** `pnpm sbom` regenerates `sbom/toolkit.cdx.json` (CycloneDX 1.6,
   runtime/dev classification + direct/transitive flags derived from the
   lockfile). `pnpm sbom:check` fails on drift — run it after any dependency
   change and commit the regenerated file.
 - **Gates:** `pnpm licenses` (allowlist, fail-closed, lockfile coverage),
-  `pnpm audit --audit-level=high`, `pnpm sbom:check` — all run in CI. Do not
+  `pnpm audit --audit-level=high`, `pnpm sbom:check`, and
+  `pnpm test:compliance` (packs every tarball and asserts the notices and
+  exact attribution markers actually ship inside it) — all run in CI. Do not
   widen the allowlist without an audited DEPENDENCY-AUDIT.md entry.
 
 ## Style

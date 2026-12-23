@@ -12,8 +12,9 @@
  * expands to gigabytes at parse time. Here the parser runs with
  * `processEntities: false` and a DOCTYPE-stripped document, then OUR expander
  * walks the parsed tree and replaces `&name;` / `&#nn;` / `&#xhh;` references
- * under three budgets: a definition cap, a total-expansion byte budget, and
- * cycle detection (a self-referencing entity is MALFORMED_INPUT, not a hang).
+ * under four budgets: a definition cap, a total-expansion character budget,
+ * a node budget charged before each cell's expansion allocates, and cycle
+ * detection (a self-referencing entity is MALFORMED_INPUT, not a hang).
  * Built-in entities (&amp; &lt; &gt; &quot; &apos;) and numeric references
  * decode exactly as the native path did, so entity-free and simple-entity
  * documents are byte-identical to Toolbay's output.
@@ -31,13 +32,18 @@ import {
   stripBom,
 } from './limits.js';
 
-const BUILTIN_ENTITIES: Readonly<Record<string, string>> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-};
+// A Map, not a plain object: the reference name comes from untrusted input,
+// and `BUILTIN_ENTITIES['constructor']` on an object literal would resolve to
+// Object's constructor — a truthy non-string that then crashes the expander
+// with a raw TypeError instead of staying literal. Map.get is own-property-
+// safe by construction; custom DOCTYPE entities already live in a Map.
+const BUILTIN_ENTITIES: ReadonlyMap<string, string> = new Map([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+]);
 
 const ENTITY_DEF = /<!ENTITY\s+(?!%)([A-Za-z_:][\w.:.-]*)\s+(?:"([^"]*)"|'([^']*)')\s*>/g;
 
@@ -133,10 +139,20 @@ function expandEntityRefs(text: string, state: ExpansionState, chain: Set<string
       break;
     }
     out += text.slice(i, amp);
-    const semi = text.indexOf(';', amp + 1);
-    // A reference is `&name;` — names are short; a `;` hundreds of chars away
-    // is prose, not a reference.
-    if (semi === -1 || semi - amp > 256) {
+    // Bounded reference scan: a reference is `&name;` and names are short; a
+    // `;` hundreds of chars away is prose, not a reference. The search is
+    // capped at 256 chars — the old unbounded `indexOf(';', amp + 1)`
+    // rescanned the whole tail per `&`, which is quadratic on `&`-heavy
+    // input (100k bare ampersands ≈ 10^10 character visits).
+    let semi = -1;
+    const scanEnd = Math.min(text.length, amp + 257);
+    for (let k = amp + 1; k < scanEnd; k++) {
+      if (text[k] === ';') {
+        semi = k;
+        break;
+      }
+    }
+    if (semi === -1) {
       out += '&';
       i = amp + 1;
       continue;
@@ -163,7 +179,7 @@ function expandEntityRefs(text: string, state: ExpansionState, chain: Set<string
       i = semi + 1;
       continue;
     }
-    const body = BUILTIN_ENTITIES[ref] ?? state.entities.get(ref);
+    const body = BUILTIN_ENTITIES.get(ref) ?? state.entities.get(ref);
     if (body === undefined) {
       out += text.slice(amp, semi + 1);
       i = semi + 1;
@@ -225,6 +241,12 @@ function setCell(target: object, key: string | number, value: unknown): void {
  * Expand entities in every string of the parsed tree, in place. Iterative:
  * the tree can be 10 MB deep in flow form and a recursive walker would blow
  * the stack before the depth budget ever ran.
+ *
+ * The node budget is charged per visited node, BEFORE that cell's expansion
+ * allocates — together with the expansion-char budget in `expandEntityRefs`
+ * this bounds both axes of the billion-laughs shape with typed errors. (The
+ * parse tree itself is allocated by the parser and bounded by the input
+ * budget; this walk is the only place the toolkit allocates per expansion.)
  */
 function expandEntitiesInPlace(
   root: unknown,
@@ -234,9 +256,18 @@ function expandEntitiesInPlace(
   const state: ExpansionState = { chars: 0, limits, entities };
   type Frame = { value: unknown; parent?: object; key?: string | number };
   const stack: Frame[] = [{ value: root }];
+  let nodes = 0;
   while (stack.length > 0) {
     const frame = stack.pop();
     if (!frame) break;
+    nodes++;
+    if (nodes > limits.maxNodes) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `XML document expands to more than ${limits.maxNodes} nodes.`,
+        { details: { nodes, maxNodes: limits.maxNodes } },
+      );
+    }
     const { value } = frame;
     if (typeof value === 'string') {
       const expanded = expandEntityRefs(value, state, new Set());
@@ -281,7 +312,7 @@ export interface ParseXmlOptions {
  *
  * @throws ToolkitError `MALFORMED_INPUT` on invalid XML, cyclic entities, or
  *   native parser rejections (including its own nesting cap); `LIMIT_EXCEEDED`
- *   past the input/depth/entity budgets.
+ *   past the input/depth/node/entity budgets.
  */
 export function parseXml(input: string, options: ParseXmlOptions = {}): unknown {
   if (typeof input !== 'string') {

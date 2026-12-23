@@ -97,6 +97,30 @@ describe('parseCsv — limits', () => {
       /exceeds/,
     );
   });
+
+  it('enforces maxColumns on every row, not just the header (incrementally)', () => {
+    // A wide row AFTER a valid header: the old post-scan check only looked
+    // at the header; the budget now stops the scan mid-stream.
+    const wide = Array.from({ length: 20 }, (_, i) => `c${i}`).join(',');
+    expect(() => parseCsv(`a,b\n1,2\n${wide}`, { limits: { maxColumns: 10 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+
+  it('enforces the cell (maxNodes) budget incrementally', () => {
+    // 100 rows × 10 columns + header = 1001 cells; a 500-cell budget must
+    // throw while scanning, before the record objects are allocated.
+    const body = Array.from({ length: 100 }, (_, r) =>
+      Array.from({ length: 10 }, (_, c) => `${r}${c}`).join(','),
+    ).join('\n');
+    expect(() => parseCsv(`a,b,c,d,e,f,g,h,i,j\n${body}`, { limits: { maxNodes: 500 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    // The same CSV fits a generous budget and keeps Toolbay semantics.
+    expect(parseCsv(`a,b,c,d,e,f,g,h,i,j\n${body}`, { limits: { maxNodes: 2000 } })).toHaveLength(
+      100,
+    );
+  });
 });
 
 describe('serializeCsv — Toolbay parity + spreadsheet safety', () => {
@@ -169,5 +193,53 @@ describe('serializeCsv — Toolbay parity + spreadsheet safety', () => {
     const rows = Array.from({ length: 50 }, (_, i) => ({ a: i }));
     expect(() => serializeCsv(rows, { limits: { maxRecords: 10 } })).toThrow(/records/);
     expect(() => serializeCsv(rows, { limits: { maxOutputChars: 20 } })).toThrow(/output/);
+  });
+
+  it('neutralises formula-triggering HEADERS by default (toolkit fix)', () => {
+    // The header row is a row like any other: a `=CMD()` key must not become
+    // a formula in the consumer's spreadsheet.
+    expect(serializeCsv([{ '=CMD()': 1 }])).toBe("'=CMD()\n1");
+    expect(serializeCsv([{ '=CMD()': 1 }], { neutralizeFormulas: false })).toBe('=CMD()\n1');
+  });
+
+  it('quotes headers containing the delimiter, quotes, or newlines', () => {
+    expect(serializeCsv([{ 'a,b': 1 }])).toBe('"a,b"\n1');
+    expect(serializeCsv([{ 'a"b': 1 }])).toBe('"a""b"\n1');
+    expect(serializeCsv([{ 'a\nb': 1 }])).toBe('"a\nb"\n1');
+    // Custom delimiter: the delimiter forces quoting in headers too.
+    expect(serializeCsv([{ 'a;b': 1, c: 2 }], { delimiter: ';' })).toBe('"a;b";c\n1;2');
+  });
+
+  it('the quote set follows the delimiter (toolkit fix)', () => {
+    // ';'-delimited output: a value with ';' MUST be quoted (it would split
+    // the field), and a ',' must NOT be (it is not the delimiter any more).
+    expect(serializeCsv([{ a: 'x;y' }], { delimiter: ';' })).toBe('a\n"x;y"');
+    expect(serializeCsv([{ a: 'x,y' }], { delimiter: ';' })).toBe('a\nx,y');
+    // Round-trips through the parser with the same delimiter.
+    const rows = [
+      { a: 'x;y', b: 'p,q' },
+      { a: 'q"r', b: 's;t' },
+    ];
+    expect(parseCsv(serializeCsv(rows, { delimiter: ';' }), { delimiter: ';' })).toEqual(rows);
+  });
+
+  it('enforces maxColumns on the header key union', () => {
+    const row: Record<string, number> = {};
+    for (let i = 0; i < 50; i++) row[`k${i}`] = i;
+    expect(() => serializeCsv([row], { limits: { maxColumns: 10 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+
+  it('charges the output budget per cell DURING construction', () => {
+    // An object cell amplifies via JSON.stringify + quote escaping; the
+    // charge must stop serialization instead of allocating the whole
+    // amplified output and checking after the fact.
+    const big = { pad: 'x'.repeat(5000) };
+    expect(() => serializeCsv([big, big, big], { limits: { maxOutputChars: 1000 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    // A realistic budget passes.
+    expect(serializeCsv([{ a: { pad: 'x'.repeat(100) } }])).toContain('pad');
   });
 });

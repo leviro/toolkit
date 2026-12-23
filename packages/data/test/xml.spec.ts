@@ -126,6 +126,56 @@ describe('parseXml — bounded entity expansion (the billion-laughs defense)', (
     ).toThrow(/entities/);
   });
 
+  it('leaves Object.prototype-named references literal (own-property-safe lookup)', () => {
+    // Regression: the builtin-entity map was a plain object, so
+    // `&constructor;`/`&toString;` resolved to INHERITED functions — a
+    // truthy non-string that crashed the expander with a raw TypeError
+    // instead of staying literal. Map.get is own-property-safe.
+    expect(parseXml('<r>&constructor;</r>')).toEqual({ r: '&constructor;' });
+    expect(parseXml('<r>&toString;</r>')).toEqual({ r: '&toString;' });
+    expect(parseXml('<r>&__proto__;</r>')).toEqual({ r: '&__proto__;' });
+    // Built-ins still decode.
+    expect(parseXml('<r>&amp;&lt;</r>')).toEqual({ r: '&<' });
+  });
+
+  it('entity-reference scanning is linear (quadratic regression)', () => {
+    // 200k bare ampersands with no `;` anywhere: the old unbounded
+    // indexOf(';', amp+1) rescanned the whole tail per reference —
+    // O(n²) ≈ 2×10^10 character visits (tens of seconds). The bounded
+    // 256-char scan is linear and finishes in milliseconds.
+    const doc = `<r>${'&'.repeat(200_000)}</r>`;
+    const t = performance.now();
+    const value = parseXml(doc);
+    const ms = performance.now() - t;
+    expect(value).toEqual({ r: '&'.repeat(200_000) });
+    expect(ms).toBeLessThan(5000);
+  });
+
+  it('enforces the node budget before expanding (toolkit addition)', () => {
+    // { r: '&n;' } walks as root(1) + text cell(2): a 1-node budget must
+    // throw a typed LIMIT_EXCEEDED before the expansion allocates.
+    const doc = '<!DOCTYPE r [<!ENTITY n "x">]><r>&n;</r>';
+    expect(() => parseXml(doc, { limits: { maxNodes: 1 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(() => parseXml(doc, { limits: { maxNodes: 2 } })).not.toThrow();
+  });
+
+  it('reports expansion-budget failures as typed ToolkitErrors', () => {
+    let defs = '';
+    for (let i = 0; i < 20; i++) {
+      defs += `<!ENTITY e${i} "${i === 0 ? 'x' : `&e${i - 1};&e${i - 1};`}">`;
+    }
+    const doc = `<!DOCTYPE r [${defs}]><r>&e19;</r>`;
+    try {
+      parseXml(doc, { limits: { maxEntityExpansionChars: 1000 } });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ToolkitError);
+      expect((error as ToolkitError).code).toBe('LIMIT_EXCEEDED');
+    }
+  });
+
   it('leaves undefined entity references literal (native parser behaviour)', () => {
     expect(parseXml('<r>&nope;</r>')).toEqual({ r: '&nope;' });
   });

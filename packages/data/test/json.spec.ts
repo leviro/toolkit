@@ -178,4 +178,33 @@ describe('jsonToTypeScript — Toolbay JsonToTypescript parity', () => {
     for (let i = 0; i < 300; i++) deep = `{"a":${deep}}`;
     expect(() => jsonToTypeScript(deep, { limits: { maxDepth: 256 } })).toThrow(/deeper/);
   });
+
+  it('enforces maxOutputChars while generating interfaces', () => {
+    // 30 distinct keys → 30 child interfaces + the root: generation must
+    // stop with a typed LIMIT_EXCEEDED instead of allocating the whole
+    // generated file and checking after the fact.
+    const sample = JSON.stringify(
+      Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`k${i}`, { x: i }])),
+    );
+    try {
+      jsonToTypeScript(sample, { limits: { maxOutputChars: 100 } });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ToolkitError);
+      expect((error as ToolkitError).code).toBe('LIMIT_EXCEEDED');
+    }
+    // The same sample passes with a realistic budget.
+    expect(jsonToTypeScript(sample)).toContain('export interface');
+  });
+
+  it('caps the scalar-root output (unbounded rootName)', () => {
+    // The per-declaration charge cannot see a caller-supplied rootName; the
+    // final output check must catch a giant `export type` alias.
+    expect(() =>
+      jsonToTypeScript('1', {
+        rootName: 'x'.repeat(1000),
+        limits: { maxOutputChars: 100 },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+  });
 });

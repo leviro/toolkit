@@ -56,7 +56,7 @@ jsonToTypeScript('{"users":[{"id":1,"name":"x"}]}');
 // }
 ```
 
-`options.rootName` (default `'Root'`) names the root type.
+`options.rootName` (default `'Root'`) names the root type. The output budget (`maxOutputChars`) is charged as interfaces are generated — an amplifying sample stops with `LIMIT_EXCEEDED` instead of allocating a giant file.
 
 ### `parseCsv(input, options?)` / `serializeCsv(data, options?)`
 
@@ -72,7 +72,10 @@ Toolkit fixes over Toolbay (pinned by tests):
 
 - **BOM stripped** on input (Toolbay's first header arrived as `\uFEFFid` for Excel-exported files).
 - **Bare `\r` inside a field is quoted** by the serializer (an unquoted CR breaks line structure in strict readers).
-- **Formula neutralisation is ON by default:** cells starting with `=`, `+`, `-`, `@`, tab, or CR are prefixed with `'` so Excel/Sheets/Numbers render them as text instead of executing them (OWASP CSV injection). This hits negative numbers (`-5` → `'-5`); pass `{ neutralizeFormulas: false }` for Toolbay byte-parity.
+- **Formula neutralisation is ON by default — headers included:** cells AND header keys starting with `=`, `+`, `-`, `@`, tab, or CR are prefixed with `'` so Excel/Sheets/Numbers render them as text instead of executing them (OWASP CSV injection; a `=CMD()` key is a formula like any other cell). This hits negative numbers (`-5` → `'-5`); pass `{ neutralizeFormulas: false }` for Toolbay byte-parity.
+- **Headers are escaped like values:** a key containing the delimiter, a quote, or a newline is quoted (`"a,b"`, `"a""b"`, `"a\nb"`) — Toolbay joined raw keys and corrupted the header row.
+- **The quote set follows the delimiter:** with `delimiter: ';'`, a value containing `;` is quoted and a value containing `,` is not (Toolbay always tested for a literal comma).
+- **Budgets are enforced incrementally while parsing** — `maxColumns` on every row (not just the header), `maxRecords` as rows complete, and total cells against `maxNodes` — before the expanded record objects are allocated. Serialization charges the output budget per cell during construction, so a `JSON.stringify`-amplified object cell cannot allocate past it.
 
 ```ts
 parseCsv('id,name\n1,"Ali, A"\n'); // [{ id: '1', name: 'Ali, A' }]
@@ -99,13 +102,14 @@ Duplicate mapping keys are an error (js-yaml 4+/5 default, same as Toolbay). Emp
 
 fast-xml-parser 5.12.1 with Toolbay's configuration: attributes become `@_`-prefixed keys, repeated elements become arrays, numeric tag values are inferred as numbers (`42` → `42`, `007` → `7`, `1e3` → `1000`), the builder pretty-prints by default (`format: true`, `indentBy` two spaces; `options.format`/`options.indent`/`options.rootName` override). The parser is lenient about mismatched tags (Toolbay parity) and rejects `__proto__`/`constructor` element names natively.
 
-**Bounded entity expansion** — the billion-laughs defense fast-xml-parser does not provide. The DTD's `<!ENTITY>` definitions are extracted (cap: `maxEntityDefinitions`, default 1,000), the DOCTYPE is stripped, and the parser runs with entity expansion off; a toolkit expander then resolves built-ins (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;`), numeric references (`&#65;`, `&#x42;`), and custom entities under three budgets:
+**Bounded entity expansion** — the billion-laughs defense fast-xml-parser does not provide. The DTD's `<!ENTITY>` definitions are extracted (cap: `maxEntityDefinitions`, default 1,000), the DOCTYPE is stripped by a linear scanner, and the parser runs with entity expansion off; a toolkit expander then resolves built-ins (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;`), numeric references (`&#65;`, `&#x42;`), and custom entities under four budgets:
 
-- a total expansion budget (`maxEntityExpansionChars`, default 64,000,000),
+- a total expansion budget (`maxEntityExpansionChars`, default 64,000,000), checked before each expansion allocates,
+- a node budget (`maxNodes`, default 5,000,000) charged per visited node before that cell's expansion,
 - cycle detection — a self-referencing entity is `MALFORMED_INPUT`, not a hang,
 - the input budget.
 
-Undefined entity references stay literal text, matching the native parser. A 2⁹-level laugh bomb (≈1.2 KB input → 524,288 chars) parses in ~200 ms; the same shape at 2²⁴ dies against the budget instead of the heap.
+Reference scanning is bounded (256 chars per `&`), so `&`-heavy prose cannot degrade the walk quadratically. Entity lookup is own-property-safe: `&constructor;`, `&toString;`, `&__proto__;` stay literal text instead of resolving to inherited `Object.prototype` members. Undefined entity references stay literal, matching the native parser. A 2⁹-level laugh bomb (≈1.2 KB input → 524,288 chars) parses in ~200 ms; the same shape at 2²⁴ dies against the budget instead of the heap.
 
 ### `convertData(input, from, to, options?)`
 
@@ -125,16 +129,16 @@ Options: `indent` (JSON output, default 2), `delimiter`/`lineEnding`/`neutralize
 
 Every function accepts `options.limits` (partial). Defaults — Toolbay had **no** limits at all:
 
-| Limit                     | Default    | Guards against                                   |
-| ------------------------- | ---------- | ------------------------------------------------ |
-| `maxInputChars`           | 10,000,000 | the plan's 10 MB input budget                    |
-| `maxOutputChars`          | 50,000,000 | output blowups (checked before final allocation) |
-| `maxDepth`                | 256        | deep nesting (JSON/YAML/XML values, builder)     |
-| `maxRecords`              | 100,000    | CSV rows                                         |
-| `maxColumns`              | 10,000     | CSV header width                                 |
-| `maxNodes`                | 5,000,000  | YAML alias/DAG expansion                         |
-| `maxEntityDefinitions`    | 1,000      | XML DTD entity count                             |
-| `maxEntityExpansionChars` | 64,000,000 | XML billion laughs                               |
+| Limit                     | Default    | Guards against                                                           |
+| ------------------------- | ---------- | ------------------------------------------------------------------------ |
+| `maxInputChars`           | 10,000,000 | the plan's 10 MB input budget                                            |
+| `maxOutputChars`          | 50,000,000 | output blowups (CSV/TS generation charge during construction, not after) |
+| `maxDepth`                | 256        | deep nesting (JSON/YAML/XML values, builder)                             |
+| `maxRecords`              | 100,000    | CSV rows (enforced as rows complete)                                     |
+| `maxColumns`              | 10,000     | CSV row width — every parsed row and the serializer's key union          |
+| `maxNodes`                | 5,000,000  | YAML alias/DAG expansion, CSV total cells, XML expansion walk            |
+| `maxEntityDefinitions`    | 1,000      | XML DTD entity count                                                     |
+| `maxEntityExpansionChars` | 64,000,000 | XML billion laughs                                                       |
 
 Non-positive/non-integer limits throw `INVALID_INPUT` rather than silently disabling the check. Note the parser-native caps that sit under these: fast-xml-parser rejects nesting past 101 levels, js-yaml 5 past 100 — both surface as `MALFORMED_INPUT`.
 

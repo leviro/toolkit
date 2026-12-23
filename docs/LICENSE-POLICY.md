@@ -98,8 +98,13 @@ recorded here. No dependency may add a separate patent-license demand.
    Flag mismatches (e.g. `argparse` declares `Python-2.0`, ships PSF-2.0
    text — legacy SPDX alias, same license).
 2. **Full closure.** Direct + transitive + optional + bundled. A package
-   without a LICENSE file (e.g. `@nodable/entities`) is flagged and its
-   package.json declaration carried in `THIRD_PARTY_NOTICES.md` explicitly.
+   without a LICENSE file (e.g. `@nodable/entities`) must be verified against
+   its exact upstream source at the published tag (byte-compare the shipped
+   files; read the upstream license) before the package.json declaration is
+   carried in `THIRD_PARTY_NOTICES.md` — an unverifiable file-less package is
+   rejected, never waved through. (`@nodable/entities@3.1.0`: verified
+   2026-12-23 against tag `v3.1.0`, MIT "Copyright (c) 2026 Nodable",
+   published source byte-identical.)
 3. **Commercial use / modification / redistribution / proprietary-product
    compatibility** — all four must be permitted for use inside Toolbay and
    Levix (proprietary products consuming MIT toolkit packages).

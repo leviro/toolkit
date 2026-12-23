@@ -52,6 +52,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test:pack
       - run: pnpm test:consumer
+      - run: pnpm test:compliance
 
   browser:
     runs-on: ubuntu-latest
