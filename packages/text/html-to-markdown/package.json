@@ -1,0 +1,4 @@
+{
+  "main": "../dist/html-to-markdown.cjs",
+  "types": "../dist/html-to-markdown.d.ts"
+}

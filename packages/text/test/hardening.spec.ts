@@ -165,27 +165,84 @@ function legacyMarkdown(md: string, rowLabel: (n: number) => string): string {
 }
 
 describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () => {
+  /**
+   * Best-of-`runs` wall time after a warm-up call: single measurements on a
+   * loaded CI box are dominated by GC/JIT noise (the absolute-250 ms budgets
+   * this replaces flaked at ~306 ms under parallel load on a machine where
+   * the same scan costs ~40 ms idle).
+   */
+  const bestOf = (build: () => unknown, runs = 3): number => {
+    build(); // warm-up: JIT before measuring
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < runs; i++) {
+      const t = performance.now();
+      build();
+      best = Math.min(best, performance.now() - t);
+    }
+    return best;
+  };
+
+  /**
+   * Asymptotic linearity: time t(N) and t(4N) and require the growth ratio
+   * to stay well below the quadratic signature (linear ⇒ ~4, quadratic ⇒ ~16;
+   * the bar is 8), plus a generous absolute ceiling so a pathological constant
+   * factor cannot hide behind a small denominator.
+   *
+   * Two noise defenses, each learned from a CI failure:
+   * - best-of-runs (above) kills single measurement spikes;
+   * - the whole t(N)/t(4N) cycle repeats `trials` times and the MINIMUM ratio
+   *   is asserted. A single cycle is not enough on a contended runner: the
+   *   pipeline holds several full-length intermediate strings, so the large
+   *   sample's GC pauses inflate `large` far beyond the linear factor (a
+   *   measured 12.8 on 2.4M chars where the same code runs ratio ~4 idle).
+   *   Contention is one-sided noise — it can only ADD time — so the minimum
+   *   over trials approaches the uncontended ratio, while a true O(n²)
+   *   regression shows up in every trial (16x is nowhere near 8 even with a
+   *   generous noise allowance).
+   */
+  const expectLinear = (
+    build: (n: number) => () => unknown,
+    n: number,
+    ceilingMs: number,
+    trials = 3,
+  ): void => {
+    let bestRatio = Number.POSITIVE_INFINITY;
+    let bestLarge = Number.POSITIVE_INFINITY;
+    let detail = '';
+    for (let trial = 0; trial < trials; trial++) {
+      const small = bestOf(build(n));
+      const large = bestOf(build(n * 4), 5);
+      const ratio = large / Math.max(small, 0.25);
+      if (ratio < bestRatio) {
+        bestRatio = ratio;
+        detail = `small=${small.toFixed(2)}ms, large=${large.toFixed(2)}ms`;
+      }
+      bestLarge = Math.min(bestLarge, large);
+    }
+    expect(
+      bestRatio,
+      `t(4N)/t(N) = ${bestRatio.toFixed(2)} over ${trials} trials (${detail})`,
+    ).toBeLessThan(8);
+    expect(bestLarge).toBeLessThan(ceilingMs);
+  };
+
   it('HTML strip with no closing ">" is linear', () => {
-    const s = '<a'.repeat(60_000); // 120k chars, no ">" anywhere
-    const t = performance.now();
-    const out = convert(s);
-    const ms = performance.now() - t;
-    expect(out.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(250);
+    // 150k → 300k → 1.2M chars flaked on CI (GC on the 1.2M sample); 75k
+    // keeps the large sample at 600k chars where a quadratic regression is
+    // still unmistakable (16x) but GC noise stays proportionally small.
+    expectLinear((n) => () => convert('<a'.repeat(n)), 75_000, 3000);
   });
 
   it('image strip with no ")" is linear', () => {
-    const s = '![x'.repeat(60_000);
-    const t = performance.now();
-    convert(s);
-    expect(performance.now() - t).toBeLessThan(250);
+    expectLinear((n) => () => convert('![x'.repeat(n)), 75_000, 3000);
   });
 
   it('inline links with no ")" are linear', () => {
-    const s = `[a](${'b'.repeat(50_000)}${'[c](d'.repeat(20_000)})`;
-    const t = performance.now();
-    convert(s);
-    expect(performance.now() - t).toBeLessThan(400);
+    const build = (n: number) => () => {
+      const tail = '[c](d'.repeat(Math.floor(n / 3));
+      convert(`[a](${'b'.repeat(n)}${tail})`);
+    };
+    expectLinear(build, 15_000, 3000);
   });
 
   it('angle-bracket autolinks (stripped as HTML by step 2) are linear', () => {
@@ -204,10 +261,7 @@ describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () =>
   });
 
   it('reference definitions on a wall of "[" lines are linear', () => {
-    const s = `${`[ref`.repeat(40_000)}\n[last]: http://x\n`;
-    const t = performance.now();
-    convert(s);
-    expect(performance.now() - t).toBeLessThan(400);
+    expectLinear((n) => () => convert(`${'[ref'.repeat(n)}\n[last]: http://x\n`), 50_000, 3000);
   });
 });
 

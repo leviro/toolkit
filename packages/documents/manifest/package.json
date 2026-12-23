@@ -1,0 +1,4 @@
+{
+  "main": "../dist/manifest.cjs",
+  "types": "../dist/manifest.d.ts"
+}

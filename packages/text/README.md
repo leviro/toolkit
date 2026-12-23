@@ -1,14 +1,180 @@
 # @leviro/toolkit-text
 
-Pure text toolkit: Markdown→WhatsApp conversion, Arabic normalization, tashkeel removal, Arabic-Indic digit normalization, script detection, and text statistics. Zero UI, zero framework, zero external dependencies beyond [`@leviro/toolkit-core`](../core).
+Pure text toolkit: Markdown→WhatsApp conversion, Arabic normalization, Franco-Arab transliteration, tashkeel removal, script detection, text statistics, case conversion, line tools, line diff, slugify, literal find/replace, SQL/CSS minify+beautify, Morse, SEO meta tags and fancy text — plus `Markdown→HTML` and `HTML→Markdown` subpaths on optional `marked`/`turndown` peers. Zero UI, zero framework. The root entry has **no third-party dependencies**; `@leviro/toolkit-core` is the only dependency and the two peer engines are opt-in subpaths.
 
 ```sh
 npm install @leviro/toolkit-text
+# optional engines (only for the /markdown and /html-to-markdown subpaths):
+npm install marked        # Markdown → HTML
+npm install turndown      # HTML → Markdown
 ```
 
 - **Runtimes:** Node.js ≥ 20 (ESM + CJS), evergreen browsers, edge workers.
-- **Size:** ≤ 15 kB minified+gzipped (CI-enforced; currently ~2 kB).
+- **Size:** ≤ 15 kB minified+gzipped for the root entry (CI-enforced; currently ~9 kB).
 - **License:** MIT. Extracted from Leviro Toolbay under owner relicensing authorization — see the repo's PROVENANCE.md.
+
+## Subpath map
+
+| Subpath                                 | Contents                                            | Peers                 |
+| --------------------------------------- | --------------------------------------------------- | --------------------- |
+| `@leviro/toolkit-text`                  | everything below except the two peer-engine entries | none                  |
+| `@leviro/toolkit-text/manifest`         | `textDescriptors: ToolDescriptor[]` catalog         | none                  |
+| `@leviro/toolkit-text/markdown`         | `markdownToHtml`, `escapeHtml`                      | `marked` (optional)   |
+| `@leviro/toolkit-text/html-to-markdown` | `htmlToMarkdown`                                    | `turndown` (optional) |
+
+## Limits (all functions)
+
+Every 0.2.0 function accepts `options.limits` merged over `DEFAULT_TEXT_LIMITS`
+(`maxInputChars: 5_000_000`, `maxOutputChars: 25_000_000`, `maxLines: 200_000`,
+`maxLinesPerSide: 2_000`). Limits must be positive safe integers — anything
+else throws `ToolkitError('INVALID_INPUT')`; oversized inputs throw
+`ToolkitError('LIMIT_EXCEEDED')`. Limits are never silently disabled.
+
+## 0.2.0 API (root entry)
+
+### `convertCase(text, mode, options?)`
+
+One of eight cases: `upper | lower | title | sentence | camel | pascal | snake | kebab`.
+`mode` is validated against a fixed table — no caller-supplied pattern ever
+reaches a regex.
+
+```ts
+convertCase('hello world', 'title'); // 'Hello World'
+convertCase('hello world foo_bar', 'camel'); // 'helloWorldFooBar'
+```
+
+Inherited Toolbay quirk (documented, not fixed): the identifier cases tokenise
+on `[A-Za-z0-9]+`, so Arabic/Chinese input converts to the Latin words inside
+it (or `''`).
+
+### `transformLines(text, options?)`
+
+trim → case → strip-empty → dedupe → sort → number, with Toolbay's defaults
+(dedupe/trim/removeEmpty on, sort/case off) and comparators (`localeCompare`
+asc/desc, `length` for `len`, reverse).
+
+```ts
+transformLines('  b  \na\nb\n\n', { sort: 'asc', numberLines: true });
+// '1. a\n2. b'
+```
+
+### `francoToArabic(text)` / `arabicToFranco(text)`
+
+Heuristic Franco-Arab (Arabizi) transliteration, ported from Toolbay's
+`FrancoArab.tsx`: same digram table, same numerals (3=ع, 5=خ, 7=ح…), same
+tashkeel strip on the Arabic→Franco direction.
+
+```ts
+francoToArabic('3ayza'); // 'عايزا'-class output
+arabicToFranco('شمس'); // 'shms'
+```
+
+### `diffLines(left, right, options?)`
+
+O(N×M) LCS table (port of Toolbay's `DiffChecker.tsx`, flat `Int32Array`).
+Rows are `{ type: 'same' | 'add' | 'remove', text }`. **Memory knob:**
+`limits.maxLinesPerSide` (default 2 000 ≈ 16 MB of table); raising it costs
+quadratically by you, never silently.
+
+### `slugify(text, options?)`
+
+NFKD, strip combining marks, optional lowercase, keep `[a-zA-Z0-9]` (and
+optionally the Arabic block), one separator per disallowed run.
+**No regex is ever built from your separator** (the component interpolated it
+into a `RegExp`).
+
+```ts
+slugify('Hello World!'); // 'hello-world'
+slugify('مرحبا', { transliterate: true }); // 'mrhba' (heuristic, letters-only)
+slugify('مرحبا React', { keepArabic: true }); // 'مرحبا-react'
+```
+
+### `findReplace(text, options)` — literal only
+
+`{ find, replace = '', caseSensitive = false, all = true }` →
+`{ text, count }`. **There is no regex mode, by design** (DECISIONS.md G1-1:
+user regexes are a ReDoS vector): `find` and `replace` are literal strings and
+`$&`/`$1` are never expanded. `count` always reports every occurrence, even
+when `all: false` replaces only the first.
+
+### `minifySql` / `formatSql(sql, options?)`
+
+Tokenizer port of Toolbay's `SqlFormatter.tsx`: string literals and comments
+survive `formatSql` untouched; `minifySql` (Toolkit-new) drops comments and
+collapses whitespace without rewriting any SQL. Dialect-agnostic.
+
+### `minifyCss` / `beautifyCss(css, options?)`
+
+Regex-chain minifier and brace-walking beautifier ported from Toolbay's
+`CssMinifier.tsx`. **Not string-aware** — a `;}` inside a `content:"…"` string
+is eaten (documented quirk; fixing it means a real CSS parser).
+
+### `morseEncode` / `morseDecode(text, options?)`
+
+Toolbay's map and separators (`/` words), forgiving in both directions:
+unmappable characters are dropped silently. Arabic has no Morse representation.
+
+### `buildSeoMetaTags(data, options?)`
+
+Primary + Open Graph + Twitter `<head>` snippet in Toolbay's layout.
+**Security fix vs Toolbay:** every interpolated field is HTML-escaped — the
+component emitted raw values, so a hostile page title became live script.
+
+### `fancyText(text, style, options?)`
+
+Eleven Unicode styled variants (`bold`, `italic`, `bold-italic`, `script`,
+`double-struck`, `sans-bold`, `monospace`, `fullwidth`, `circled`,
+`strikethrough`, `underline`). ASCII letters/digits only; everything else
+passes through.
+
+### Arabic additions
+
+```ts
+import { normalizeForMatching, tokenize } from '@leviro/toolkit-text';
+
+normalizeForMatching('الإدارة ١٢٣'); // 'الاداره 123' — normalize+lowercase in one pass
+tokenize('Hello, Node.js! C++ #OpenSource v1.2.');
+// ['hello', 'node.js', 'c++', '#opensource', 'v1.2'] — script-agnostic
+```
+
+## Subpath: `/markdown` (peer: `marked`)
+
+```ts
+import { markdownToHtml } from '@leviro/toolkit-text/markdown';
+
+await markdownToHtml('# Hi [x](https://e.com)');
+// '<h1>Hi</h1>\n<p><a href="https://e.com" target="_blank" rel="noopener noreferrer nofollow">x</a></p>\n'
+```
+
+SAFE BY DEFAULT: raw HTML is escaped (`<script>` becomes inert text) and link
+targets are scheme-checked (http(s)/mailto/root-relative only — `javascript:`
+and `data:` demote to text). `{ allowRawHtml: true }` is **only** accepted
+together with a caller-provided `sanitize(html)` hook; without it,
+`ToolkitError('INVALID_INPUT')` — the toolkit will not pick your security
+model. `marked` loads lazily: without the peer you get a typed
+`ToolkitError('ENGINE_MISSING')`, not a bundle crash.
+
+## Subpath: `/html-to-markdown` (peer: `turndown`)
+
+```ts
+import { htmlToMarkdown } from '@leviro/toolkit-text/html-to-markdown';
+
+await htmlToMarkdown('<h1>Hi</h1><ul><li>a</li></ul>'); // '# Hi\n\n-   a'
+```
+
+GFM tables become pipe tables **only when they have a heading row** (a
+table without one stays raw HTML — Toolbay's rule). Strikethrough, task lists
+and highlighted code blocks included. On Node the parser is turndown's own
+bundled domino; in a stripped environment pass `options.domParser` (any
+DOMParser-compatible object) and the parsing is fully yours. Without the
+`turndown` peer: typed `ToolkitError('ENGINE_MISSING')`.
+
+## `/manifest`
+
+```ts
+import { textDescriptors } from '@leviro/toolkit-text/manifest';
+// ToolDescriptor[] — ids, runtimes, default limits, peer notes. Static data.
+```
 
 ## API
 
