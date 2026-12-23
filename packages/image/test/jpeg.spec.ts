@@ -174,7 +174,7 @@ describe('stripJpegMetadata — budgets and abort', () => {
   });
 });
 
-describe('jpegForPdf — Toolbay null-means-fallback contract', () => {
+describe('jpegForPdf — null-means-fallback contract', () => {
   it('returns the stripped bytes for a strippable JPEG', async () => {
     const out = await jpegForPdf(buildJpeg({ com: 'note' }));
     expect(out).not.toBeNull();

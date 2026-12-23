@@ -1,9 +1,7 @@
 /**
- * Entropy for generated secrets — ported from Toolbay
- * `packages/shared/src/entropy.ts` with identical semantics (S2 of the
- * toolkit plan: "Exact NIST SP 800-57 entropy math & bands").
+ * Entropy for generated secrets (NIST SP 800-57 entropy math & bands).
  *
- * The qualifier in the plan is the whole design. A bits-of-entropy number is
+ * The qualifier is the whole design. A bits-of-entropy number is
  * only meaningful for a value drawn *uniformly* from a *known* alphabet by a
  * machine — which is exactly what these generators do and exactly what a
  * human-chosen password is not. So nothing here takes a string. Every

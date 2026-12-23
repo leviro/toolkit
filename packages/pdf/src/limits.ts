@@ -1,10 +1,8 @@
 /**
  * Resource budgets for the PDF operations.
  *
- * The defaults mirror the Toolbay service-upload configuration
- * (`packages/shared/src/upload-limits.ts`: pdf-toolkit-merge is 60 MB per
- * file, 100 MB total, 300 files) so a document that Toolbay's server would
- * refuse is refused here too — with a typed error instead of a 413.
+ * The defaults are conservative service-upload-style budgets (60 MB per
+ * file, 100 MB total, 300 files) — with a typed error instead of a 413.
  *
  * What these budgets CAN and CANNOT bound, stated plainly:
  *

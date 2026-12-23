@@ -1,15 +1,13 @@
 /**
  * SEO meta-tag builder.
  *
- * Tag layout and keyword extraction are ported from Toolbay's
- * `SeoGenerator.tsx` (see PROVENANCE.md): the same comment banners, the same
- * primary/OG/Twitter tag order, the same stop-word keyword extraction
+ * Tag layout and keyword extraction: comment banners,
+ * primary/OG/Twitter tag order, and stop-word keyword extraction
  * (> 2 chars, deduped, capped at 10) over `description + siteName`.
  *
- * LOAD-BEARING SECURITY FIX vs Toolbay: the component interpolated every
- * field RAW into the HTML, so a page title of `"><script>alert(1)</script>`
- * produced live script when the snippet was pasted into a page (and the
- * component was the reference implementation people copy from). Every value
+ * LOAD-BEARING SECURITY RULE: interpolating fields RAW into the HTML means a
+ * page title of `"><script>alert(1)</script>` becomes live script when the
+ * snippet is pasted into a page. Every value
  * interpolated into this output is HTML-ESCAPED here — attributes with
  * `& < > " '` and title text. Tests pin the escaping per field.
  */
@@ -37,7 +35,7 @@ const FIELDS: Array<keyof SeoMetaInput> = [
 ];
 
 /** Escape the five characters that can break out of HTML text or a quoted
- * attribute (same set as Toolbay's `packages/shared/src/markdown.ts`). */
+ * attribute (same set as markdown.ts's escapeHtml). */
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')

@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('morseEncode (Toolbay MorseCode parity)', () => {
+describe('morseEncode', () => {
   it('encodes letters and digits', () => {
     expect(morseEncode('SOS')).toBe('... --- ...');
     expect(morseEncode('Hello World')).toBe('.... . .-.. .-.. --- / .-- --- .-. .-.. -..');
@@ -32,7 +32,7 @@ describe('morseEncode (Toolbay MorseCode parity)', () => {
   });
 });
 
-describe('morseDecode (Toolbay MorseCode parity)', () => {
+describe('morseDecode', () => {
   it('decodes letters, digits and word separators', () => {
     expect(morseDecode('... --- ...')).toBe('SOS');
     expect(morseDecode('.... . .-.. .-.. --- / .-- --- .-. .-.. -..')).toBe('HELLO WORLD');

@@ -1,7 +1,7 @@
 /**
  * Lossless JPEG metadata stripping.
  *
- * Ported from Toolbay's `packages/shared/src/pdf-jpeg.ts` (`jpegForPdf` +
+ * (`jpegForPdf` +
  * `unrotatedExif`). The strategy is unchanged: keep ordinary JPEG scan data
  * byte-identical, drop application metadata (Exif — including GPS and
  * thumbnails — comments, and non-JFIF APP segments), keep the codec tables
@@ -12,11 +12,12 @@
  *
  * - `stripJpegMetadata` FAILS CLOSED (QUALITY-SECURITY "Privacy / GPS
  *   Leakage"): it never returns unstripped bytes on any error. Where the
- *   Toolbay original signalled "cannot strip losslessly" by returning
- *   `null` (rotated Exif, ICC profile, unusual SOF, truncated stream), this
- *   throws a typed `ToolkitError`; the caller must re-encode (see the
- *   `/browser` subpath) instead of shipping the original photo with its GPS.
- * - `jpegForPdf` keeps the Toolbay `null`-means-fallback contract exactly
+ *   a naive implementation signals "cannot strip losslessly" by returning
+ *   `null` (rotated Exif, ICC profile, unusual SOF, truncated stream) and
+ *   the caller ships the original photo with its GPS; this
+ *   throws a typed `ToolkitError` instead — the caller must re-encode (see
+ *   the `/browser` subpath).
+ * - `jpegForPdf` keeps the `null`-means-fallback contract exactly
  *   (the PDF pipeline swaps in its lossless PNG fallback), by catching the
  *   typed errors.
  * - The orientation the strip verified is reported back, so a caller that
@@ -163,8 +164,7 @@ function isExifPayload(payload: Uint8Array): boolean {
 }
 
 /**
- * PDF-embedding wrapper: the Toolbay `jpegForPdf` contract, verbatim in
- * behaviour. Returns the stripped JPEG, or `null` when the input cannot be
+ * PDF-embedding wrapper. Returns the stripped JPEG, or `null` when the input cannot be
  * embedded losslessly (non-JPEG, rotated Exif, ICC profile, unusual encoding,
  * corrupt stream) — the caller swaps in its lossless re-encode fallback.
  *

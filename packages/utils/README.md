@@ -34,13 +34,13 @@ Optional peers load lazily: importing the root entry never pulls `qrcode` or
   not of a human-chosen string; UUID v4 reports 122 bits, not 128. No
   "time to crack" figures anywhere.
 - **MD5** is a pure-TS implementation for _checksums and interop_, never for
-  security. `crypto-js` (Toolbay's old dependency) is archived upstream; this
+  security. `crypto-js` is archived upstream; this
   replaces it.
 - **Zakat** uses caller-provided metal prices — the package never invents or
   caches a market price, and refuses to evaluate a niṣāb whose basis price is
   missing. The result states the niṣāb basis and school choices it applied;
   this is arithmetic, not a fatwa.
-- **TDEE** uses Mifflin-St Jeor (the current standard; the Toolbay original
+- **TDEE** uses Mifflin-St Jeor (the current standard; the original
   used Harris-Benedict, which overestimates ~5%). BMI/TDEE are population
   estimates, not medical advice.
 - **Hijri** dates come from the runtime's ICU (`islamic-umalqura`). ICU

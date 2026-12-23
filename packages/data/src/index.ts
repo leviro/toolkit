@@ -2,9 +2,7 @@
  * @leviro/toolkit-data — JSON, CSV, YAML, and XML formatting, validation,
  * and conversion.
  *
- * Extracted from Leviro Toolbay (free tools: JSON Formatter, Data Converter,
- * JSON → TypeScript) under the owner relicensing authorization recorded in
- * PROVENANCE.md. Toolbay behavior is the parity reference; toolkit additions
+ * Behavioral quirks are pinned by tests; toolkit additions
  * (limits, BOM stripping, formula neutralisation, bounded entity expansion)
  * are documented in the README and pinned by tests.
  *

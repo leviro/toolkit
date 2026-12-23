@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('transformLines — pipeline (Toolbay LineTools parity)', () => {
+describe('transformLines — pipeline', () => {
   it('defaults: trim + removeEmpty + dedupe ON, sort/case OFF', () => {
     const input = '  b  \na\nb\n\n   \na';
     expect(transformLines(input)).toBe('b\na');

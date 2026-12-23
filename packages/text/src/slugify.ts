@@ -1,8 +1,7 @@
 /**
  * URL slug generation.
  *
- * Core behaviour ported from Toolbay's `SlugGenerator.tsx` `slugify` (see
- * PROVENANCE.md): NFKD normalise, strip Latin combining marks (U+0300–U+036F),
+ * Core behaviour: NFKD normalise, strip Latin combining marks (U+0300–U+036F),
  * optional lowercase, keep either `[a-zA-Z0-9]` or (optionally) the Arabic
  * block `[\u0600-\u06FF]`, replace runs of anything else with the separator,
  * collapse repeated separators, trim separators from the ends.

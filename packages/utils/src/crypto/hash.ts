@@ -1,6 +1,5 @@
 /**
- * Hashing — replaces Toolbay's `crypto-js` MD5 (archived upstream; PD-06
- * mandates the replacement) with the package's pure-TS MD5 plus
+ * Hashing — the package's pure-TS MD5 plus
  * `globalThis.crypto.subtle` for SHA-1/256/384/512. Byte caps are enforced
  * BEFORE hashing (invariant 4: limits before allocation), and failures are
  * typed `ToolkitError`s.
@@ -90,7 +89,7 @@ export async function shaHex(
 }
 
 /**
- * One entry point for every algorithm Toolbay's HashGenerator offered.
+ * One entry point for every supported algorithm.
  * MD5 runs through the pure-TS implementation; the SHA family through
  * `crypto.subtle`.
  */
@@ -103,7 +102,7 @@ export async function hashText(
   return shaHex(algorithm, input, options);
 }
 
-/** Hash the same input with every supported algorithm, in Toolbay's order. */
+/** Hash the same input with every supported algorithm, in a fixed order. */
 export async function hashAll(
   input: string | Uint8Array,
   options: HashOptions = {},

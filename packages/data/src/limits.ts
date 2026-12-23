@@ -1,11 +1,10 @@
 /**
  * Resource budgets shared by every data API.
  *
- * The plan's rule (QUALITY-SECURITY §2): callers may raise or lower limits
- * explicitly via `options.limits`, never silently unbounded. Toolbay's
- * converters had NO limits at all — a 100 MB JSON, a YAML alias bomb, or a
- * CSV with a million rows ran to completion (or OOM) in the browser tab.
- * These defaults are the guard Toolbay never had.
+ * Callers may raise or lower limits explicitly via `options.limits`, never
+ * silently unbounded: a 100 MB JSON, a YAML alias bomb, or a CSV with a
+ * million rows must not run to completion (or OOM) in the caller's tab.
+ * These defaults are the guard.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 
@@ -89,10 +88,9 @@ export function enforceOutputChars(chars: number, limits: DataLimits): void {
   }
 }
 
-/** Strip a leading UTF-8 BOM. Toolbay's converters fed it to the parsers,
- * where it became part of the first header/key — a real bug for Excel-exported
- * CSV (the first column name arrives as "\uFEFFid"). Stripped everywhere,
- * documented as a toolkit fix. */
+/** Strip a leading UTF-8 BOM. Fed to the parsers it becomes part of the
+ * first header/key — a real bug for Excel-exported CSV (the first column
+ * name arrives as "\uFEFFid"). Stripped everywhere. */
 export function stripBom(input: string): string {
   return input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
 }

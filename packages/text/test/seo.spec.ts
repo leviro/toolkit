@@ -21,7 +21,7 @@ const base: SeoMetaInput = {
   twitterHandle: '@leviro',
 };
 
-describe('buildSeoMetaTags (Toolbay SeoGenerator layout parity)', () => {
+describe('buildSeoMetaTags', () => {
   it('emits the primary, Open Graph and Twitter tag blocks in order', () => {
     const out = buildSeoMetaTags(base);
     expect(out).toContain('<!-- Primary Meta Tags -->');

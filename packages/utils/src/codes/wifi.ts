@@ -1,8 +1,8 @@
 /**
- * WiFi QR payload — ported from Toolbay `WifiQr.tsx` (inventory #85). Same
- * `WIFI:T:<enc>;S:<ssid>;P:<pass>;H:<hidden>;;` shape and the exact same
- * escaping of the five special characters the format reserves (`\`, `;`,
- * `,`, `:`, `"`). Toolkit changes: typed validation instead of React state.
+ * WiFi QR payload: the
+ * `WIFI:T:<enc>;S:<ssid>;P:<pass>;H:<hidden>;;` shape and escaping of the
+ * five special characters the format reserves (`\`, `;`,
+ * `,`, `:`, `"`), with typed validation.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -10,7 +10,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 export type WifiEncryption = 'WPA' | 'WEP' | 'nopass';
 
 /**
- * The format's escape rule, byte-for-byte from Toolbay: every occurrence of
+ * The format's escape rule: every occurrence of
  * `\`, `;`, `,`, `:`, or `"` is backslash-escaped. An unescaped `;` in an
  * SSID would truncate the payload and hand scanners the wrong network name —
  * this escaping is injection defence, not tidiness.

@@ -8,7 +8,7 @@ npm install @leviro/toolkit-core
 
 - **Runtimes:** Node.js ≥ 20 (ESM + CJS), evergreen browsers, edge workers. No peer dependencies required.
 - **Size:** ≤ 5 KB minified+gzipped (CI-enforced).
-- **License:** MIT. Extracted from Leviro Toolbay under owner relicensing authorization — see the repo's PROVENANCE.md.
+- **License:** MIT.
 
 ## API
 

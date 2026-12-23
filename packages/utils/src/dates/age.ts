@@ -1,13 +1,13 @@
 /**
- * Age calculator — ported from Toolbay `AgeCalculator.tsx` (inventory #35):
- * same borrow-based Y/M/D algorithm (the `new Date(y, m, 0)` trick for the
- * previous month's day count), same weeks split, same next-birthday rule
- * (this year's occurrence, or next year's if already past). Toolkit changes:
- * typed validation including the future-date rule, an injectable reference
- * date (tests and timezones need determinism — `Date.now()` in a library is
- * a flake generator), and Feb-29 birthdays clamp to Feb 28 in common years
- * (documented; the Toolbay UI let `setFullYear` silently roll Feb 29 to
- * Mar 1 in common years — this is a deliberate, tested difference).
+ * Age calculator: borrow-based Y/M/D algorithm (the `new Date(y, m, 0)`
+ * trick for the previous month's day count), weeks split, and a
+ * next-birthday rule (this year's occurrence, or next year's if already
+ * past). Typed validation including the future-date rule, an injectable
+ * reference date (tests and timezones need determinism — `Date.now()` in a
+ * library is a flake generator), and Feb-29 birthdays clamp to Feb 28 in
+ * common years (documented; letting `setFullYear` silently roll Feb 29 to
+ * Mar 1 in common years is the bug this avoids — a deliberate, tested
+ * difference).
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -15,7 +15,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 export interface AgeResult {
   years: number;
   months: number;
-  /** Weeks and days are the remainder split, like the Toolbay UI. */
+  /** Weeks and days are the remainder split. */
   weeks: number;
   days: number;
   totalDays: number;
@@ -62,7 +62,7 @@ function startOfDay(d: Date): number {
 
 /**
  * Age at `at` (default: now) of the birth date. Local-timezone calendar
- * arithmetic, matching the Toolbay tool; a birth in the future of `at` is
+ * arithmetic; a birth in the future of `at` is
  * `INVALID_INPUT`, as in the original.
  */
 export function calculateAge(birth: Date | string, at?: Date | string): AgeResult {

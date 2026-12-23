@@ -1,10 +1,7 @@
 /**
  * Arabic script and digit handling.
  *
- * Ported from Toolbay's `packages/shared/src/text-script.ts` and the
- * `TashkeelRemover` tool (see PROVENANCE.md): same regexes, same thresholds,
- * same semantics. The `removeTatweel` option mirrors the Toolbay component's
- * toggle (default off, as there).
+ * The `removeTatweel` option is a toggle (default off).
  *
  * Most "supports Arabic" bugs are not translation bugs. They were regexes:
  * `[a-z0-9]` as a word character, `\d` as a digit. Arabic text run through
@@ -102,7 +99,7 @@ export function normalizeArabic(text: string, options?: { maxChars?: number }): 
 }
 
 // Arabic diacritics: harakat, tanwin, shadda, sukun, superscript alif, Quranic
-// marks. Same range as Toolbay's TashkeelRemover, which is broader than
+// marks. The range is broader than
 // normalizeArabic's tashkeel strip on purpose: the remover's job is a clean
 // visual result, not just match equivalence.
 const TASHKEEL = /[ً-ٰٟۖ-ۭ]/g;
@@ -111,9 +108,8 @@ const TATWEEL = /ـ/g;
 /**
  * Everything a cross-script comparison needs, in one pass.
  *
- * Ported verbatim from Toolbay's `packages/shared/src/text-script.ts`
- * (normalizeArabic(normalizeDigits(text)).toLowerCase()) — the Phase-1 deferral
- * is closed; this completes the helper set that file promised.
+ * (normalizeArabic(normalizeDigits(text)).toLowerCase()) — one pass, no
+ * alphabet assumptions.
  */
 export function normalizeForMatching(text: string, options?: { maxChars?: number }): string {
   enforceCharLimit(text, options?.maxChars);
@@ -123,11 +119,10 @@ export function normalizeForMatching(text: string, options?: { maxChars?: number
 /**
  * Split text into words in a way that does not assume an alphabet.
  *
- * Verbatim port from Toolbay's `text-script.ts`. The tokeniser this replaced
- * in Toolbay used `[^a-z0-9+#.]+` as its separator, which discards every
- * Arabic character in the input — so an Arabic job description produced zero
- * keywords. `+`, `#` and `.` are kept inside tokens (hashtags, tech terms,
- * dotted identifiers) and only stripped from token edges.
+ * A `[^a-z0-9+#.]+` separator discards every Arabic character in the input —
+ * so an Arabic job description produces zero keywords. `+`, `#` and `.` are
+ * kept inside tokens (hashtags, tech terms, dotted identifiers) and only
+ * stripped from token edges.
  */
 /**
  * Strip leading/trailing dots from a token — the linear replacement for

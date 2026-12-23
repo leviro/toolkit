@@ -1,19 +1,15 @@
 /**
  * Case conversion.
  *
- * The eight conversions are a byte-for-byte port of Toolbay's
- * `CaseConverter.tsx` `conversions` map (see PROVENANCE.md): same
- * `[A-Za-z0-9]+` tokeniser, same `cap` helper, same regexes. The component
- * also offered constant/inverse/reverse/trimSpaces variants; the approved
- * toolkit scope is the eight identifier-and-prose cases listed in
- * TOOL-INVENTORY, so those four were left out.
+ * The eight conversions share one `[A-Za-z0-9]+` tokeniser, one `cap`
+ * helper, and one regex set.
  *
- * HONEST UNICODE LIMIT (inherited, not fixed): `words()` tokenises on
+ * HONEST UNICODE LIMIT (known, not fixed): `words()` tokenises on
  * `[A-Za-z0-9]+`, so camel/Pascal/snake/kebab of non-Latin text (Arabic,
  * Chinese, …) produce an EMPTY string or a string made only of the Latin
- * words inside it. This is Toolbay's behaviour and is documented rather than
- * silently changed: a caller who needs Unicode-aware casing needs a different
- * tokeniser, and swapping it in here would change every converted document.
+ * words inside it. Documented rather than silently changed: a caller who
+ * needs Unicode-aware casing needs a different tokeniser, and swapping it in
+ * here would change every converted document.
  * `title`/`sentence` use `\b`/`\w` regexes, which are Latin-biased too.
  */
 import { ToolkitError } from '@leviro/toolkit-core';

@@ -1,9 +1,9 @@
 /**
  * Safe XLSX parsing and typed XLSX generation.
  *
- * Design decision (docs/DEPENDENCY-AUDIT.md): Toolbay's spreadsheet utility
- * used `exceljs`, whose transitive `unzipper` carries a Zip Slip advisory and
- * whose package is ~1.5 MB. The approved fallback — a minimal OOXML reader and
+ * Design decision (docs/DEPENDENCY-AUDIT.md): `exceljs`'s transitive
+ * `unzipper` carries a Zip Slip advisory and its package is ~1.5 MB. The
+ * chosen path — a minimal OOXML reader and
  * writer over `fflate` (MIT, ~8 KB, no advisories) with `@leviro/toolkit-core`'s
  * central-directory guards — is what ships here. The guards are load-bearing:
  * `assertOfficeArchive` inspects the ZIP central directory (ratio, entry
@@ -12,15 +12,15 @@
  *
  * Reader scope (honest, stated rather than hidden):
  * - First worksheet by default; other sheets selectable by name or index.
- * - Cell values are coerced to strings with Toolbay's `cellToString`
+ * - Cell values are coerced to strings with `cellToString`
  *   semantics: shared/inline strings, formula cached results, booleans,
  *   numbers, and date-formatted cells converted from Excel serials to
- *   `YYYY-MM-DD` (time-of-day discarded, matching Toolbay).
+ *   `YYYY-MM-DD` (time-of-day discarded).
  * - Date detection uses `styles.xml` number formats (built-in date IDs and
  *   custom formats containing date/time tokens). Unformatted serials stay
  *   numbers — a cell with no format carries no date intent.
  * - No styles, charts, merged-cell expansion, or workbook-level formulas:
- *   this reads VALUES, which is what the extracted Toolbay tools consumed.
+ *   this reads VALUES.
  *
  * CSV is deliberately NOT re-implemented here — `@leviro/toolkit-data` owns
  * `parseCsv`/`serializeCsv` with the same formula-neutralisation contract.
@@ -258,7 +258,7 @@ function coerceCell(
 
 /**
  * Parse the first (or selected) worksheet of an XLSX file into string rows
- * keyed by header — Toolbay's `parseSpreadsheet` semantics, minus ExcelJS.
+ * keyed by header.
  *
  * Defence order: byte cap → magic/structure via `assertOfficeArchive`
  * (central-directory only; nothing is inflated) → bounded inflation →
@@ -402,7 +402,7 @@ export async function parseXlsx(
     }
 
     if (rowIndex === 1) {
-      // Header row: Toolbay semantics — trimmed names, empties skipped, the
+      // Header row: trimmed names, empties skipped, the
       // columns list keeps the FIRST position of a duplicate name while the
       // cell mapping keeps the LAST (both pinned by tests).
       for (const cell of row) {

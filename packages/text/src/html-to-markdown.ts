@@ -2,13 +2,12 @@
  * HTML → GFM Markdown (subpath `/html-to-markdown`, optional peer engine
  * `turndown`).
  *
- * The GFM table/strikethrough/task-list/highlighted-code rules are a port of
- * Toolbay's `HtmlToMarkdown.tsx` `applyGfm` (see PROVENANCE.md) — the same
- * heading-row detection (including the empty-`<thead>` tbody heuristic), the
- * same cell padding, the same alignment map, the same "keep tables without a
- * heading row as raw HTML" rule — and the same TurndownService defaults the
- * component used (`emDelimiter: '_'`, `strongDelimiter: '**'`, atx headings,
- * `-` bullets, fenced code).
+ * The GFM table/strikethrough/task-list/highlighted-code rules:
+ * heading-row detection (including the empty-`<thead>` tbody heuristic),
+ * cell padding, alignment map, and the "keep tables without a heading row as
+ * raw HTML" rule — with TurndownService defaults
+ * `emDelimiter: '_'`, `strongDelimiter: '**'`, atx headings,
+ * `-` bullets, fenced code.
  *
  * NODE / DOM NOTE (read this if you run on the server): turndown parses HTML
  * through the DOM. In a browser it uses the page's `DOMParser`; in Node it
@@ -59,8 +58,7 @@ const BULLET_MARKERS: BulletMarker[] = ['-', '*', '+'];
 const CODE_BLOCK_STYLES: CodeBlockStyle[] = ['fenced', 'indented'];
 
 // --- turndown-plugin-gfm reimplemented as pure-TS Turndown rules ---
-// (ported verbatim from Toolbay's HtmlToMarkdown.tsx; the original EJS loaded
-// turndown-plugin-gfm from a CDN, so the gfm rules live in the component.)
+// (self-contained: no CDN plugin load, the gfm rules live here.)
 
 type TurndownServiceCtor = new (
   options?: Record<string, unknown>,

@@ -2,8 +2,7 @@
  * Test helpers: fixture loading and runtime document construction.
  *
  * Runtime documents get a unique geometry per page (width = 300 + i*20) so
- * page ORDER is assertable from the output alone — the same trick
- * Toolbay's e2e merge test uses.
+ * page ORDER is assertable from the output alone.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

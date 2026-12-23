@@ -17,7 +17,7 @@
  *   surfaced in errors, so an engine log cannot blow up memory or carry
  *   control sequences into a caller's UI.
  *
- * Cancellation honesty (the Toolbay `useFfmpeg.ts` finding, ported): a
+ * Cancellation honesty: a
  * timeout never interrupts the engine by itself. Aborting (or a timeout —
  * which composes into the same signal) sends SIGTERM to the child and
  * SIGKILL after `killGraceMs` if it is still alive. The kill is asynchronous;

@@ -373,7 +373,7 @@ describe('markdownToWhatsapp — output budget', () => {
 
   it('a normal document is unaffected by the default budget', () => {
     // The heading's trailing `\s*` eats the following blank line — the
-    // pinned Toolbay heading quirk (see QUIRKS.md), identical in both pipelines.
+    // pinned heading quirk (see QUIRKS.md), identical in both pipelines.
     const out = convert('# T\n\n| A |\n|---|\n| 1 |');
     expect(out).toBe('*T*\n*Item 1*\n- A: 1');
     expect(out).toBe(legacyMarkdown('# T\n\n| A |\n|---|\n| 1 |', label));

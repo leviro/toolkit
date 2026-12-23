@@ -98,7 +98,7 @@ describe('encoding — binary/text formats', () => {
     }
   });
 
-  it('pins the hex form (space-separated bytes, like the Toolbay tool)', () => {
+  it('pins the hex form (space-separated bytes)', () => {
     expect(textToBytesFormat('ABC', 'hex')).toBe('41 42 43');
     expect(bytesFormatToText('41 42 43', 'hex')).toBe('ABC');
   });

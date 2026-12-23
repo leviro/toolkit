@@ -1,11 +1,10 @@
 /**
- * Duration between two instants — ported from Toolbay `DurationCalculator.tsx`
- * (inventory #36): same calendar-aware Y/M/D breakdown (borrowing the previous
- * month's length exactly like `diffYMD`), same remainder chain for
- * H/M/S, reversal detection. Toolkit: typed validation; DST note — inputs are
+ * Duration between two instants: calendar-aware Y/M/D breakdown (borrowing
+ * the previous month's length), remainder chain for
+ * H/M/S, reversal detection. Typed validation; DST note — inputs are
  * instants, so the breakdown is calendar arithmetic in each Date's LOCAL
  * timezone; a span crossing a DST shift counts wall-clock difference, which
- * is what the Toolbay tool showed and what users of a date tool expect.
+ * is what users of a date tool expect.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -38,7 +37,7 @@ function toDate(value: Date | string, label: string): Date {
   return d;
 }
 
-/** Calendar-aware Y/M/D difference, ported from Toolbay's `diffYMD`. */
+/** Calendar-aware Y/M/D difference. */
 function diffYMD(from: Date, to: Date): { y: number; mo: number; d: number } {
   let y = to.getFullYear() - from.getFullYear();
   let mo = to.getMonth() - from.getMonth();

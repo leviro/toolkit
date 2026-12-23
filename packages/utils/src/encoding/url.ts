@@ -1,8 +1,7 @@
 /**
- * URL encoding helpers — ported from Toolbay `UrlEncoder.tsx` (encodeURI vs
- * encodeURIComponent modes; parse failures surface as an error state).
- * Toolkit: failures are typed `MALFORMED_INPUT` instead of a UI string, and
- * query helpers are added.
+ * URL encoding helpers (encodeURI vs
+ * encodeURIComponent modes). Failures are typed `MALFORMED_INPUT`, and
+ * query helpers are included.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';

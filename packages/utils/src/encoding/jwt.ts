@@ -1,11 +1,11 @@
 /**
- * JWT decode — ported from Toolbay `JwtDecoder.tsx` (base64url decode, claim
+ * JWT decode (base64url decode, claim
  * extraction, expired/valid exp check). DECODE-ONLY, and the name and types
  * say so: **this never verifies a signature.** Anyone can produce a token
  * this module decodes happily; a decoded token is an untrusted claim list.
  *
- * Toolkit changes: `escape`/`unescape` shim replaced by the package's strict
- * base64url decode; malformed tokens are typed `MALFORMED_INPUT`; expiry is
+ * The package's strict base64url decode (no `escape`/`unescape` shim);
+ * malformed tokens are typed `MALFORMED_INPUT`; expiry is
  * reported as data (`expired: true`), never thrown on — an expired token is
  * still a well-formed token.
  */
@@ -68,7 +68,7 @@ export interface DecodedJwt {
   signature: string;
   /** Whether the token carries a non-empty signature segment. */
   signaturePresent: boolean;
-  /** `header.alg` when it is a string, else `'JWT'` (Toolbay's fallback). */
+  /** `header.alg` when it is a string, else `'JWT'`. */
   algorithm: string;
   /** `exp` claim in seconds since the epoch, when present and numeric. */
   expiresAt?: number;

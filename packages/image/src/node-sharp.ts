@@ -1,16 +1,16 @@
 /**
  * Bounded sharp decoding (opt-in, Node, NATIVE).
  *
- * Ported from Toolbay's `apps/api/src/common/image/safe-image.ts`. The
+ * `apps/api/src/common/image/safe-image.ts`. The
  * rationale is unchanged and load-bearing: an image file's size on disk says
  * nothing about what decoding it costs — a 40 KB PNG can declare 30,000×30,000
  * pixels and ask for ~3.6 GB of RAM the moment anything reads it. Every decode
  * goes through `openImage` with `limitInputPixels` (default 40 MP, the plan's
- * ceiling; Toolbay's own comment: sharp's default is generous enough to still
+ * ceiling; The load-bearing note: sharp's default is generous enough to still
  * hurt a small server) and `failOn: 'error'` — a partially decoded image is a
  * silent wrong answer, and for a paid conversion that is worse than an error.
  *
- * Toolkit changes over the Toolbay original:
+ * Toolkit changes over the naive version:
  *
  * - `sharp` is an OPTIONAL peer dependency, loaded lazily. Importing this
  *   module (or installing this package) never pulls libvips in; calling a
@@ -19,8 +19,8 @@
  *   (tests, exotic bundlers).
  * - NestJS `BadRequestException`/`RequestTimeoutException` → typed
  *   `ToolkitError` codes (`MALFORMED_INPUT`, `PIXEL_LIMIT_EXCEEDED`,
- *   `TIMEOUT`). Sharp's own pixel-limit message keeps Toolbay's detection
- *   verbatim — it reports its input ceiling by message only.
+ *   `TIMEOUT`). Sharp reports its input ceiling by message only, and that
+ *   message is what the detection keys on.
  * - NO sharp class ever appears in a public type: the handle behind
  *   `BoundedImage` is `unknown` internally, and the surface is plain data.
  */
@@ -98,7 +98,7 @@ export interface BoundedImage {
 function toToolkitError(err: unknown, what: string): ToolkitError {
   if (err instanceof ToolkitError) return err;
   const message = err instanceof Error ? err.message : String(err);
-  // Sharp reports its input ceiling by message only (Toolbay verbatim).
+  // Sharp reports its input ceiling by message only.
   if (/exceeds pixel limit/i.test(message)) {
     return new ToolkitError(
       'PIXEL_LIMIT_EXCEEDED',
@@ -193,7 +193,7 @@ export function withImageTimeout<T>(
 /**
  * Open a buffer for decoding with the input-pixel ceiling and
  * fail-on-error applied. Nothing downstream should call `sharp()` directly
- * (the Toolbay rule, preserved).
+ *.
  */
 export async function openImage(
   input: BinaryInput,
@@ -316,7 +316,7 @@ export async function openImage(
  *
  * `limitInputPixels` is enforced when pixels are read, so a hostile header is
  * caught here — before a resize allocates anything. Width/height are
- * guaranteed present on success (Toolbay's `readImageMetadata` contract).
+ * guaranteed present on success.
  */
 export async function readImageMetadata(
   input: BinaryInput,

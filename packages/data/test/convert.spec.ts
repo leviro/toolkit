@@ -8,7 +8,7 @@ const CSV_DOC = 'id,name\n1,Ali\n2,Sara\n';
 const XML_DOC =
   '<root><users><user><id>1</id><name>Ali</name></user><user><id>2</id><name>Sara</name></user></users><total>2</total></root>';
 
-describe('convertData — Toolbay DataConverter parity', () => {
+describe('convertData — round-trip pairs', () => {
   it('runs all 12 from/to pairs', () => {
     const docs: Record<'json' | 'yaml' | 'csv' | 'xml', string> = {
       json: JSON_DOC,
@@ -23,24 +23,24 @@ describe('convertData — Toolbay DataConverter parity', () => {
     }
   });
 
-  it('json → yaml matches Toolbay (js-yaml dump of the parsed value)', () => {
+  it('json → yaml is the js-yaml dump of the parsed value', () => {
     const out = convertData('{"a":1,"b":[1,2]}', 'json', 'yaml');
     expect(out).toBe('a: 1\nb:\n  - 1\n  - 2\n');
   });
 
-  it('yaml → json matches Toolbay (JSON.stringify(parsed, null, 2))', () => {
+  it('yaml → json is JSON.stringify(parsed, null, 2)', () => {
     expect(convertData('a: 1\nb: [x, y]\n', 'yaml', 'json')).toBe(
       '{\n  "a": 1,\n  "b": [\n    "x",\n    "y"\n  ]\n}',
     );
   });
 
-  it('csv → json produces the header-keyed records Toolbay produced', () => {
+  it('csv → json produces the header-keyed records', () => {
     expect(convertData(CSV_DOC, 'csv', 'json')).toBe(
       '[\n  {\n    "id": "1",\n    "name": "Ali"\n  },\n  {\n    "id": "2",\n    "name": "Sara"\n  }\n]',
     );
   });
 
-  it('json → csv uses the Toolbay serializer (union keys, stringified cells)', () => {
+  it('json → csv uses the union-keys serializer (stringified cells)', () => {
     expect(convertData('[{"a":1,"b":"x"},{"a":2}]', 'json', 'csv')).toBe('a,b\n1,x\n2,');
   });
 
@@ -51,8 +51,8 @@ describe('convertData — Toolbay DataConverter parity', () => {
     );
   });
 
-  it('json → xml builds with format:true and bare array roots like Toolbay', () => {
-    // Toolbay had no root wrapping: an array serialized as <0>, <1>… roots.
+  it('json → xml builds with format:true and bare array roots', () => {
+    // No root wrapping: an array serializes as <0>, <1>… roots.
     expect(convertData('[{"a":1},{"a":2}]', 'json', 'xml')).toBe(
       '<0>\n  <a>1</a>\n</0>\n<1>\n  <a>2</a>\n</1>\n',
     );

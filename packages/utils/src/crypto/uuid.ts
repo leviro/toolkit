@@ -1,7 +1,6 @@
 /**
- * UUID v4 generator — logic ported from Toolbay `UuidGenerator.tsx` (same
- * count cap of 500, same uppercase / braces / no-dash format toggles, 122-bit
- * entropy per the shared constant). Toolkit changes: typed validation, and a
+ * UUID v4 generator: count cap of 500, uppercase / braces / no-dash format
+ * toggles, 122-bit entropy per the shared constant. Typed validation, and a
  * `crypto.getRandomValues` fallback for hosts where `crypto.randomUUID` is
  * missing (it is not in every worker/edge runtime).
  */
@@ -22,7 +21,7 @@ export interface UuidFormatOptions {
 }
 
 /**
- * Toolkit divergence from Toolbay's silent clamp
+ * No silent clamp
  * (`Math.max(1, Math.min(500, Number(count) || 1))`): a caller who asks for
  * 5000 UUIDs gets a typed INVALID_INPUT, not a quietly smaller list. A bulk
  * API that shrinks its own answer is how rate limits get missed.
@@ -69,7 +68,7 @@ export function generateUuid(options: UuidFormatOptions = {}): string {
 }
 
 /**
- * `count` UUID v4 strings (Toolbay's bulk mode, capped at 500).
+ * `count` UUID v4 strings.
  * Each carries exactly ${UUID_V4_ENTROPY_BITS} bits of entropy — 122, not 128.
  */
 export function generateUuids(options: UuidFormatOptions & { count?: number } = {}): string[] {

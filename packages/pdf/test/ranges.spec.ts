@@ -57,10 +57,10 @@ describe('parsePageRanges — strict (default): accurate validation', () => {
   });
 });
 
-describe('parsePageRanges — tolerant: Toolbay byte-parity (quirks pinned)', () => {
+describe('parsePageRanges — tolerant: byte-parity (reference-pinned) (quirks pinned)', () => {
   const t = { strict: false } as const;
 
-  it('matches Toolbay on well-formed specs', () => {
+  it('parses well-formed specs', () => {
     expect(parsePageRanges('1,3-5,8', { pageCount: 10, ...t })).toEqual([0, 2, 3, 4, 7]);
     expect(parsePageRanges('1:3', { pageCount: 10, ...t })).toEqual([0, 1, 2]);
   });
@@ -82,14 +82,14 @@ describe('parsePageRanges — tolerant: Toolbay byte-parity (quirks pinned)', ()
   });
 
   it('QUIRK: maxIndices truncates mid-range and may return maxIndices+1 entries', () => {
-    // Toolbay's check is `> limit`, so a range that crosses the cap yields
+    // The check is `> limit`, so a range that crosses the cap yields
     // limit+1 indices. Reproduced deliberately; strict mode does not have it.
     const result = parsePageRanges('1-100', { pageCount: 100, maxIndices: 10, ...t });
     expect(result.length).toBe(11);
     expect(result[10]).toBe(10);
   });
 
-  it("a mixed spec keeps Toolbay's skip-and-continue flow", () => {
+  it('a mixed spec keeps the skip-and-continue flow', () => {
     expect(parsePageRanges('2,abc,4-6,99', { pageCount: 10, ...t })).toEqual([1, 3, 4, 5]);
   });
 });

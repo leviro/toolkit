@@ -1,10 +1,9 @@
 /**
- * Base64 encode/decode — ported from Toolbay `Base64.tsx` (its convert
- * function is the classic `btoa(unescape(encodeURIComponent(text)))` pair).
- * Toolkit replaces the deprecated `unescape`/`escape` shim with explicit
- * `TextEncoder`/`TextDecoder`, makes decoding STRICT (invalid characters,
+ * Base64 encode/decode over explicit
+ * `TextEncoder`/`TextDecoder` (no deprecated `unescape`/`escape` shim), with
+ * STRICT decoding (invalid characters,
  * invalid padding, and invalid UTF-8 output are typed `MALFORMED_INPUT`,
- * not silently tolerated), and adds a url-safe variant and byte input.
+ * not silently tolerated), a url-safe variant, and byte input.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';

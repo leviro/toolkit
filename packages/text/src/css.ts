@@ -1,11 +1,10 @@
 /**
  * CSS minifier and beautifier.
  *
- * Both functions are faithful ports of Toolbay's `CssMinifier.tsx`
- * (see PROVENANCE.md): the same regex chain for minify, the same character
- * walk for beautify, byte-identical output on ordinary CSS.
+ * A regex chain for minify and a character walk for beautify; byte-identical
+ * output on ordinary CSS.
  *
- * KNOWN EDGE CASES (inherited — the component is regex-based and says so):
+ * KNOWN EDGE CASES (regex-based, stated):
  * - Strings are NOT string-aware: a `content: "a;b"`, a `content: "/*"` or a
  *   data-URI containing `;}` is treated as CSS and mangled (comment strip can
  *   eat a `/*` inside a string; `;}` removal can eat inside one; `calc(a;b)`
@@ -13,7 +12,7 @@
  * - Unterminated `/*` comments are kept (the lazy comment regex needs a
  *   closing star-slash).
  * - Beautify does not understand at-rule payloads either; it indents by
- *   braces and breaks at semicolons, which is what the component does.
+ *   braces and breaks at semicolons.
  * These are documented, not fixed: fixing them means a real CSS parser, and
  * changing the output here would silently change every minified stylesheet
  * produced by callers that ported the component.

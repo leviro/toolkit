@@ -1,8 +1,7 @@
 /**
- * Browser media-tier limits — ported from Toolbay's
- * `apps/web/src/lib/ffmpeg/limits.ts` (provenance recorded in PROVENANCE.md).
+ * Browser media-tier limits.
  *
- * The reasoning is Toolbay's and worth keeping: a single-threaded ffmpeg WASM
+ * The reasoning worth keeping: a single-threaded ffmpeg WASM
  * core runs inside the tab, so the ceiling is the browser's own WASM heap, and
  * hitting it is not a graceful failure — the tab is killed, which on mobile
  * Safari reads as the page reloading itself after the user waited minutes. The

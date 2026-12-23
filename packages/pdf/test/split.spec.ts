@@ -27,12 +27,12 @@ describe('splitPdf — ranges (extract)', () => {
     });
   });
 
-  it('tolerant mode reproduces Toolbay: skips junk, errors only on empty selection', async () => {
+  it('tolerant mode: skips junk, errors only on empty selection', async () => {
     const doc = await makeOrderDoc(6);
     const out = await splitPdf(doc, { ranges: 'abc,2-3', tolerant: true });
     expect(await pageWidths(out)).toEqual([320, 340]);
     await expect(splitPdf(doc, { ranges: 'abc', tolerant: true })).rejects.toMatchObject({
-      code: 'INVALID_INPUT', // Toolbay 400s at the edge; the toolkit surfaces the empty selection.
+      code: 'INVALID_INPUT', // a legacy 400 at the HTTP edge; the toolkit surfaces the empty selection.
     });
   });
 
@@ -102,7 +102,7 @@ describe('splitPdf — guard rails', () => {
   });
 
   it('enforces the hard page budget even when tolerant truncation would exceed it', async () => {
-    // REGRESSION (acceptance): tolerant mode reproduces Toolbay's mid-range
+    // REGRESSION (acceptance): tolerant mode reproduces the mid-range
     // truncation quirk, which can return maxIndices + 1 indices. splitPdf
     // passes limits.maxPages as maxIndices, so an overlapping spec whose
     // expansion crosses the cap (10 pages + 1 duplicate = 11) would hand the

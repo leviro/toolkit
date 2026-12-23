@@ -1,7 +1,6 @@
 /**
- * Body calculators — BMI and TDEE, the two health numbers Toolbay shipped
- * (BodyMassIndex, TdeeCalculator). The formulas are the published ones;
- * what this file adds is typed validation, honest range limits (a BMI of
+ * Body calculators — BMI and TDEE. The formulas are the published ones;
+ * this file adds typed validation, honest range limits (a BMI of
  * 999 is a typo, not a measurement), and the disclaimer these numbers
  * carry: they are population estimates, not medical advice.
  */
@@ -23,7 +22,7 @@ export interface BmiOptions {
 }
 
 /**
- * BMI = kg / m². Metric input (the Toolbay tool's unit), with an imperial
+ * BMI = kg / m². Metric input, with an imperial
  * convenience: `imperial: true` reads weight in pounds and height in inches.
  * WHO categories: <18.5 / 18.5–25 / 25–30 / ≥30.
  */
@@ -78,8 +77,8 @@ export interface TdeeOptions {
   precision?: number;
 }
 
-/** Mifflin-St Jeor BMR (the current standard; Toolbay used Harris-Benedict,
- *  which overestimates by ~5% on average — a deliberate, documented change). */
+/** Mifflin-St Jeor BMR (the current standard; Harris-Benedict, common
+ *  elsewhere, overestimates by ~5% on average — a deliberate choice). */
 const ACTIVITY_FACTORS: Record<TdeeActivity, number> = {
   sedentary: 1.2,
   light: 1.375,

@@ -1,16 +1,14 @@
 # @leviro/toolkit-video
 
 Zero-UI video toolkit for Browser + Node: **pure FFmpeg argument builders**
-(mute, trim, convert) with whitelist validation, **browser media-tier limits**
-ported from Toolbay, and two engine-injected runners — `/node-ffmpeg`
+(mute, trim, convert) with whitelist validation, **browser media-tier
+limits**, and two engine-injected runners — `/node-ffmpeg`
 (external FFmpeg binary, `spawn` with `shell: false`, never a shell) and
 `/browser-ffmpeg` (wrapper around a caller-supplied `@ffmpeg/ffmpeg` instance
 with self-hosted core URLs). **No FFmpeg binary and no GPL WASM core ship
 with or install alongside this package.**
 
-Extracted from Leviro Toolbay under the owner relicensing authorization
-recorded in [PROVENANCE.md](../../PROVENANCE.md). Part of the
-[Leviro Toolkit](../../README.md).
+Part of the [Leviro Toolkit](../../README.md).
 
 ## Install
 
@@ -38,14 +36,14 @@ import { manifest } from '@leviro/toolkit-video/manifest';
 ## Builders (pure — no I/O, spawns nothing)
 
 ```ts
-// Toolbay MuteVideo parity: ['-i', in, '-an', '-c:v', 'copy', out].
+// Stream-copy mute: ['-i', in, '-an', '-c:v', 'copy', out].
 muteVideo();
 
 // Re-encode by default (frame-accurate). copy:true accepts keyframe-snapped
 // cuts — video stream-copy snaps to keyframes, which can be a second away.
 trimVideo({ startSec: 2, endSec: 10 });
 
-// Toolbay VideoConverter parity: mp4 → libx264 veryfast + CRF table + aac +
+// Convert: mp4 → libx264 veryfast + CRF table + aac +
 // +faststart; webm → libvpx-vp9 CRF mode (-b:v 0 -crf N -cpu-used 5
 // -row-mt 1) + libopus. Quality tiers: high/medium/low → CRF 20/26/32 (mp4),
 // 28/34/40 (webm).
@@ -87,7 +85,7 @@ caller strings; `inputExt`/`outputExt` validated to `/^[A-Za-z0-9]{1,5}$/`;
 input size checked before the temp write, output size before the read; stderr
 capped at 64 KB with a control-character-stripped tail in errors.
 
-Cancellation honesty (the Toolbay `useFfmpeg.ts` finding): a timeout never
+Cancellation honesty: a timeout never
 interrupts the engine by itself. Abort (and timeout — it composes into the
 same signal) sends SIGTERM, then SIGKILL after `killGraceMs` (default 2 s).
 The kill is asynchronous; the promise settles when the process has exited.
@@ -109,7 +107,7 @@ const runner = createBrowserFfmpegRunner({
 });
 ```
 
-The wrapper adds what Toolbay's `useFfmpeg` learned the hard way: token/
+The wrapper adds hard-won guards: token/
 extension validation, runner-generated virtual-FS names, input/output caps
 checked before the work / before the read (exceeding a WASM heap does not
 fail gracefully — it kills the tab), and cancellation by `terminate()` — the
@@ -118,7 +116,7 @@ instance is not reusable**; the next run pays the load cost again.
 
 ### Media tiers
 
-`mediaTier(hints)` / `maxInputBytes(hints)` — Toolbay's numbers, verbatim:
+`mediaTier(hints)` / `maxInputBytes(hints)`:
 250 MB desktop (`full`), 75 MB phones/low-memory (`reduced`), 0 without
 WebAssembly (`unsupported`). `deviceMemoryGb` absence means "unknown", never
 "plenty" — it only ever lowers the limit.
@@ -139,7 +137,6 @@ runner or per call.
   against a real FFmpeg binary in the test suite (skipped when none exists).
 - Single-threaded WASM core: no SharedArrayBuffer, no COOP/COEP needed —
   but also no multi-core speed.
-- `avi`/`mkv`/`mov` containers are not in the convert whitelist (Toolbay
-  shipped mp4/webm only); stream-copy operations preserve any input
+- `avi`/`mkv`/`mov` containers are not in the convert whitelist; stream-copy operations preserve any input
   container the engine can read.
 - Android: unverified until real-device evidence exists.

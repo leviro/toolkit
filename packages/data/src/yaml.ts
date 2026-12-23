@@ -1,8 +1,8 @@
 /**
- * YAML parsing and dumping via js-yaml, with Toolbay's exact resolution
+ * YAML parsing and dumping via js-yaml, with js-yaml-4.x resolution
  * semantics restored.
  *
- * Toolbay ran js-yaml 4.3.0, whose default `load` schema included merge keys
+ * js-yaml 4.3.0's default `load` schema included merge keys
  * (`<<`), timestamps (→ `Date`), `!!binary`, omap/pairs. js-yaml 5.x dropped
  * them from the default schema; the explicit schema below restores the 4.x
  * behaviour byte-for-byte (16/16 parity corpus — see docs/DEPENDENCY-AUDIT.md,
@@ -36,7 +36,7 @@ import {
   stripBom,
 } from './limits.js';
 
-/** js-yaml v5 default + Toolbay-4.x resolution semantics (merge, Date, binary, omap/pairs). */
+/** js-yaml v5 default + 4.x resolution semantics (merge, Date, binary, omap/pairs). */
 const PARITY_SCHEMA = CORE_SCHEMA.withTags(mergeTag, timestampTag, binaryTag, omapTag, pairsTag);
 
 export interface ParseYamlOptions {

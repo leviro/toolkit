@@ -3,8 +3,8 @@
  * instance (optional peer, never imported or bundled by this package).
  *
  * The caller owns the engine setup: they install `@ffmpeg/ffmpeg`, create the
- * instance, and point it at SELF-HOSTED core URLs (no CDN — Toolbay's
- * zero-CDN rule; the core is GPL-2.0, so the caller satisfies those
+ * instance, and point it at SELF-HOSTED core URLs (no CDN — the zero-CDN
+ * rule; the core is GPL-2.0, so the caller satisfies those
  * obligations, not this MIT package). The single-threaded core needs no
  * SharedArrayBuffer, so no COOP/COEP headers are required.
  *
@@ -211,8 +211,7 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
 }
 
 /**
- * Read what this browser will tell us about the device (Toolbay's
- * `readDeviceHints`, ported). Safe to call during render; every field is
+ * Read what this browser will tell us about the device. Safe to call during render; every field is
  * optional because most browsers withhold most of them. DOM-only — this is
  * why it lives in the browser subpath and the root entry stays DOM-free.
  */

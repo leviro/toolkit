@@ -36,15 +36,15 @@ export const VIDEO_QUALITIES = ['high', 'medium', 'low'] as const;
 export type VideoQuality = (typeof VIDEO_QUALITIES)[number];
 
 /**
- * Toolbay's VideoConverter CRF tables, verbatim: mp4 {high:20, medium:26,
- * low:32}, webm {high:28, medium:34, low:40}.
+ * CRF tables: mp4 {high:20, medium:26, low:32},
+ * webm {high:28, medium:34, low:40}.
  */
 const CRF: Record<VideoFormat, Record<VideoQuality, string>> = {
   mp4: { high: '20', medium: '26', low: '32' },
   webm: { high: '28', medium: '34', low: '40' },
 };
 
-/** Toolbay's per-format default audio bitrates. */
+/** Per-format default audio bitrates. */
 const DEFAULT_AUDIO_BITRATE: Record<VideoFormat, string> = { mp4: '128k', webm: '96k' };
 
 function requireOptions(value: unknown, fn: string): asserts value is object {
@@ -115,8 +115,7 @@ export interface MuteVideoOptions {
 }
 
 /**
- * Remove the audio track, copying the video stream (Toolbay `MuteVideo`
- * parity: `['-i', in, '-an', '-c:v', 'copy', out]`). Fast and lossless; the
+ * Remove the audio track, copying the video stream. Fast and lossless; the
  * output container is the input's, so a runner falls back to `inputExt`.
  */
 export function muteVideo(options: MuteVideoOptions = {}): FfmpegPlan {
@@ -142,8 +141,8 @@ export interface TrimVideoOptions {
 }
 
 /**
- * Trim video. Default: re-encode (frame-accurate) to mp4/H.264 with
- * Toolbay's veryfast preset and medium-quality CRF.
+ * Trim video. Default: re-encode (frame-accurate) to mp4/H.264 with the
+ * veryfast preset and medium-quality CRF.
  */
 export function trimVideo(options: TrimVideoOptions): FfmpegPlan {
   requireOptions(options, 'trimVideo');
@@ -183,7 +182,7 @@ export function trimVideo(options: TrimVideoOptions): FfmpegPlan {
 export interface ConvertVideoOptions {
   /** Target container: 'mp4' (H.264/AAC) or 'webm' (VP9/Opus). Required. */
   format: string;
-  /** CRF quality tier; default 'medium' (Toolbay's default). */
+  /** CRF quality tier; default 'medium'. */
   quality?: string;
   /**
    * Downscale so the height is at most this many pixels (width scales
@@ -193,7 +192,7 @@ export interface ConvertVideoOptions {
   /**
    * Override the video bitrate (kbps). Setting this switches the video
    * encoder to average-bitrate mode and replaces the CRF quality tier —
-   * for webm that means `-b:v Nk` instead of Toolbay's CRF mode `-b:v 0`.
+   * for webm that means `-b:v Nk` instead of the CRF mode `-b:v 0`.
    */
   videoBitrateKbps?: number;
   /** Audio bitrate in kbps. Defaults per format: mp4 128k, webm 96k. */
@@ -201,7 +200,7 @@ export interface ConvertVideoOptions {
 }
 
 /**
- * The video/audio encode tail, Toolbay `VideoConverter` parity:
+ * The video/audio encode tail:
  * mp4 → libx264 veryfast + CRF table + aac + `-movflags +faststart`;
  * webm → libvpx-vp9 CRF mode (`-b:v 0 -crf N -cpu-used 5 -row-mt 1`) +
  * libopus.
@@ -217,7 +216,7 @@ function videoTail(
 ): string[] {
   const args: string[] = [];
   if (options.maxHeightPx !== undefined) {
-    // Toolbay's filter, with the height re-serialized from a validated
+    // The scale filter, with the height re-serialized from a validated
     // integer — the only characters this can contribute are digits.
     args.push('-vf', `scale=-2:'min(${num(assertMaxHeightPx(options.maxHeightPx))},ih)'`);
   }

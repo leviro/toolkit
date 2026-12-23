@@ -6,9 +6,7 @@ PDF text generation** with caller-provided fonts. Pure functions, one binary
 contract (`Uint8Array` in, `Uint8Array` out), typed `ToolkitError`s,
 resource budgets on every entry point.
 
-Extracted from Leviro Toolbay under the owner relicensing authorization
-recorded in [PROVENANCE.md](../../PROVENANCE.md). Part of the
-[Leviro Toolkit](../../README.md).
+Part of the [Leviro Toolkit](../../README.md).
 
 ## Install
 
@@ -47,7 +45,7 @@ bomb ratio, entry caps, Zip Slip paths, ZIP64 — nothing is inflated until the
 directory passes) → bounded inflation → row/cell/column budgets charged while
 building. A spreadsheet bomb costs one rejected request.
 
-Value semantics (Toolbay parity): shared/inline strings, formula **cached
+Value semantics: shared/inline strings, formula **cached
 results**, booleans, numbers, and date-formatted cells as `YYYY-MM-DD`
 (time-of-day discarded). Date detection reads `styles.xml` number formats.
 
@@ -82,7 +80,7 @@ Output is deterministic (fixed ZIP timestamps) and round-trips through
 ```ts
 import { generatePdfText } from '@leviro/toolkit-documents/pdf-text';
 
-// WinAnsi-only text needs NO font bytes (Helvetica path — parity with Toolbay):
+// WinAnsi-only text needs NO font bytes (Helvetica path):
 await generatePdfText({ title: 'Invoice', blocks: 'Hello world.' });
 
 // Arabic/Cyrillic/CJK requires caller-provided TTF bytes:
@@ -93,10 +91,8 @@ await generatePdfText({
 });
 ```
 
-- **No font ships with this package.** The caller supplies font bytes —
-  a deliberate deviation from Toolbay (which bundled OFL-1.1 Tajawal),
-  recorded in FINAL-STATUS.md, so no font obligations travel with the
-  package. Pick any TTF with the glyphs you need (Tajawal, Noto Naskh
+- **No font ships with this package.** The caller supplies font bytes,
+  so no font obligations travel with the package. Pick any TTF with the glyphs you need (Tajawal, Noto Naskh
   Arabic, Amiri, …).
 - Non-WinAnsi text without font bytes fails with `ENGINE_MISSING` — the
   toolkit never degrades text to `?` like a spent-quota renderer would.
@@ -104,7 +100,7 @@ await generatePdfText({
   page breaks, A4/Letter.
 - Text is drawn in **logical order, unshaped**: the embedded font's
   OpenType shaping (via fontkit) lays Arabic out right-to-left. Hand-rolled
-  bidi would apply it twice — a measured Toolbay finding, preserved here.
+  bidi would apply it twice (measured).
 - Known limit: pdf-lib does no bidi reordering _between runs_; a line mixing
   an Arabic phrase and a Latin phrase may order those runs naively.
 
@@ -127,6 +123,6 @@ All failures are `ToolkitError` with stable codes: `INVALID_INPUT`,
 - XLSX: values only; date detection covers built-in + custom date formats;
   no style/chart/merge support; one generated worksheet per call.
 - PDF: verification is structural (embedded-font part present, document
-  re-parses) — the toolkit ships no rasteriser for Toolbay-style ink
-  counting; ink verification belongs to consumers with one.
+  re-parses) — the toolkit ships no rasteriser for ink counting; ink
+  verification belongs to consumers with one.
 - Android: unverified until real-device evidence exists.

@@ -1,11 +1,10 @@
 /**
  * Decompression limits and container validation for ZIP-based formats.
  *
- * Ported from Toolbay's `apps/api/src/common/upload/archive-limits.ts`
- * (see PROVENANCE.md): NestJS `BadRequestException` replaced with typed
- * `ToolkitError` codes, Node `Buffer` reads replaced with `DataView`, and
- * `toString('utf8')` replaced with `TextDecoder`. The defense logic is
- * unchanged and load-bearing:
+ * No framework exceptions and no Node `Buffer` in the public path: failures
+ * are typed `ToolkitError` codes, reads are `DataView`, and
+ * `toString('utf8')` is `TextDecoder`. The defense logic is
+ * load-bearing:
  *
  * DOCX and XLSX are ZIP archives, so every byte cap upstream is a cap on the
  * *compressed* size. A 40 KB file can hold a gigabyte of zeroes, and the cost

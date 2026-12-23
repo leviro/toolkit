@@ -1,10 +1,9 @@
 /**
- * Hijri (Umm al-Qura) ↔ Gregorian conversion — logic ported from Toolbay
- * `HijriConverter.tsx` (inventory #50): the `Intl` umalqura formatter and the
- * estimate-and-search `fromHijri`. Toolkit changes: typed validation, a real
+ * Hijri (Umm al-Qura) ↔ Gregorian conversion: the `Intl` umalqura formatter
+ * and the estimate-and-search `fromHijri`. Typed validation, a real
  * failure mode when the search does not converge (`LIMIT_EXCEEDED` instead of
- * silently returning the last guess), and the ICU-version caveat moved from
- * the inventory's risk column into the README.
+ * silently returning the last guess), and the ICU-version caveat documented
+ * in the README.
  *
  * ICU sensitivity (documented): Umm al-Qura dates come from the runtime's ICU
  * calendar data. Different ICU versions can disagree by ±1 day around month
@@ -21,7 +20,7 @@ export interface HijriDate {
   day: number;
 }
 
-/** Search cap for the reverse conversion (Toolbay used the same 2000). */
+/** Search cap for the reverse conversion. */
 const SEARCH_CAP = 2000;
 
 function umalquraFormatter(): Intl.DateTimeFormat {

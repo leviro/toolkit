@@ -1,9 +1,7 @@
 Leviro Toolkit
 Copyright 2026 Abdelrhman Diab
 
-This product includes software developed as part of the Leviro Toolkit,
-extracted from the Leviro Toolbay repository (https://github.com/Abdodiab2005/leviro-toolbay)
-under written owner relicensing authorization recorded in PROVENANCE.md.
+This product includes software developed as part of the Leviro Toolkit.
 
 The full third-party notice record (js-yaml MIT, argparse PSF-2.0,
 fast-xml-parser closure MIT incl. the upstream-verified @nodable/entities,

@@ -96,7 +96,7 @@ describe('parseExif — happy paths', () => {
   });
 });
 
-describe('parseExif — adversarial inputs (the Toolbay bounds bugs, closed)', () => {
+describe('parseExif — adversarial inputs', () => {
   it('non-JPEG input is UNSUPPORTED_FORMAT, not a deep MALFORMED_INPUT', async () => {
     expect(await codeOf(() => parseExif(fakePng()))).toBe('UNSUPPORTED_FORMAT');
     expect(await codeOf(() => parseExif(Uint8Array.of()))).toBe('UNSUPPORTED_FORMAT');

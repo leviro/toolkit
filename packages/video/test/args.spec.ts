@@ -13,7 +13,7 @@ function expectSafeArgs(args: readonly string[]): void {
 }
 
 describe('muteVideo', () => {
-  it('matches Toolbay MuteVideo exactly', () => {
+  it('stream-copies the video and drops the audio', () => {
     const plan = muteVideo();
     expect(plan.args).toEqual(['-i', INPUT_TOKEN, '-an', '-c:v', 'copy', OUTPUT_TOKEN]);
     expectSafeArgs(plan.args);
@@ -54,7 +54,7 @@ describe('trimVideo', () => {
     expect(plan.args).not.toContain('libx264');
   });
 
-  it('quality maps to Toolbay CRF tables', () => {
+  it('quality maps to the CRF tables', () => {
     expect(
       trimVideo({ startSec: 0, durationSec: 1, format: 'mp4', quality: 'high' }).args,
     ).toContain('20');
@@ -99,7 +99,7 @@ describe('convertVideo', () => {
     }
   });
 
-  it('mp4 flow matches Toolbay VideoConverter (veryfast + CRF + aac + faststart)', () => {
+  it('mp4 flow (veryfast + CRF + aac + faststart)', () => {
     const plan = convertVideo({ format: 'mp4', quality: 'medium' });
     expect(plan.args).toEqual([
       '-i',
@@ -121,7 +121,7 @@ describe('convertVideo', () => {
     expectSafeArgs(plan.args);
   });
 
-  it('webm flow matches Toolbay (vp9 CRF mode + cpu-used + row-mt + opus 96k)', () => {
+  it('webm flow (vp9 CRF mode + cpu-used + row-mt + opus 96k)', () => {
     const plan = convertVideo({ format: 'webm' });
     expect(plan.args).toEqual([
       '-i',

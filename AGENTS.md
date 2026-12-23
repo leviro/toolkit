@@ -23,9 +23,8 @@ as `@leviro/toolkit-*` (MIT). Phase 0: only `packages/core` exists.
 4. **Byte-limit checks happen BEFORE allocation/copy** (`toUint8Array` checks
    declared size first; ZIP inspection reads the central directory, never
    decompresses).
-5. **ZIP guards are load-bearing security code** ported from Toolbay's
-   `archive-limits.ts`. The ratio check is the one a byte cap cannot make.
-   Do not "simplify" it.
+5. **ZIP guards are load-bearing security code.** The ratio check is the one
+   a byte cap cannot make. Do not "simplify" it.
 6. **Fixtures are generated, never committed as opaque blobs.**
    `fixtures/adversarial/generate.mjs` is the deterministic source.
 7. **No network, no fs, no timers-without-signal, no i18n strings** in pure
@@ -80,18 +79,10 @@ Every package follows `docs/DEPENDENCY-POLICY.md` and
 - Biome (`pnpm lint`), single quotes, 2-space indent, 100 col.
 - TypeScript strict + `NodeNext`; relative imports in `src` carry `.js`
   extensions (ESM-correct source).
-- Comments explain _why_ (threats, traps), not _what_. Ported files keep the
-  original's load-bearing rationale comments.
-
-## Provenance
-
-Extracted-from-Toolbay files are listed in `PROVENANCE.md` with source path,
-baseline commit, and every transformation applied. Adding an extracted file
-without a provenance entry fails review.
+- Comments explain _why_ (threats, traps), not _what_, and keep the
+  load-bearing rationale for security-relevant choices.
 
 ## Release
 
 Changesets. Publishing happens only from GitHub Actions with npm OIDC
-Trusted Publishing + provenance, and only with explicit owner approval of the
-gate recorded in the planning pack (`docs/toolkit-plan/DECISIONS.md` in the
-leviro-toolbay repo).
+Trusted Publishing + provenance, and only with explicit owner approval.

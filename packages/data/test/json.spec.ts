@@ -2,9 +2,9 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import { describe, expect, it } from 'vitest';
 import { formatJson, jsonToTypeScript, validateJson } from '../src/json.js';
 
-describe('formatJson — Toolbay JsonFormatter parity', () => {
+describe('formatJson — format/minify', () => {
   it('pretty-prints with 2-space indent by default', () => {
-    // Toolbay: JSON.parse(input) then JSON.stringify(parsed, null, 2)
+    // JSON.parse(input) then JSON.stringify(parsed, null, 2)
     expect(formatJson('{"a":1,"b":[1,2]}')).toBe('{\n  "a": 1,\n  "b": [\n    1,\n    2\n  ]\n}');
   });
 
@@ -26,7 +26,7 @@ describe('formatJson — Toolbay JsonFormatter parity', () => {
     expect(JSON.parse(formatJson(input))).toEqual(JSON.parse(input));
   });
 
-  it('accepts a bare scalar document like Toolbay (JSON.parse allows it)', () => {
+  it('accepts a bare scalar document (JSON.parse allows it)', () => {
     expect(formatJson('42')).toBe('42');
     expect(formatJson('"hi"')).toBe('"hi"');
     expect(formatJson('null')).toBe('null');
@@ -48,7 +48,7 @@ describe('formatJson — Toolbay JsonFormatter parity', () => {
     }
   });
 
-  it('strips a leading BOM (toolkit fix — Toolbay folded it into the parse)', () => {
+  it('strips a leading BOM (otherwise it folds into the parse)', () => {
     expect(formatJson('\uFEFF{"a":1}', { minify: true })).toBe('{"a":1}');
   });
 
@@ -62,7 +62,7 @@ describe('formatJson — Toolbay JsonFormatter parity', () => {
   });
 });
 
-describe('formatJson — limits Toolbay never had', () => {
+describe('formatJson — limits', () => {
   it('enforces the input budget', () => {
     expect(() => formatJson(`"${'x'.repeat(200)}"`, { limits: { maxInputChars: 100 } })).toThrow(
       /exceeds the limit/,
@@ -114,9 +114,9 @@ describe('validateJson', () => {
   });
 });
 
-describe('jsonToTypeScript — Toolbay JsonToTypescript parity', () => {
+describe('jsonToTypeScript — interface generation', () => {
   it('generates interfaces for a nested object with arrays', () => {
-    // Toolbay: users array → singular("users")="user" → pascal → User
+    // users array → singular("users")="user" → pascal → User
     const out = jsonToTypeScript('{"users":[{"id":1,"name":"x"}],"count":3,"ok":true}');
     expect(out).toContain('export interface User {\n  id: number;\n  name: string;\n}');
     expect(out).toContain(

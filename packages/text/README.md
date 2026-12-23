@@ -11,7 +11,7 @@ npm install turndown      # HTML → Markdown
 
 - **Runtimes:** Node.js ≥ 20 (ESM + CJS), evergreen browsers, edge workers.
 - **Size:** ≤ 15 kB minified+gzipped for the root entry (CI-enforced; currently ~9 kB).
-- **License:** MIT. Extracted from Leviro Toolbay under owner relicensing authorization — see the repo's PROVENANCE.md.
+- **License:** MIT.
 
 ## Subpath map
 
@@ -43,13 +43,13 @@ convertCase('hello world', 'title'); // 'Hello World'
 convertCase('hello world foo_bar', 'camel'); // 'helloWorldFooBar'
 ```
 
-Inherited Toolbay quirk (documented, not fixed): the identifier cases tokenise
-on `[A-Za-z0-9]+`, so Arabic/Chinese input converts to the Latin words inside
+Known quirk (documented, not fixed): the identifier cases tokenise on
+`[A-Za-z0-9]+`, so Arabic/Chinese input converts to the Latin words inside
 it (or `''`).
 
 ### `transformLines(text, options?)`
 
-trim → case → strip-empty → dedupe → sort → number, with Toolbay's defaults
+trim → case → strip-empty → dedupe → sort → number, with the defaults
 (dedupe/trim/removeEmpty on, sort/case off) and comparators (`localeCompare`
 asc/desc, `length` for `len`, reverse).
 
@@ -60,9 +60,8 @@ transformLines('  b  \na\nb\n\n', { sort: 'asc', numberLines: true });
 
 ### `francoToArabic(text)` / `arabicToFranco(text)`
 
-Heuristic Franco-Arab (Arabizi) transliteration, ported from Toolbay's
-`FrancoArab.tsx`: same digram table, same numerals (3=ع, 5=خ, 7=ح…), same
-tashkeel strip on the Arabic→Franco direction.
+Heuristic Franco-Arab (Arabizi) transliteration: digram table, numerals
+(3=ع, 5=خ, 7=ح…), and tashkeel strip on the Arabic→Franco direction.
 
 ```ts
 francoToArabic('3ayza'); // 'عايزا'-class output
@@ -71,7 +70,7 @@ arabicToFranco('شمس'); // 'shms'
 
 ### `diffLines(left, right, options?)`
 
-O(N×M) LCS table (port of Toolbay's `DiffChecker.tsx`, flat `Int32Array`).
+O(N×M) LCS table (flat `Int32Array`).
 Rows are `{ type: 'same' | 'add' | 'remove', text }`. **Memory knob:**
 `limits.maxLinesPerSide` (default 2 000 ≈ 16 MB of table); raising it costs
 quadratically by you, never silently.
@@ -99,26 +98,25 @@ when `all: false` replaces only the first.
 
 ### `minifySql` / `formatSql(sql, options?)`
 
-Tokenizer port of Toolbay's `SqlFormatter.tsx`: string literals and comments
+Tokenizer-based: string literals and comments
 survive `formatSql` untouched; `minifySql` (Toolkit-new) drops comments and
 collapses whitespace without rewriting any SQL. Dialect-agnostic.
 
 ### `minifyCss` / `beautifyCss(css, options?)`
 
-Regex-chain minifier and brace-walking beautifier ported from Toolbay's
-`CssMinifier.tsx`. **Not string-aware** — a `;}` inside a `content:"…"` string
+Regex-chain minifier and brace-walking beautifier. **Not string-aware** — a `;}` inside a `content:"…"` string
 is eaten (documented quirk; fixing it means a real CSS parser).
 
 ### `morseEncode` / `morseDecode(text, options?)`
 
-Toolbay's map and separators (`/` words), forgiving in both directions:
+Standard map and separators (`/` words), forgiving in both directions:
 unmappable characters are dropped silently. Arabic has no Morse representation.
 
 ### `buildSeoMetaTags(data, options?)`
 
-Primary + Open Graph + Twitter `<head>` snippet in Toolbay's layout.
-**Security fix vs Toolbay:** every interpolated field is HTML-escaped — the
-component emitted raw values, so a hostile page title became live script.
+Primary + Open Graph + Twitter `<head>` snippet.
+**Security:** every interpolated field is HTML-escaped — raw values would
+let a hostile page title become live script.
 
 ### `fancyText(text, style, options?)`
 
@@ -163,7 +161,7 @@ await htmlToMarkdown('<h1>Hi</h1><ul><li>a</li></ul>'); // '# Hi\n\n-   a'
 ```
 
 GFM tables become pipe tables **only when they have a heading row** (a
-table without one stays raw HTML — Toolbay's rule). Strikethrough, task lists
+table without one stays raw HTML). Strikethrough, task lists
 and highlighted code blocks included. On Node the parser is turndown's own
 bundled domino; in a stripped environment pass `options.domParser` (any
 DOMParser-compatible object) and the parsing is fully yours. Without the
@@ -264,4 +262,4 @@ with proposed fixes in [QUIRKS.md](./QUIRKS.md).
 
 ## Development
 
-See the repository README. Package scripts: `build` (tsup dual ESM/CJS), `test` (Vitest, incl. the regression suite ported from Toolbay's `markdown-whatsapp.test.mjs`), `size`, `lint:pack`.
+See the repository README. Package scripts: `build` (tsup dual ESM/CJS), `test` (Vitest, incl. the 31-case markdown→WhatsApp regression suite), `size`, `lint:pack`.

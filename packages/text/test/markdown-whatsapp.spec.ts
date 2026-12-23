@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { markdownToWhatsapp } from '../src/markdown-whatsapp.js';
 
 /**
- * Regression suite ported from Toolbay's `scripts/markdown-whatsapp.test.mjs`
- * (31 executable cases; its two Toolbay-UI-wiring cases — component source
- * scan and next-intl message check — do not apply to a pure package).
- * Expected outputs are the literals Toolbay's suite pins, so any behavioral
- * drift in the port shows up here as a diff.
+ * Regression suite: 31 executable cases pinning the pipeline's output.
+ * Expected outputs are pinned literals, so any behavioral
+ * drift shows up here as a diff.
  */
 
 const label = (n: number) => `Item ${n}`;
@@ -186,8 +184,9 @@ describe('markdownToWhatsapp — everything outside tables is unchanged', () => 
       '',
       '> quoted',
     ].join('\n');
-    // The two blank lines that disappear are pre-existing Toolbay pipeline
-    // quirks, pinned here so a future rule change is a diff, not a surprise.
+    // The two blank lines that disappear are pre-existing pipeline
+    // quirks (QUIRKS.md #1/#2), pinned here so a future rule change is a
+    // diff, not a surprise.
     expect(convert(md)).toBe(
       [
         '*Title*',
@@ -216,7 +215,7 @@ describe('markdownToWhatsapp — Toolkit additions', () => {
 
   it('links collapse to bare URLs; angle-bracket autolinks are stripped as HTML', () => {
     expect(convert('See [docs](https://example.com) now')).toBe('See https://example.com now');
-    // Toolbay pipeline order, pinned: the HTML-tag strip (step 2) runs before
+    // Pipeline order, pinned: the HTML-tag strip (step 2) runs before
     // the autolink rule (step 4), so `<https://x>` is removed as a tag and the
     // line goes empty. WhatsApp auto-links bare URLs anyway; consumers who
     // want the URL preserved should not wrap it in angle brackets.

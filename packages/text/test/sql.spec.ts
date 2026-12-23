@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('formatSql (Toolbay SqlFormatter parity)', () => {
+describe('formatSql', () => {
   it('puts clauses on their own lines and uppercases keywords', () => {
     expect(formatSql('select a,b from t where x=1')).toBe('SELECT a,\nb\nFROM t\nWHERE x=1');
   });

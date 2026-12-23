@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { dumpYaml, parseYaml } from '../src/yaml.js';
 
 /**
- * Parity corpus: every expectation below is the output Toolbay produced with
- * js-yaml 4.3.0 defaults (verified byte-identical against js-yaml 5.6.1 with
- * the parity schema — see docs/DEPENDENCY-AUDIT.md).
+ * Parity corpus: every expectation below is the js-yaml 4.3.0-defaults
+ * output (verified byte-identical against js-yaml 5.6.1 with the parity
+ * schema — see docs/DEPENDENCY-AUDIT.md).
  */
-describe('parseYaml — Toolbay (js-yaml 4.x) resolution parity', () => {
+describe('parseYaml — js-yaml 4.x resolution parity', () => {
   it('resolves timestamps to Date objects', () => {
     const value = parseYaml('d: 2026-12-23') as { d: Date };
     expect(value.d).toBeInstanceOf(Date);
@@ -16,7 +16,7 @@ describe('parseYaml — Toolbay (js-yaml 4.x) resolution parity', () => {
     expect(dt.d.toISOString()).toBe('2026-12-23T10:00:00.000Z');
   });
 
-  it('resolves YAML 1.1 booleans the Toolbay way: true/false only, yes/no/on are strings', () => {
+  it('resolves YAML 1.1 booleans the 4.x way: true/false only, yes/no/on are strings', () => {
     expect(parseYaml('a: true\nb: false')).toEqual({ a: true, b: false });
     expect(parseYaml('a: yes\nb: no\nc: on\nd: off')).toEqual({
       a: 'yes',
@@ -64,7 +64,7 @@ describe('parseYaml — Toolbay (js-yaml 4.x) resolution parity', () => {
   });
 
   it('duplicate keys: rejected (js-yaml 4+/5 default)', () => {
-    // Toolbay ran js-yaml 4.3.0, which made duplicated mapping keys an error;
+    // js-yaml 4.3.0 made duplicated mapping keys an error;
     // 5.6.1 keeps that behaviour.
     try {
       parseYaml('a: 1\na: 2');
@@ -102,12 +102,12 @@ describe('parseYaml — Toolbay (js-yaml 4.x) resolution parity', () => {
     }
   });
 
-  it('rejects !!js tags (safe schema, same as Toolbay)', () => {
+  it('rejects !!js tags (safe schema)', () => {
     expect(() => parseYaml('a: !!js/function "function(){return 1}"')).toThrow();
   });
 });
 
-describe('parseYaml — alias/billion-laughs defense (Toolbay had none)', () => {
+describe('parseYaml — alias/billion-laughs defense', () => {
   // Each level doubles the previous: a 24-level bomb is ~2 KB of input that
   // expands to 2^25 nodes — far past the default 5M node budget.
   const bomb = (levels: number) => {
@@ -178,7 +178,7 @@ describe('dumpYaml', () => {
     expect(parseYaml(dumpYaml(parseYaml(doc)))).toEqual(parseYaml(doc));
   });
 
-  it('dumps Dates as YAML timestamps (Toolbay parity)', () => {
+  it('dumps Dates as YAML timestamps', () => {
     expect(dumpYaml({ d: new Date('2026-12-23T00:00:00Z') })).toContain('2026-12-23');
   });
 

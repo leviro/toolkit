@@ -1,6 +1,5 @@
 /**
- * Text ↔ binary/hex/decimal byte strings (Toolbay `BinaryText.tsx`,
- * inventory #34). Same per-byte encodings and the same whitespace-separated
+ * Text ↔ binary/hex/decimal byte strings. Same per-byte encodings and the same whitespace-separated
  * format; Toolkit makes invalid groups and out-of-range bytes typed
  * `MALFORMED_INPUT` instead of a boolean flag, and decodes UTF-8 strictly.
  */

@@ -22,25 +22,25 @@ describe('organizePdf', () => {
     expect(await pageWidths(out)).toEqual([300, 320, 340]);
   });
 
-  it('rotates a page by 90 (geometry composes as Toolbay does)', async () => {
+  it('rotates a page by 90 (geometry composes on the stored rotation)', async () => {
     const doc = await makeOrderDoc(1);
     const out = await organizePdf(doc, { order: [0], rotations: { 0: 90 } });
     const info = await inspectPdf(out);
     expect(info.pages?.[0]?.rotation).toBe(90);
     // Stored width/height are unchanged; rotation is a page attribute
-    // (Toolbay parity: setRotation on the copied page).
+    //.
     expect(info.pages?.[0]?.width).toBe(300);
   });
 
-  it('composes rotation on top of the stored rotation (Toolbay formula)', async () => {
+  it('composes rotation on top of the stored rotation', async () => {
     // Source page already rotated 90; +270 → (90+270)%360 = 0.
     const doc = await makeOrderDoc(1, 90);
     const out = await organizePdf(doc, { order: [0], rotations: { 0: 270 } });
     expect(await pageRotations(out)).toEqual([0]);
   });
 
-  it('normalizes rotation outside 0..359 (toolkit fix over Toolbay)', async () => {
-    // Toolbay's (angle + delta + 360) % 360 breaks for delta < -360;
+  it('normalizes rotation outside 0..359 (toolkit fix)', async () => {
+    // A plain (angle + delta + 360) % 360 breaks for delta < -360;
     // the toolkit's ((x % 360) + 360) % 360 stays correct.
     const doc = await makeOrderDoc(1);
     const out = await organizePdf(doc, { order: [0], rotations: { 0: 450 } });

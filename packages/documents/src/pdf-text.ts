@@ -1,41 +1,39 @@
 /**
  * Unicode-capable PDF text generation with CALLER-PROVIDED font bytes.
  *
- * Port of Toolbay's `apps/api/src/common/pdf/pdf-fonts.ts` font-selection
- * logic, re-based for the toolkit's contract: instead of reading bundled font
- * files off disk, the caller supplies TTF bytes (Toolbay's product bundled
- * Tajawal; the toolkit ships NO font assets — a conservative packaging
- * decision recorded in FINAL-STATUS, so no OFL obligations travel with this
- * package and consumers pick their own typeface).
+ * Font-selection logic built for the toolkit's contract: instead of reading
+ * bundled font files off disk, the caller supplies TTF bytes. The toolkit
+ * ships NO font assets — a conservative packaging decision recorded in
+ * FINAL-STATUS, so no OFL obligations travel with this package and consumers
+ * pick their own typeface.
  *
- * The three load-bearing facts from the Toolbay implementation are preserved
- * verbatim in spirit (and in the comments where they matter):
+ * Three load-bearing facts (and in the comments where they matter):
  *
  * - Standard fonts stay the default: a document with nothing outside WinAnsi
  *   draws with Helvetica exactly as before — no font bytes needed, no output
  *   gets heavier for a feature it does not use.
  * - Non-WinAnsi text (Arabic, Cyrillic, CJK, smart quotes) requires an
  *   embedded Unicode font. The toolkit FAILS LOUDLY (`ENGINE_MISSING`) when
- *   such a document is generated without font bytes — Toolbay's `?`
- *   substitution existed because its quota was already spent by the time the
- *   page rendered; a library can and should refuse instead of degrading.
+ *   such a document is generated without font bytes — a `?` substitution
+ *   degrades silently; a library can and should refuse instead.
  * - Text is drawn in logical order, unshaped and unreordered: fontkit applies
  *   the font's OpenType shaping and lays Arabic out right-to-left. Hand-rolled
- *   reshaping or bidi reordering does it twice (measured in Toolbay against a
- *   real browser rendering: 0.08 vs 0.83 column-ink agreement).
+ *   reshaping or bidi reordering does it twice (measured against a real
+ *   browser rendering: 0.08 vs 0.83 column-ink agreement).
  *
  * Known limit, stated rather than hidden: pdf-lib does no bidirectional
  * reordering BETWEEN runs, so a line mixing an Arabic phrase and a Latin
  * phrase may order those two runs naively. Pure Arabic, and Arabic with
  * numbers or a single Latin token, are correct.
  *
- * Verification honesty: Toolbay proved its subset embedding by rasterising
+ * Verification honesty: subset embedding is provable only by rasterising
  * pages and counting ink (some fonts — Amiri, Noto Naskh — subset to blank
  * pages while producing valid bytes). The toolkit has no rasteriser, so the
  * tests here verify structure (font part embedded, subset present, document
- * re-parses, text extractable at the object level) and use the SAME font
- * family Toolbay ink-verified (Tajawal) as the fixture. Full ink verification
- * belongs to a consumer with a rasteriser; documented, not pretended.
+ * re-parses, text extractable at the object level) and use Tajawal — a
+ * family verified to subset correctly — as the fixture. Full ink
+ * verification belongs to a consumer with a rasteriser; documented, not
+ * pretended.
  */
 import { type BinaryInput, ToolkitError, throwIfAborted, toUint8Array } from '@leviro/toolkit-core';
 import fontkit from '@pdf-lib/fontkit';
@@ -72,8 +70,8 @@ export interface GeneratePdfTextOptions {
   /**
    * Caller-provided TTF bytes for Unicode text. Required (ENGINE_MISSING)
    * only when the document contains non-WinAnsi characters; ignored for
-   * WinAnsi-only documents, which use Helvetica (parity with Toolbay: the
-   * standard fonts stay the default). `bold` falls back to `regular` when
+   * WinAnsi-only documents, which use Helvetica (the standard fonts stay
+   * the default). `bold` falls back to `regular` when
    * absent.
    */
   fonts?: { regular?: Uint8Array; bold?: Uint8Array };
@@ -168,7 +166,7 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
   let regularFont: Awaited<ReturnType<PDFDocument['embedFont']>>;
   let boldFont: Awaited<ReturnType<PDFDocument['embedFont']>>;
   if (!needsUnicode) {
-    // Standard fonts stay the default — parity with Toolbay, and no font
+    // Standard fonts stay the default, and no font
     // bytes are needed for WinAnsi-only content.
     regularFont = await pdf.embedFont(StandardFonts.Helvetica);
     boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
