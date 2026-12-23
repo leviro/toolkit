@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T13:25:06.748Z",
+    "timestamp": "2026-12-23T20:10:37.735Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "31a593edd376b39cfc33d31b290f1f40a09bdb24d7dd88f5700b2cf3668cb56e"
+        "value": "c99ecd21728193dd31fb9013d6c88bf068ca1ac3eb469e3653a28e992a63804e"
       },
       {
         "name": "leviro:workspace",
@@ -592,6 +592,54 @@
         {
           "name": "leviro:classification",
           "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@ffmpeg/ffmpeg@0.12.15",
+      "name": "@ffmpeg/ffmpeg",
+      "version": "0.12.15",
+      "purl": "pkg:npm/@ffmpeg/ffmpeg@0.12.15",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@ffmpeg/types@0.12.4",
+      "name": "@ffmpeg/types",
+      "version": "0.12.4",
+      "purl": "pkg:npm/@ffmpeg/types@0.12.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "runtime"
         },
         {
           "name": "leviro:direct",
