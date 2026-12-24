@@ -78,9 +78,8 @@ Record the answers in `docs/DEPENDENCY-AUDIT.md` before adoption:
 
 ## 4. Package-level rules
 
-- `@leviro/toolkit-core` stays at **zero runtime dependencies** (invariant 1
-  in AGENTS.md). Verified by `pnpm --filter @leviro/toolkit-core list --prod
-  --depth 0`.
+- `@leviro/toolkit-core` stays at **zero runtime dependencies**.
+  Verified by `pnpm --filter @leviro/toolkit-core list --prod --depth 0`.
 - Heavy/platform-specific engines (sharp, pdfjs-dist, FFmpeg, exceljs) never
   enter a default entry. Opt-in subpath or injected runner only.
 - Runtime deps are declared in `dependencies`, never leaked from

@@ -70,8 +70,7 @@ try {
   for (const name of packageNames) {
     const match = tarballs.find((f) => f.startsWith(`leviro-toolkit-${name}-`));
     if (!match) {
-      console.error(`android-smoke: FAIL (tarball for ${name} not found — run pnpm build first)`);
-      process.exit(1);
+      throw new Error(`tarball for ${name} not found — run pnpm build first`);
     }
     tgz.push(join(packDir, match));
   }

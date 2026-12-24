@@ -51,6 +51,7 @@ jobs:
       - run: pnpm test:pack
       - run: pnpm test:consumer
       - run: pnpm test:compliance
+      - run: node --test scripts/pack-compliance.test.mjs
       - run: pnpm test:sea
         env:
           REQUIRE_SEA: "1"

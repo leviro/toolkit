@@ -6,7 +6,7 @@ New package `@leviro/toolkit-documents` 0.1.0: safe XLSX parsing
 (central-directory bomb/Zip-Slip guards before any inflation,
 `cellToString` value semantics incl. formula cached results and
 date-serial conversion), typed XLSX generation over fflate with default
-formula neutralisation (the fflate + minimal-OOXML path the plan approved in
+formula neutralisation (the fflate + minimal-OOXML path chosen in
 place of exceljs, whose transitive unzipper carries a Zip Slip advisory),
 and Unicode/Arabic-capable PDF text generation (generatePdfText) with
 CALLER-PROVIDED TTF font bytes — Helvetica for WinAnsi-only documents

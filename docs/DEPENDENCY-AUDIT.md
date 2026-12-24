@@ -14,7 +14,7 @@ the GitHub Advisory Database and `npm audit`.
 ### `@leviro/toolkit-core` — zero dependencies
 
 Verified: `pnpm --filter @leviro/toolkit-core list --prod --depth 0` → no
-dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
+dependencies (the repository's zero-dependency invariant). Nothing to audit.
 
 ### `@leviro/toolkit-text` — one dependency
 
@@ -26,7 +26,7 @@ dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
 | SPDX                       | MIT                                                                                            |
 | License source             | `LICENSE` at repo root                                                                         |
 | Purpose/necessity          | Shared error contract (`ToolkitError`) + binary/ZIP guards. In-house; no external alternative. |
-| Alternatives               | Duplicating the contract per package (breaks `instanceof` across packages — rejected, PD-01).  |
+| Alternatives               | Duplicating the contract per package (breaks `instanceof` across packages — rejected).         |
 | Redistribution obligations | None beyond repo MIT license.                                                                  |
 | Security findings          | None.                                                                                          |
 | Status                     | **Approved**                                                                                   |
@@ -177,10 +177,9 @@ in DEPENDENCY-POLICY §2.
 | Hand-rolled YAML subset           | Rejected. Would not cover merge keys, tag resolution, or the block-scalar chomping rules js-yaml users rely on; differential-testing a new parser against js-yaml is more work than shipping js-yaml.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | js-yaml `4.3.3`                   | Rejected in favor of 5.6.1. Both are security-patched (GHSA-5p4m-2wfm-xmqj and GHSA-2883-xcg3-v3hh affect `<4.3.2`); 5.6.1 is the actively maintained line (latest, updated 2026-12-19) while 4.x is tagged legacy. Resolution parity verified byte-identical on a 16-case corpus with `CORE_SCHEMA.withTags(mergeTag, timestampTag, binaryTag, omapTag, pairsTag)`.                                                                                                                                                                                                                                             |
 
-**Version choice vs the planning pack:** QUALITY-SECURITY.md targeted
-`js-yaml@^4.3.3` (written 2026-12-22, when 4.3.3 was the patched line).
-5.6.1 satisfies the same intent (patched, maintained, MIT) with better
-evidence; the deviation is recorded here.
+**Version choice:** `js-yaml@^4.3.3` was the initially targeted line when
+4.3.3 was the patched release. 5.6.1 satisfies the same intent (patched,
+maintained, MIT) with better evidence; the choice is recorded here.
 
 **Redistribution obligations:** MIT notice retained in
 `THIRD_PARTY_NOTICES.md`.
@@ -221,8 +220,8 @@ attack surface we must defend — and no track record); `sax` (MIT, event-level,
 we'd rebuild the object model anyway); `@rgrove/parse-xml` (MIT, stale).
 Rejected for the reasons above.
 
-**Version choice vs the planning pack:** QUALITY-SECURITY.md targeted
-`fast-xml-parser@^5.12.1` — met exactly. GHSA-474x-hrwr-fgx4 (quadratic
+**Version choice:** `fast-xml-parser@^5.12.1` was targeted and is met
+exactly. GHSA-474x-hrwr-fgx4 (quadratic
 scanner DoS, `<=5.11.2`) and GHSA-7cfw-w2rf-f3jc (moderate, `<=5.12.0`) are
 patched at 5.12.1. `npm audit`: 0 vulnerabilities.
 
@@ -391,18 +390,18 @@ dev-only, no advisories at those versions within the audited set.
 
 ## 3. Explicitly rejected / prohibited (standing)
 
-| Package                            | License              | Reason                                                                                                                                                                                                                                                                                          |
-| ---------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ffmpeg/core`                     | GPL-2.0-or-later     | Copyleft. Consumer-injected only (PD-04).                                                                                                                                                                                                                                                       |
-| `ffmpeg-static`                    | GPL-3.0-or-later     | Copyleft + stale binary.                                                                                                                                                                                                                                                                        |
-| `mupdf`                            | AGPL-3.0-or-later    | Strong network copyleft. Permanently out.                                                                                                                                                                                                                                                       |
-| `crypto-js@4.2.0`                  | MIT but **archived** | Replacement trigger (PD-06): WebCrypto + pure-TS MD5.                                                                                                                                                                                                                                           |
-| `papaparse` / `csv-parse` / `papa` | MIT                  | Not adopted: a hand-rolled CSV state machine (~40 lines) needs no dependency (DEPENDENCY-POLICY §2).                                                                                                                                                                                            |
-| `exceljs`                          | MIT                  | **Rejected for `@leviro/toolkit-documents`** (final, 2026-12-23): transitive `unzipper` carries a Zip Slip advisory class and the package adds ~1.5 MB. Replaced by `fflate` + a minimal OOXML reader/writer behind the core `assertOfficeArchive` guards — the fallback the plan pre-approved. |
+| Package                            | License              | Reason                                                                                                                                                                                                                                                                             |
+| ---------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ffmpeg/core`                     | GPL-2.0-or-later     | Copyleft. Consumer-injected only.                                                                                                                                                                                                                                                  |
+| `ffmpeg-static`                    | GPL-3.0-or-later     | Copyleft + stale binary.                                                                                                                                                                                                                                                           |
+| `mupdf`                            | AGPL-3.0-or-later    | Strong network copyleft. Permanently out.                                                                                                                                                                                                                                          |
+| `crypto-js@4.2.0`                  | MIT but **archived** | Replacement trigger: WebCrypto + pure-TS MD5.                                                                                                                                                                                                                                      |
+| `papaparse` / `csv-parse` / `papa` | MIT                  | Not adopted: a hand-rolled CSV state machine (~40 lines) needs no dependency (DEPENDENCY-POLICY §2).                                                                                                                                                                               |
+| `exceljs`                          | MIT                  | **Rejected for `@leviro/toolkit-documents`** (final, 2026-12-23): transitive `unzipper` carries a Zip Slip advisory class and the package adds ~1.5 MB. Replaced by `fflate` + a minimal OOXML reader/writer behind the core `assertOfficeArchive` guards — the approved fallback. |
 
 ## 4. Standing re-audit triggers
 
 - New high+ advisory on any resolved version → re-audit, patch or swap.
-- Upstream archived/unmaintained → replacement evaluation (PD-06 pattern).
+- Upstream archived/unmaintained → replacement evaluation.
 - License change upstream → re-verify files, update this record.
 - New package adopted → full §1-style record before merge.

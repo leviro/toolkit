@@ -58,6 +58,7 @@ jobs:
       - run: pnpm test:pack
       - run: pnpm test:consumer
       - run: pnpm test:compliance
+      - run: node --test scripts/pack-compliance.test.mjs
       - run: pnpm test:docker
         env:
           REQUIRE_DOCKER: "1"

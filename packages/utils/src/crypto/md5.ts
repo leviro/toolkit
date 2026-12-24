@@ -5,7 +5,8 @@
  * deliberately does not implement MD5, so the only ways to keep MD5 (a
  * legacy-compatibility hash, NOT a security primitive) without dragging in
  * a hashing dependency are `@noble/hashes` or ~100 lines of arithmetic
- * here. The plan approved the hand-written implementation; this is it.
+ * here. This module takes the small hand-written route and verifies it
+ * against the RFC 1321 vectors plus node:crypto.
  *
  * Honest framing, repeated in the README: MD5 is collision-broken. Use it for
  * checksums and legacy interop, never for signatures or passwords.

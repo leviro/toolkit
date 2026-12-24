@@ -33,6 +33,49 @@ const ROOT = resolve(import.meta.dirname, '..');
 const PACKAGES_DIR = join(ROOT, 'packages');
 
 /**
+ * Internal markers that must never appear in a published tarball: internal
+ * product names, private planning IDs/document names, agent instructions, or
+ * local machine paths. Kept deliberately explicit and narrow so ordinary
+ * technical uses of the word "plan" (for example an FFmpeg argument plan)
+ * remain valid.
+ */
+export const INTERNAL_ARTIFACT_RULES = [
+  { name: 'internal product name', pattern: /\blevix\b/i },
+  { name: 'private plan identifier', pattern: /\b(?:PD|H|M)-\d{1,3}\b|\bG\d+-\d+\b/ },
+  {
+    name: 'internal planning document',
+    pattern: /QUALITY-SECURITY|PACKAGE-MATRIX|DECISIONS\.md|planning pack|the plan approved/i,
+  },
+  { name: 'agent instruction reference', pattern: /AGENTS\.md|plan\.md/i },
+  { name: 'local machine path', pattern: /\/home\/[A-Za-z0-9_.-]+|\/tmp\/opencode/ },
+];
+
+function walkFiles(dir, base = dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full, base));
+    else if (entry.isFile()) out.push(full);
+  }
+  return out;
+}
+
+/** Scan an extracted package tree for internal-reference markers. */
+export function findInternalArtifactLeaks(packageRoot) {
+  const leaks = [];
+  for (const file of walkFiles(packageRoot)) {
+    const content = readFileSync(file, 'utf8');
+    const rel = file.slice(packageRoot.length + 1);
+    for (const rule of INTERNAL_ARTIFACT_RULES) {
+      if (rule.pattern.test(content)) {
+        leaks.push(`${rel}: ${rule.name}`);
+      }
+    }
+  }
+  return leaks;
+}
+
+/**
  * Exact attribution + license-text markers each package's shipped
  * THIRD_PARTY_NOTICES.md must carry. Keyed by package name; the markers are
  * strings that appear verbatim in the notices (copyright lines, license
@@ -291,6 +334,9 @@ function main() {
       for (const msg of checkTarballCompliance({ pkg, listing, noticesContent })) {
         fail(msg);
       }
+      for (const leak of findInternalArtifactLeaks(join(extractDir, 'package'))) {
+        fail(`${pkg.name}: tarball contains internal reference (${leak})`);
+      }
     }
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -301,7 +347,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    '\npack compliance: PASS (tarballs carry LICENSE/README; third-party bundles/deps carry exact attributions)',
+    '\npack compliance: PASS (tarballs carry LICENSE/README; third-party bundles/deps carry exact attributions; no internal references)',
   );
 }
 

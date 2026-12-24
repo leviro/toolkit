@@ -15,7 +15,7 @@
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "typecheck": "pnpm -r --filter \"./packages/*\" typecheck",
-    "verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm test:report && pnpm test:manifest && node scripts/license-check.mjs && node --test scripts/license-check.test.mjs && node --test scripts/sbom.test.mjs && node --test scripts/test-report.test.mjs && node --test scripts/publish-gate.test.mjs && node scripts/sbom.mjs --check && pnpm test:consumer && pnpm test:browser && pnpm test:pack && pnpm test:compliance",
+    "verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm test:report && pnpm test:manifest && node scripts/license-check.mjs && node --test scripts/license-check.test.mjs && node --test scripts/sbom.test.mjs && node --test scripts/test-report.test.mjs && node --test scripts/publish-gate.test.mjs && node scripts/sbom.mjs --check && pnpm test:consumer && pnpm test:browser && pnpm test:pack && pnpm test:compliance && node --test scripts/pack-compliance.test.mjs",
     "audit": "pnpm audit --audit-level=high",
     "licenses": "node scripts/license-check.mjs",
     "sbom": "node scripts/sbom.mjs",

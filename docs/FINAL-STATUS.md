@@ -60,7 +60,8 @@ bundled or loaded at default/manifest import time.
   rotation/mirror, transparency/JPEG matte, budgets/abort), PDF pipeline, and
   PDF.js worker text extraction/rendering.
 - Package gates + pack compliance — 9 tarballs carry LICENSE/README and
-  required notices with exact attribution markers: PASS.
+  required notices with exact attribution markers, and contain no
+  internal-reference markers: PASS.
 - Node SEA — all nine packed tarballs bundled to CJS and run inside a real
   Node single executable: PASS locally. Docker (`node:24-slim` install and
   cross-package checks) runs in CI with `REQUIRE_DOCKER=1`; it is skipped
