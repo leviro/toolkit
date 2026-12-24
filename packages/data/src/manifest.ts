@@ -9,7 +9,7 @@
 import type { ToolDescriptor } from '@leviro/toolkit-core';
 
 const PACKAGE = '@leviro/toolkit-data';
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const ALL_RUNTIMES: ToolDescriptor['runtimes'] = ['browser', 'node', 'worker', 'edge'];
 
 const LIMITS_SCHEMA = {
