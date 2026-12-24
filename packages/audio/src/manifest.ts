@@ -14,6 +14,7 @@ export const manifest: ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser', 'node', 'worker'],
     pure: true,
+    defaultLimits: { maxSeconds: 86_400 },
     inputSchema: {
       type: 'object',
       required: ['startSec'],
@@ -89,3 +90,5 @@ export const manifest: ToolDescriptor[] = [
     },
   },
 ];
+
+export default manifest;

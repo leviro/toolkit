@@ -1,7 +1,14 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/json.ts', 'src/csv.ts', 'src/yaml.ts', 'src/xml.ts'],
+  entry: [
+    'src/index.ts',
+    'src/json.ts',
+    'src/csv.ts',
+    'src/yaml.ts',
+    'src/xml.ts',
+    'src/manifest.ts',
+  ],
   format: ['esm', 'cjs'],
   dts: true,
   sourcemap: true,

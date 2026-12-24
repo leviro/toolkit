@@ -78,6 +78,17 @@
       },
       "default": "./dist/xml.mjs"
     },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.ts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      },
+      "default": "./dist/manifest.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -86,6 +97,7 @@
     "csv",
     "yaml",
     "xml",
+    "manifest",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "README.md"
@@ -133,6 +145,12 @@
       "path": "dist/xml.mjs",
       "gzip": true,
       "limit": "30 kB"
+    },
+    {
+      "name": "manifest subpath (gzip)",
+      "path": "dist/manifest.mjs",
+      "gzip": true,
+      "limit": "4 kB"
     }
   ],
   "devDependencies": {
