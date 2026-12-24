@@ -32,11 +32,16 @@ jobs:
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm test:report
       - run: pnpm --filter @leviro/toolkit-core size
       - run: pnpm audit --audit-level=high
       - run: node scripts/license-check.mjs
-      - run: node scripts/sbom.mjs --check
+      - run: node --test scripts/license-check.test.mjs
+      - run: pnpm test:manifest
+      - run: node --test scripts/sbom.test.mjs
+      - run: pnpm sbom:check
+      - run: node --test scripts/test-report.test.mjs
+      - run: node --test scripts/publish-gate.test.mjs
 
   packaging:
     runs-on: ubuntu-latest
@@ -54,7 +59,11 @@ jobs:
       - run: pnpm test:consumer
       - run: pnpm test:compliance
       - run: pnpm test:docker
+        env:
+          REQUIRE_DOCKER: "1"
       - run: pnpm test:sea
+        env:
+          REQUIRE_SEA: "1"
 
   browser:
     runs-on: ubuntu-latest
@@ -70,6 +79,8 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: node scripts/browser-smoke.mjs
+        env:
+          REQUIRE_BROWSER: "1"
 
   real-ffmpeg:
     runs-on: ubuntu-latest
