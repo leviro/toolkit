@@ -2,11 +2,11 @@
 /**
  * Docker verification for the packed artifacts.
  *
- * Installs the packed @leviro/toolkit-pdf tarballs into a clean
- * `node:<version>-slim` container and runs the full binary pipeline
- * (inspect → merge → split → organize) against a real fixture — proving
- * the published shape works in a pristine Linux runtime with nothing from
- * the workspace present.
+ * Installs the packed @leviro/toolkit-core, @leviro/toolkit-image and
+ * @leviro/toolkit-pdf tarballs into a clean `node:<version>-slim` container
+ * and runs the full binary pipeline (inspect → merge → split → organize)
+ * against a real fixture — proving the published shape works in a pristine
+ * Linux runtime with nothing from the workspace present.
  *
  * Requires a working Docker daemon. Exit codes: 0 = pass, 1 = failure,
  * 2 = skipped (no daemon — e.g. restricted local sandboxes; CI runners
@@ -33,8 +33,9 @@ const packDir = mkdtempSync(join(tmpdir(), 'toolkit-docker-pack-'));
 sh('pnpm', ['-r', 'pack', '--pack-destination', packDir], { cwd: ROOT, stdio: 'pipe' });
 const tarballs = readdirSync(packDir).filter((f) => f.endsWith('.tgz'));
 const coreTgz = tarballs.find((f) => f.startsWith('leviro-toolkit-core-'));
+const imageTgz = tarballs.find((f) => f.startsWith('leviro-toolkit-image-'));
 const pdfTgz = tarballs.find((f) => f.startsWith('leviro-toolkit-pdf-'));
-if (!coreTgz || !pdfTgz) {
+if (!coreTgz || !imageTgz || !pdfTgz) {
   console.error('docker-verify: FAIL (tarballs not found — run pnpm build first)');
   process.exit(1);
 }
@@ -42,6 +43,7 @@ if (!coreTgz || !pdfTgz) {
 const work = mkdtempSync(join(tmpdir(), 'toolkit-docker-'));
 try {
   copyFileSync(join(packDir, coreTgz), join(work, 'core.tgz'));
+  copyFileSync(join(packDir, imageTgz), join(work, 'image.tgz'));
   copyFileSync(join(packDir, pdfTgz), join(work, 'pdf.tgz'));
   copyFileSync(
     join(ROOT, 'packages', 'pdf', 'test', 'fixtures', 'native.pdf'),
@@ -88,7 +90,7 @@ console.log('docker check OK');
       NODE_IMAGE,
       'sh',
       '-c',
-      'mkdir -p /tmp/app && cp /work/core.tgz /work/pdf.tgz /work/native.pdf /work/package.json /work/check.mjs /tmp/app/ && cd /tmp/app && npm install --no-audit --no-fund --loglevel=error ./core.tgz ./pdf.tgz && node check.mjs',
+      'mkdir -p /tmp/app && cp /work/core.tgz /work/image.tgz /work/pdf.tgz /work/native.pdf /work/package.json /work/check.mjs /tmp/app/ && cd /tmp/app && npm install --no-audit --no-fund --loglevel=error ./core.tgz ./image.tgz ./pdf.tgz && node check.mjs',
     ],
     { stdio: 'pipe' },
   );

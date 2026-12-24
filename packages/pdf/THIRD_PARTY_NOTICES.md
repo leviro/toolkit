@@ -11,6 +11,19 @@ full record in `THIRD_PARTY_NOTICES.md`).
 Licenses were verified against the license files of the exact installed
 versions on 2026-12-23; evidence: `docs/DEPENDENCY-AUDIT.md`.
 
+## Optional peer dependencies — NOT bundled
+
+- `pdfjs-dist` (Apache-2.0) is an **optional peer dependency** used only by the
+  `./browser-render` and `./text-extract` subpaths. It is never inlined into
+  this package's `dist` bundle or shipped in its tarball; a consumer that
+  opts in installs it separately and its license files travel with that
+  installation.
+- `sharp` (Apache-2.0) is an **optional peer dependency** of the workspace
+  package `@leviro/toolkit-image`, reached lazily only through that package's
+  `./node-sharp` subpath when a caller requests resizing/format conversion.
+  Neither `sharp` nor its platform-specific libvips binaries (LGPL-3.0) are
+  dependencies, bundled code, or installed by this package.
+
 ## Bundled components — exact attribution
 
 | Package                   | Version | License          | Copyright (per the installed license file)                   |

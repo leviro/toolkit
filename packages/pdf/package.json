@@ -1,10 +1,10 @@
 {
   "name": "@leviro/toolkit-pdf",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "description": "Zero-UI PDF toolkit: merge, split, organize (reorder/rotate), inspect, and validated page-range parsing on pdf-lib. Consistent Uint8Array binary API, Browser + Node, explicit byte/page/output limits, typed handling of encrypted and malformed inputs, honest progress and cancellation. No native dependencies, no remote services.",
+  "description": "Zero-UI PDF toolkit: merge, split, organize (reorder/rotate), inspect, validated page-range parsing, bounded image-to-PDF assembly (jpegForPdf, rasterWithinBudget, imagesToPdf), and opt-in browser page rendering (/browser-render) and text extraction (/text-extract) on pdfjs-dist. Consistent Uint8Array binary API, Browser + Node.",
   "keywords": [
     "leviro",
     "toolkit",
@@ -13,7 +13,10 @@
     "split",
     "organize",
     "inspect",
-    "page-ranges"
+    "page-ranges",
+    "images-to-pdf",
+    "pdf-to-png",
+    "pdf-text"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -32,10 +35,47 @@
         "default": "./dist/index.cjs"
       },
       "default": "./dist/index.mjs"
-    }
+    },
+    "./browser-render": {
+      "import": {
+        "types": "./dist/browser-render.d.ts",
+        "default": "./dist/browser-render.mjs"
+      },
+      "require": {
+        "types": "./dist/browser-render.d.cts",
+        "default": "./dist/browser-render.cjs"
+      },
+      "default": "./dist/browser-render.mjs"
+    },
+    "./text-extract": {
+      "import": {
+        "types": "./dist/text-extract.d.ts",
+        "default": "./dist/text-extract.mjs"
+      },
+      "require": {
+        "types": "./dist/text-extract.d.cts",
+        "default": "./dist/text-extract.cjs"
+      },
+      "default": "./dist/text-extract.mjs"
+    },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest.d.ts",
+        "default": "./dist/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/manifest.d.cts",
+        "default": "./dist/manifest.cjs"
+      },
+      "default": "./dist/manifest.mjs"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "browser-render",
+    "text-extract",
+    "manifest",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "README.md"
@@ -46,7 +86,16 @@
   },
   "dependencies": {
     "@leviro/toolkit-core": "workspace:*",
+    "@leviro/toolkit-image": "workspace:^",
     "pdf-lib": "^1.17.1"
+  },
+  "peerDependencies": {
+    "pdfjs-dist": ">=6.2.108 <7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "pdfjs-dist": {
+      "optional": true
+    }
   },
   "scripts": {
     "build": "tsup",
@@ -61,13 +110,32 @@
       "name": "root entry (gzip, pdf-lib inlined)",
       "path": "dist/index.mjs",
       "gzip": true,
-      "limit": "185 kB"
+      "limit": "190 kB"
+    },
+    {
+      "name": "browser-render subpath (gzip, pdfjs-dist external)",
+      "path": "dist/browser-render.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "text-extract subpath (gzip, pdfjs-dist external)",
+      "path": "dist/text-extract.mjs",
+      "gzip": true,
+      "limit": "8 kB"
+    },
+    {
+      "name": "manifest subpath (gzip)",
+      "path": "dist/manifest.mjs",
+      "gzip": true,
+      "limit": "4 kB"
     }
   ],
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.6",
     "@size-limit/preset-small-lib": "^14.3.0",
     "@types/node": "^26.6.12",
+    "pdfjs-dist": "^6.5.438",
     "publint": "^0.3.25",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3",

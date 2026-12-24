@@ -67,6 +67,13 @@ if (!pdfTarball) throw new Error(`pdf tarball not found among: ${tarballs.join('
 const pdfTgz = join(PACK_DIR, pdfTarball);
 console.log(`packed: ${pdfTarball}`);
 
+// toolkit-pdf's root entry depends on the workspace package toolkit-image
+// (image normalization / PDF assembly); install its tarball beside pdf.
+const imageTarball = tarballs.find((f) => f.startsWith('leviro-toolkit-image-'));
+if (!imageTarball) throw new Error(`image tarball not found among: ${tarballs.join(', ')}`);
+const imageTgz = join(PACK_DIR, imageTarball);
+console.log(`packed: ${imageTarball}`);
+
 // A real fixture PDF the smoke consumers can merge/inspect without a PDF
 // library of their own (toolkit-pdf ships the engine inlined).
 const pdfFixture = readFileSync(join(ROOT, 'packages', 'pdf', 'test', 'fixtures', 'native.pdf'));
@@ -215,9 +222,13 @@ assert.throws(() => parsePageRanges('0-2', { pageCount: 5 }), (e) => e.code === 
 console.log('pdf ESM consumer OK');
 `,
   );
-  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, pdfTgz], {
-    cwd: esmDir,
-  });
+  run(
+    'npm',
+    ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, imageTgz, pdfTgz],
+    {
+      cwd: esmDir,
+    },
+  );
   const pdfEsmOut = sh('node', ['pdf.mjs'], { cwd: esmDir });
   console.log(`  ${pdfEsmOut.trim()}`);
 
@@ -316,9 +327,13 @@ const assert = require('node:assert');
 })().catch((e) => { console.error(e); process.exit(1); });
 `,
   );
-  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, pdfTgz], {
-    cwd: cjsDir,
-  });
+  run(
+    'npm',
+    ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, imageTgz, pdfTgz],
+    {
+      cwd: cjsDir,
+    },
+  );
   const pdfCjsOut = sh('node', ['pdf.cjs'], { cwd: cjsDir });
   console.log(`  ${pdfCjsOut.trim()}`);
 
@@ -367,6 +382,7 @@ if (JSON.stringify(parsePageRanges('1-2', { pageCount: 3 })) !== '[0,1]') throw 
       coreTgz,
       textTgz,
       dataTgz,
+      imageTgz,
       pdfTgz,
       'esbuild',
     ],
