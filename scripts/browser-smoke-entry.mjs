@@ -23,7 +23,15 @@ import { parseCsv as csvSubpath } from '@leviro/toolkit-data/csv';
 import { formatJson as jsonSubpath } from '@leviro/toolkit-data/json';
 import { parseXml as xmlSubpath } from '@leviro/toolkit-data/xml';
 import { parseYaml as yamlSubpath } from '@leviro/toolkit-data/yaml';
+import {
+  compressImage,
+  convertImage,
+  resizeImage,
+  stripImageMetadata,
+} from '@leviro/toolkit-image/browser';
 import { inspectPdf, mergePdf, organizePdf, parsePageRanges, splitPdf } from '@leviro/toolkit-pdf';
+import { renderPdfPages } from '@leviro/toolkit-pdf/browser-render';
+import { extractPdfText } from '@leviro/toolkit-pdf/text-extract';
 import {
   countTextStats,
   decodeUnicodeEscapes,
@@ -38,6 +46,11 @@ import {
 import pdfFixtureDataUrl from '../packages/pdf/test/fixtures/native.pdf';
 
 const results = [];
+function syncDom() {
+  const out = document.getElementById('out');
+  if (out)
+    out.innerHTML = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
+}
 function check(name, fn) {
   try {
     fn();
@@ -54,6 +67,75 @@ function assertEqual(actual, expected, msg) {
     throw new Error(
       `${msg ?? 'mismatch'}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`,
     );
+}
+async function checkAsync(name, fn) {
+  try {
+    const detail = await fn();
+    results.push(['PASS', detail ? `${name} — ${detail}` : name]);
+  } catch (e) {
+    results.push(['FAIL', `${name}: ${e?.message ?? e}`]);
+  }
+  syncDom();
+}
+async function expectCode(fn, expected) {
+  try {
+    await fn();
+  } catch (e) {
+    if (e?.code === expected) return;
+    throw new Error(`expected ${expected}, got ${e?.code ?? e?.message ?? e}`);
+  }
+  throw new Error(`expected ${expected}, but call succeeded`);
+}
+
+const fixtures = globalThis.__BROWSER_FIXTURES__ ?? {};
+async function loadBytes(dataUrl) {
+  const response = await fetch(dataUrl);
+  return new Uint8Array(await response.arrayBuffer());
+}
+async function loadPdfBytes() {
+  const response = await fetch(pdfFixtureDataUrl);
+  return new Uint8Array(await response.arrayBuffer());
+}
+async function decodeImageBytes(bytes) {
+  const blob = new Blob([bytes]);
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('2d context unavailable');
+    ctx.drawImage(bitmap, 0, 0);
+    const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      pixel(x, y) {
+        const i = (y * bitmap.width + x) * 4;
+        const d = imageData.data;
+        return { r: d[i], g: d[i + 1], b: d[i + 2], a: d[i + 3] };
+      },
+      data: imageData.data,
+    };
+  } finally {
+    bitmap.close?.();
+  }
+}
+function nearColor(pixel, r, g, b, tolerance = 55) {
+  return (
+    Math.abs(pixel.r - r) <= tolerance &&
+    Math.abs(pixel.g - g) <= tolerance &&
+    Math.abs(pixel.b - b) <= tolerance
+  );
+}
+function assertPngDimensions(bytes, width, height) {
+  assert(
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47,
+    'PNG signature',
+  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assertEqual(view.getUint32(16, false), width, 'PNG width');
+  assertEqual(view.getUint32(20, false), height, 'PNG height');
 }
 
 const enc = new TextEncoder();
@@ -261,6 +343,7 @@ check('toolkit-data: alias bomb dies in browser, not the tab', () => {
 });
 
 // Async tail: Blob + real timeout abort.
+syncDom();
 const preAborted = new AbortController();
 preAborted.abort();
 toUint8Array(new Uint8Array([1]), { signal: preAborted.signal })
@@ -314,8 +397,192 @@ new Blob(['مرحبا browser'])
       results.push(['FAIL', `pdf pipeline in browser: ${e?.message ?? e}`]);
     }
 
-    const lines = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
-    document.getElementById('out').innerHTML = lines;
+    await checkAsync('image browser: exact downscale pixel quadrants', async () => {
+      const source = await loadBytes(fixtures.patternPngDataUrl);
+      const out = await resizeImage(source, { width: 8, height: 8, mode: 'exact' });
+      assertPngDimensions(out, 8, 8);
+      const img = await decodeImageBytes(out);
+      assert(nearColor(img.pixel(1, 1), 220, 30, 30), `TL ${JSON.stringify(img.pixel(1, 1))}`);
+      assert(nearColor(img.pixel(6, 1), 30, 200, 30), `TR ${JSON.stringify(img.pixel(6, 1))}`);
+      assert(nearColor(img.pixel(1, 6), 30, 30, 220), `BL ${JSON.stringify(img.pixel(1, 6))}`);
+      assert(nearColor(img.pixel(6, 6), 220, 200, 30), `BR ${JSON.stringify(img.pixel(6, 6))}`);
+      return '8x8';
+    });
+
+    await checkAsync('image browser: fit preserves aspect ratio', async () => {
+      const source = await loadBytes(fixtures.patternPngDataUrl);
+      const out = await resizeImage(source, { width: 8, height: 4, mode: 'fit' });
+      assertPngDimensions(out, 4, 4);
+      const img = await decodeImageBytes(out);
+      assert(nearColor(img.pixel(0, 0), 220, 30, 30), 'fit TL');
+      assert(nearColor(img.pixel(3, 0), 30, 200, 30), 'fit TR');
+      assert(nearColor(img.pixel(0, 3), 30, 30, 220), 'fit BL');
+      assert(nearColor(img.pixel(3, 3), 220, 200, 30), 'fit BR');
+      return '4x4';
+    });
+
+    await checkAsync('image browser: cover crops without stretching source regions', async () => {
+      const source = await loadBytes(fixtures.patternPngDataUrl);
+      const out = await resizeImage(source, { width: 8, height: 4, mode: 'cover' });
+      assertPngDimensions(out, 8, 4);
+      const img = await decodeImageBytes(out);
+      const colors = new Set();
+      for (const [x, y] of [
+        [0, 0],
+        [7, 0],
+        [0, 3],
+        [7, 3],
+        [4, 2],
+      ]) {
+        const p = img.pixel(x, y);
+        colors.add(`${Math.round(p.r / 80)}-${Math.round(p.g / 80)}-${Math.round(p.b / 80)}`);
+      }
+      assert(colors.size >= 3, `expected multiple color regions, got ${[...colors].join(',')}`);
+      return '8x4';
+    });
+
+    await checkAsync('image browser: upscale and rotation/mirror transforms', async () => {
+      const source = await loadBytes(fixtures.patternPngDataUrl);
+      const up = await resizeImage(source, { width: 32, height: 32, mode: 'exact' });
+      assertPngDimensions(up, 32, 32);
+      const upImg = await decodeImageBytes(up);
+      assert(nearColor(upImg.pixel(4, 4), 220, 30, 30), 'upl TL');
+
+      const rotated = await resizeImage(source, {
+        width: 8,
+        height: 8,
+        mode: 'exact',
+        rotate: 90,
+      });
+      const rotImg = await decodeImageBytes(rotated);
+      assert(
+        nearColor(rotImg.pixel(1, 1), 30, 30, 220),
+        `rot TL ${JSON.stringify(rotImg.pixel(1, 1))}`,
+      );
+      assert(
+        nearColor(rotImg.pixel(6, 1), 220, 30, 30),
+        `rot TR ${JSON.stringify(rotImg.pixel(6, 1))}`,
+      );
+      assert(
+        nearColor(rotImg.pixel(1, 6), 220, 200, 30),
+        `rot BL ${JSON.stringify(rotImg.pixel(1, 6))}`,
+      );
+      assert(
+        nearColor(rotImg.pixel(6, 6), 30, 200, 30),
+        `rot BR ${JSON.stringify(rotImg.pixel(6, 6))}`,
+      );
+
+      const flipped = await resizeImage(source, {
+        width: 8,
+        height: 8,
+        mode: 'exact',
+        rotate: 90,
+        flipH: true,
+      });
+      const flipImg = await decodeImageBytes(flipped);
+      assert(nearColor(flipImg.pixel(1, 1), 220, 30, 30), 'flip TL red');
+      assert(nearColor(flipImg.pixel(6, 1), 30, 30, 220), 'flip TR blue');
+      assert(nearColor(flipImg.pixel(1, 6), 30, 200, 30), 'flip BL green');
+      assert(nearColor(flipImg.pixel(6, 6), 220, 200, 30), 'flip BR yellow');
+      return 'upscale + rotate + flip';
+    });
+
+    await checkAsync('image browser: transparency matte, JPEG MIME, compress/strip', async () => {
+      const transparent = await loadBytes(fixtures.transparentPngDataUrl);
+      const jpeg = await convertImage(transparent, {
+        format: 'image/jpeg',
+        quality: 0.95,
+        background: '#00ff00',
+      });
+      assertEqual(sniffFormat(jpeg)?.mime, 'image/jpeg');
+      const jpegImg = await decodeImageBytes(jpeg);
+      const left = jpegImg.pixel(4, 8);
+      const right = jpegImg.pixel(12, 8);
+      assert(left.r > 150 && left.g < 110 && left.b < 110, `matte left ${JSON.stringify(left)}`);
+      assert(
+        right.g > 150 && right.r < 120 && right.b < 120,
+        `matte right ${JSON.stringify(right)}`,
+      );
+
+      const source = await loadBytes(fixtures.patternPngDataUrl);
+      const compressed = await compressImage(source, {
+        maxWidth: 8,
+        maxHeight: 8,
+        format: 'image/png',
+      });
+      assertEqual(compressed.originalBytes, source.byteLength);
+      assert(compressed.ratio > 0, 'ratio');
+      assertPngDimensions(compressed.bytes, 8, 8);
+      const noUpscale = await compressImage(source, {
+        maxWidth: 100,
+        maxHeight: 100,
+        format: 'image/png',
+      });
+      assertPngDimensions(noUpscale.bytes, 16, 16);
+      const stripped = await stripImageMetadata(source, { format: 'image/png' });
+      assertPngDimensions(stripped, 16, 16);
+      return 'JPEG + PNG';
+    });
+
+    await checkAsync('image browser: cancellation and resource budgets', async () => {
+      const source = await loadBytes(fixtures.patternPngDataUrl);
+      const aborted = new AbortController();
+      aborted.abort();
+      await expectCode(
+        () => resizeImage(source, { width: 8 }, { signal: aborted.signal }),
+        'ABORTED',
+      );
+      await expectCode(() => resizeImage(source, { width: 8 }, { maxBytes: 16 }), 'LIMIT_EXCEEDED');
+      await expectCode(
+        () => resizeImage(source, { width: 8 }, { maxPixels: 10 }),
+        'PIXEL_LIMIT_EXCEEDED',
+      );
+      return 'abort + limits';
+    });
+
+    await checkAsync('pdf.js: real-worker text extraction in browser', async () => {
+      const bytes = await loadPdfBytes();
+      const workerSrc = new URL('./pdf.worker.mjs', location.href).href;
+      const extracted = await extractPdfText(bytes, { workerSrc });
+      assert(extracted.pageCount >= 1 && extracted.extractedPageCount >= 1, 'page counts');
+      assert(extracted.text.trim().length > 0, 'extracted text non-empty');
+      return `${extracted.pageCount} page(s), ${extracted.text.trim().length} chars`;
+    });
+
+    await checkAsync('pdf.js: real-worker page rendering to PNG in browser', async () => {
+      const bytes = await loadPdfBytes();
+      const workerSrc = new URL('./pdf.worker.mjs', location.href).href;
+      const pages = await renderPdfPages(bytes, {
+        workerSrc,
+        ranges: '1',
+        scale: 1,
+        createCanvas(width, height) {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          return canvas;
+        },
+      });
+      assertEqual(pages.length, 1);
+      const page = pages[0];
+      assert(page.width > 0 && page.height > 0, 'render dimensions');
+      assertPngDimensions(page.bytes, page.width, page.height);
+      const rendered = await decodeImageBytes(page.bytes);
+      let nonBlank = 0;
+      for (let i = 0; i < rendered.data.length; i += 4) {
+        const [r, g, b, a] = [
+          rendered.data[i],
+          rendered.data[i + 1],
+          rendered.data[i + 2],
+          rendered.data[i + 3],
+        ];
+        if (a > 0 && (r < 250 || g < 250 || b < 250)) nonBlank++;
+      }
+      assert(nonBlank > 0, 'rendered page should contain visible pixels');
+      return `${page.width}x${page.height}`;
+    });
+
+    syncDom();
     document.title = results.every(([s]) => s === 'PASS') ? 'SMOKE PASS' : 'SMOKE FAIL';
   })
   .catch((e) => {

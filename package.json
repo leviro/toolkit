@@ -22,6 +22,7 @@
     "test:compliance": "node scripts/pack-compliance.mjs",
     "test:docker": "node scripts/docker-verify.mjs",
     "test:sea": "node scripts/sea-verify.mjs",
+    "test:android": "node scripts/android-smoke.mjs",
     "sbom:check": "node scripts/sbom.mjs --check && node --test scripts/sbom.test.mjs",
     "test:license": "node --test scripts/license-check.test.mjs",
     "test:manifest": "node scripts/manifest-check.mjs && node --test scripts/manifest-check.test.mjs",

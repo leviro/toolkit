@@ -63,6 +63,49 @@ export function buildPng({ width = 4, height = 3 } = {}) {
   ]);
 }
 
+/**
+ * Deterministic RGBA PNG with distinct quadrants (red/green/blue/yellow) or
+ * a transparent right half for matte/background checks.
+ */
+export function buildPatternPng({ width = 16, height = 16, transparent = false } = {}) {
+  const signature = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+  const ihdr = new Uint8Array(13);
+  const iv = new DataView(ihdr.buffer);
+  iv.setUint32(0, width, false);
+  iv.setUint32(4, height, false);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const rowLength = 1 + width * 4;
+  const raw = new Uint8Array(rowLength * height);
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * rowLength;
+    raw[rowStart] = 0;
+    for (let x = 0; x < width; x++) {
+      const off = rowStart + 1 + x * 4;
+      const right = x >= width / 2;
+      if (transparent) {
+        if (right) {
+          raw.set([20, 200, 20, 0], off);
+        } else {
+          raw.set([220, 30, 30, 255], off);
+        }
+        continue;
+      }
+      const bottom = y >= height / 2;
+      if (!bottom && !right) raw.set([220, 30, 30, 255], off);
+      else if (!bottom && right) raw.set([30, 200, 30, 255], off);
+      else if (bottom && !right) raw.set([30, 30, 220, 255], off);
+      else raw.set([220, 200, 30, 255], off);
+    }
+  }
+  return concatBytes([
+    signature,
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', new Uint8Array(deflateSync(raw))),
+    pngChunk('IEND', new Uint8Array()),
+  ]);
+}
+
 function jpegSegment(marker, payload) {
   const out = new Uint8Array(4 + payload.length);
   const dv = new DataView(out.buffer);
