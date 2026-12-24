@@ -28,11 +28,14 @@ interface PromiseWithResolversResult<T> {
 type PromiseWithResolversFn = <T>() => PromiseWithResolversResult<T>;
 
 /**
- * pdfjs-dist v6 uses `Promise.withResolvers()` unconditionally and declares
- * Node >= 22.13. The package itself supports Node >= 20; installing the
- * spec-shaped helper when the host lacks it keeps the optional subpaths
- * working on Node 20 (the shim is exercised by tests; CI runs on Node 20/22/24).
- * A no-op elsewhere.
+ * pdfjs-dist v6 uses APIs newer than the package's Node 20 floor. The legacy
+ * build polyfills most of them itself, but not these two:
+ * - `Promise.withResolvers()` is called unconditionally at module evaluation.
+ * - `ArrayBuffer.prototype.transferToFixedLength()` is called by the worker
+ *   while compiling fonts (`compileFontInfo`), and Node 20 (V8 11.3) lacks it.
+ * Installing spec-shaped shims only when the host lacks them keeps the
+ * optional subpaths working on Node 20 (both are exercised by tests; CI runs
+ * the pdfjs subpaths on Node 20/22/24). No-ops elsewhere.
  */
 function ensurePromiseWithResolvers(): void {
   const ctor = Promise as unknown as { withResolvers?: PromiseWithResolversFn };
@@ -46,6 +49,55 @@ function ensurePromiseWithResolvers(): void {
         reject = rej;
       });
       return { promise, resolve, reject };
+    },
+    writable: true,
+    configurable: true,
+    enumerable: false,
+  });
+}
+
+interface ArrayBufferPrototypeShim {
+  transferToFixedLength?: (newLength?: number) => ArrayBuffer;
+}
+
+type ByteLengthGetter = (this: ArrayBuffer) => number;
+
+function toIndex(value: unknown): number {
+  const number = Number(value);
+  if (Number.isNaN(number)) return 0;
+  if (!Number.isFinite(number)) throw new RangeError('Invalid array buffer length');
+  const integer = Math.trunc(number);
+  if (integer < 0 || integer > Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('Invalid array buffer length');
+  }
+  return integer;
+}
+
+function ensureArrayBufferTransfer(): void {
+  const proto = ArrayBuffer.prototype as unknown as ArrayBufferPrototypeShim;
+  if (typeof proto.transferToFixedLength === 'function') return;
+  const byteLengthGetter = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')
+    ?.get as ByteLengthGetter | undefined;
+  if (!byteLengthGetter) return;
+  Object.defineProperty(proto, 'transferToFixedLength', {
+    value: function transferToFixedLength(this: ArrayBuffer, newLength?: number): ArrayBuffer {
+      // byteLength getter rejects non-ArrayBuffer receivers; slice() rejects
+      // detached buffers and copies the retained prefix.
+      const current = byteLengthGetter.call(this);
+      const length = newLength === undefined ? current : toIndex(newLength);
+      const prefix = this.slice(0, Math.min(current, length));
+      let result = prefix;
+      if (prefix.byteLength !== length) {
+        result = new ArrayBuffer(length);
+        if (prefix.byteLength > 0) new Uint8Array(result).set(new Uint8Array(prefix));
+      }
+      const clone = (
+        globalThis as {
+          structuredClone?: (value: unknown, options: { transfer: ArrayBuffer[] }) => unknown;
+        }
+      ).structuredClone;
+      if (typeof clone === 'function') clone(this, { transfer: [this] });
+      return result;
     },
     writable: true,
     configurable: true,
@@ -102,6 +154,7 @@ export type PdfjsSubpath = 'browser-render' | 'text-extract';
 /** Load the optional peer, mapping any absence/shape failure to ENGINE_MISSING. */
 export async function loadPdfjs(subpath: PdfjsSubpath): Promise<PdfjsModule> {
   ensurePromiseWithResolvers();
+  ensureArrayBufferTransfer();
   let mod: unknown;
   try {
     // Literal specifier on purpose: bundlers resolve/split the optional peer.

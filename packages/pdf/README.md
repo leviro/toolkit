@@ -376,10 +376,10 @@ naming the optional peer.
 - Loaded lazily via literal dynamic `import('pdfjs-dist/legacy/build/pdf.mjs')`
   so bundlers can split/resolve it and Node resolves it at call time.
 - Node.js: works on the package's Node 20 floor even though pdfjs-dist v6
-  declares Node ≥22.13; the loaders install the spec-shaped
-  `Promise.withResolvers` helper when the host lacks it (covered by the test
-  suite; CI runs the pdfjs subpaths on Node 20/22/24). The worker is disabled
-  in Node.
+  declares Node ≥22.13; the loaders install spec-shaped
+  `Promise.withResolvers` and `ArrayBuffer.prototype.transferToFixedLength`
+  shims when the host lacks them (covered by the test suite; CI runs the
+  pdfjs subpaths on Node 20/22/24). The worker is disabled in Node.
 - Browsers: must provide `workerSrc` (or pre-configure
   `GlobalWorkerOptions.workerSrc` on the same legacy module).
 - Only the legacy build is used; it works in both runtimes and avoids
@@ -439,8 +439,8 @@ Bundle, measured by size-limit:
 | Entry             | Size (gzip) | Budget |
 | ----------------- | ----------- | ------ |
 | root entry        | 188.9 kB    | 190 kB |
-| `/browser-render` | 4.66 kB     | 8 kB   |
-| `/text-extract`   | 3.82 kB     | 8 kB   |
+| `/browser-render` | 4.91 kB     | 8 kB   |
+| `/text-extract`   | 4.07 kB     | 8 kB   |
 | `/manifest`       | 1.35 kB     | 4 kB   |
 
 `/browser-render`, `/text-extract`, and `/manifest` bundle no pdf-lib
@@ -455,7 +455,8 @@ there is no root subpath split because every root operation needs the engine.
 
 - **Node.js ≥ 20** (ESM and CJS, verified from the packed tarball),
   including the esbuild-CJS bundle path. Node 20 is also exercised for the
-  pdfjs-dist subpaths via the `Promise.withResolvers` loader shim.
+  pdfjs-dist subpaths via loader shims for `Promise.withResolvers` and
+  `ArrayBuffer.prototype.transferToFixedLength`.
 - **Browsers** (verified in headless Chromium: Blob inputs, data-URL
   fixtures, full pipeline). `/browser-render` is designed for browsers and
   workers with caller-injected canvas; the root entry stays DOM-free.

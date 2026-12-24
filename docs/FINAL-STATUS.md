@@ -15,13 +15,13 @@ granular subpath exports:
 | `toolkit-core`      | 0.1.0   | 91                | **none**                       | —                   |
 | `toolkit-text`      | 0.2.0   | 282               | core                           | markdown/html peers |
 | `toolkit-data`      | 0.1.0   | 166               | core, js-yaml, fast-xml-parser | —                   |
-| `toolkit-pdf`       | 0.2.0   | 188               | core, image (pdf-lib inlined)  | `pdfjs-dist`        |
+| `toolkit-pdf`       | 0.2.0   | 189               | core, image (pdf-lib inlined)  | `pdfjs-dist`        |
 | `toolkit-documents` | 0.1.0   | 26                | core (fflate, pdf-lib)         | —                   |
 | `toolkit-audio`     | 0.1.0   | 21                | core                           | —                   |
 | `toolkit-video`     | 0.1.0   | 40                | core                           | `@ffmpeg/ffmpeg`    |
 | `toolkit-utils`     | 0.1.0   | 159               | core                           | `qrcode`, `adhan`   |
 | `toolkit-image`     | 0.1.0   | 123 + 1 skipped   | core                           | `sharp` (Node only) |
-| **Total**           |         | **1096 + 1 skip** |                                |                     |
+| **Total**           |         | **1097 + 1 skip** |                                |                     |
 
 Merged in order (PR → merge commit): #1 `8f48eaf` core hardening ·
 #2 `edfa519` data + compliance · #3 `82b5c06` pdf · #4 `e184c0c` documents ·
@@ -36,11 +36,11 @@ All gates green locally and in CI (`.github/workflows/ci.yml`, Node 20/22/24
 matrix legs, plus CodeQL `javascript-typescript` and `actions`):
 
 - `pnpm build` + `pnpm typecheck` — clean.
-- Unit + adversarial suites: **1096 passed, 1 skipped** (see "Skipped" below).
+- Unit + adversarial suites: **1097 passed, 1 skipped** (see "Skipped" below).
 - `pnpm lint` — 0 errors, 0 warnings (repo baseline: informational only).
 - Size budgets (`size-limit`) — enforced per entry; pdf root ≤ 190 kB
   (measured 188.9 kB; raised from 185 kB for 0.2.0 image/assembly code),
-  `/browser-render` ≤ 8 kB (4.66 kB), `/text-extract` ≤ 8 kB (3.82 kB),
+  `/browser-render` ≤ 8 kB (4.91 kB), `/text-extract` ≤ 8 kB (4.07 kB),
   `/manifest` ≤ 4 kB (1.35 kB), core ≤ 5 kB, documents root ≤ 535 kB, etc.
 - License gate — PASS: 209 packages audited, coverage verified for all 10
   workspace importers. No LGPL/AGPL/copyleft runtime material in any default

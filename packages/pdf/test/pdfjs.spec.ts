@@ -113,6 +113,62 @@ describe('loadPdfjs', () => {
       else delete (Promise as unknown as { withResolvers?: unknown }).withResolvers;
     }
   });
+
+  it('installs an ArrayBuffer.transferToFixedLength shim when the host lacks it', async () => {
+    type TransferFn = (this: ArrayBuffer, newLength?: number) => ArrayBuffer;
+    type ShimmedArrayBuffer = ArrayBuffer & { resizable?: boolean };
+    const original = Object.getOwnPropertyDescriptor(
+      ArrayBuffer.prototype,
+      'transferToFixedLength',
+    );
+    try {
+      Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', {
+        value: undefined,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
+      vi.resetModules();
+      vi.doMock(PDFJS_ENTRY, () => ({ default: { getDocument: () => ({}) } }));
+      const { loadPdfjs } = await import('../src/pdfjs.js');
+      await loadPdfjs('browser-render');
+
+      const descriptor = Object.getOwnPropertyDescriptor(
+        ArrayBuffer.prototype,
+        'transferToFixedLength',
+      );
+      expect(typeof descriptor?.value).toBe('function');
+      expect(descriptor?.enumerable).toBe(false);
+      expect(descriptor?.configurable).toBe(true);
+      expect(descriptor?.writable).toBe(true);
+
+      const transfer = descriptor?.value as TransferFn;
+      const source = new ArrayBuffer(8);
+      new Uint8Array(source).set([1, 2, 3, 4, 5, 6, 7, 8]);
+      const shrunk = transfer.call(source, 4);
+      expect([...new Uint8Array(shrunk)]).toEqual([1, 2, 3, 4]);
+      expect(shrunk.byteLength).toBe(4);
+      expect((shrunk as ShimmedArrayBuffer).resizable).toBe(false);
+      expect(source.byteLength).toBe(0);
+
+      const grown = transfer.call(new ArrayBuffer(2), 4);
+      expect(grown.byteLength).toBe(4);
+      expect([...new Uint8Array(grown)]).toEqual([0, 0, 0, 0]);
+
+      const detached = new ArrayBuffer(4);
+      structuredClone(detached, { transfer: [detached] });
+      expect(() => transfer.call(detached, 2)).toThrow(TypeError);
+      expect(() => transfer.call({} as ArrayBuffer, 2)).toThrow(TypeError);
+      expect(() => transfer.call(new ArrayBuffer(4), -1)).toThrow(RangeError);
+    } finally {
+      if (original) {
+        Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', original);
+      } else {
+        delete (ArrayBuffer.prototype as unknown as { transferToFixedLength?: unknown })
+          .transferToFixedLength;
+      }
+    }
+  });
 });
 
 type TestPdfjsModule = PdfjsModule & { GlobalWorkerOptions: { workerSrc?: string } };
