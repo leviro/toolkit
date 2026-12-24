@@ -197,20 +197,24 @@ function npmInstallOffline(dir, packages) {
   );
 }
 
-function npmInstallOnline(dir, packages) {
+function npmInstallOnline(
+  dir,
+  packages,
+  { timeoutMs = 25_000, fetchTimeoutMs = 4000, retries = 0 } = {},
+) {
   run(
     'npm',
     [
       'install',
       '--prefer-offline',
-      '--fetch-retries=0',
-      '--fetch-timeout=4000',
+      `--fetch-retries=${retries}`,
+      `--fetch-timeout=${fetchTimeoutMs}`,
       '--no-audit',
       '--no-fund',
       '--loglevel=error',
       ...packages,
     ],
-    { cwd: dir, env: npmEnv, timeout: 25_000 },
+    { cwd: dir, env: npmEnv, timeout: timeoutMs },
   );
 }
 
@@ -1238,7 +1242,13 @@ const { calculatePrayerTimes } = require('@leviro/toolkit-utils/prayer-times');
       JSON.stringify({ name: 'smoke-peer-pdf', private: true, type: 'module' }),
     );
     writeCommonFixtures(dir);
-    npmInstallOffline(dir, [tgz.core, tgz.image, tgz.pdf, 'pdfjs-dist@^6.5.438']);
+    // pdfjs-dist ships a ~38 MB unpacked payload; a fresh CI npm cache needs
+    // the registry and a longer install budget than the small peers.
+    npmInstallOnline(dir, [tgz.core, tgz.image, tgz.pdf, 'pdfjs-dist@^6.5.438'], {
+      timeoutMs: 120_000,
+      fetchTimeoutMs: 20_000,
+      retries: 1,
+    });
     writeFileSync(
       join(dir, 'check.mjs'),
       `import assert from 'node:assert';
