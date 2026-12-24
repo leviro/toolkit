@@ -3,7 +3,7 @@
  * Unicode/Arabic-capable PDF text generation.
  *
  * Deliberate scope decisions (no bundled fonts, fflate instead of ExcelJS,
- * CSV owned by toolkit-data) are documented in the README and FINAL-STATUS.
+ * CSV owned by toolkit-data) are documented in the README.
  *
  * Subpath entries keep the heavy engines out of a light bundle:
  *   @leviro/toolkit-documents          — everything (root entry)

@@ -30,6 +30,8 @@ import {
   stripImageMetadata,
 } from '@leviro/toolkit-image/browser';
 import { inspectPdf, mergePdf, organizePdf, parsePageRanges, splitPdf } from '@leviro/toolkit-pdf';
+import { renderPdfPages } from '@leviro/toolkit-pdf/browser-render';
+import { extractPdfText } from '@leviro/toolkit-pdf/text-extract';
 import {
   countTextStats,
   decodeUnicodeEscapes,
@@ -655,6 +657,48 @@ new Blob(['مرحبا browser'])
         assertEqual(abortCode, 'ABORTED', 'abort');
       },
     );
+
+    await checkAsync('pdf.js: real-worker text extraction in browser', async () => {
+      const response = await fetch(pdfFixtureDataUrl);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const workerSrc = new URL('./pdf.worker.mjs', location.href).href;
+      const extracted = await extractPdfText(bytes, { workerSrc });
+      assert(extracted.pageCount >= 1 && extracted.extractedPageCount >= 1, 'page counts');
+      assert(extracted.text.trim().length > 0, 'extracted text non-empty');
+    });
+
+    await checkAsync('pdf.js: real-worker page rendering to PNG in browser', async () => {
+      const response = await fetch(pdfFixtureDataUrl);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const workerSrc = new URL('./pdf.worker.mjs', location.href).href;
+      const pages = await renderPdfPages(bytes, {
+        workerSrc,
+        ranges: '1',
+        scale: 1,
+        createCanvas(width, height) {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          return canvas;
+        },
+      });
+      assertEqual(pages.length, 1);
+      const page = pages[0];
+      assert(page.width > 0 && page.height > 0, 'render dimensions');
+      assertEqual(sniffFormat(page.bytes)?.mime, 'image/png', 'rendered PNG signature');
+      const decoded = await decodeImagePixels(page.bytes, 'image/png');
+      assertEqual(decoded.width, page.width, 'rendered width');
+      assertEqual(decoded.height, page.height, 'rendered height');
+      let nonBlank = 0;
+      for (let i = 0; i < decoded.data.length; i += 4) {
+        const r = decoded.data[i];
+        const g = decoded.data[i + 1];
+        const b = decoded.data[i + 2];
+        const a = decoded.data[i + 3];
+        if (a > 0 && (r < 250 || g < 250 || b < 250)) nonBlank++;
+      }
+      assert(nonBlank > 0, 'rendered page should contain visible pixels');
+    });
 
     const lines = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
     document.getElementById('out').innerHTML = lines;

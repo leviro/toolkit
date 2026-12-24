@@ -7,7 +7,9 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   target: 'es2022',
-  external: ['@leviro/toolkit-core'],
+  // Keep runtime dependencies external in dist so consumers share installed
+  // pdf-lib/fontkit/fflate instances instead of duplicating multi-MB bundles.
+  external: ['@leviro/toolkit-core', 'pdf-lib', '@pdf-lib/fontkit', 'fflate'],
   outExtension({ format }) {
     return { js: format === 'cjs' ? '.cjs' : '.mjs' };
   },

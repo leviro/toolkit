@@ -8,13 +8,15 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 };
 
 describe('manifest — ToolDescriptor catalog', () => {
-  it('every descriptor carries the shared identity fields', () => {
+  it('every descriptor carries the shared identity fields and accurate purity', () => {
+    const peerIds = new Set(['text.markdownToHtml', 'text.htmlToMarkdown']);
     for (const d of textDescriptors) {
       expect(d.id).toMatch(/^text\.[a-zA-Z]+$/);
       expect(d.package).toBe(pkg.name);
       expect(d.version).toBe(pkg.version);
       expect(d.runtimes).toEqual(['browser', 'node', 'worker']);
-      expect(d.pure).toBe(true);
+      expect(d.pure).toBe(!peerIds.has(d.id));
+      expect(d.inputSchema).toBeTypeOf('object');
       expect(d.defaultLimits).toMatchObject({
         maxInputChars: 5_000_000,
         maxOutputChars: 25_000_000,

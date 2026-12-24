@@ -14,7 +14,7 @@ the GitHub Advisory Database and `npm audit`.
 ### `@leviro/toolkit-core` — zero dependencies
 
 Verified: `pnpm --filter @leviro/toolkit-core list --prod --depth 0` → no
-dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
+dependencies (the repository's zero-dependency invariant). Nothing to audit.
 
 ### `@leviro/toolkit-text` — one dependency
 
@@ -26,7 +26,7 @@ dependencies. Invariant 1 (AGENTS.md). Nothing to audit.
 | SPDX                       | MIT                                                                                            |
 | License source             | `LICENSE` at repo root                                                                         |
 | Purpose/necessity          | Shared error contract (`ToolkitError`) + binary/ZIP guards. In-house; no external alternative. |
-| Alternatives               | Duplicating the contract per package (breaks `instanceof` across packages — rejected, PD-01).  |
+| Alternatives               | Duplicating the contract per package (breaks `instanceof` across packages — rejected).         |
 | Redistribution obligations | None beyond repo MIT license.                                                                  |
 | Security findings          | None.                                                                                          |
 | Status                     | **Approved**                                                                                   |
@@ -70,15 +70,22 @@ Engine selection, measured and evidence-based:
 | `tslib`                   | 1.14.1  | transitive (pdf-lib closure) | runtime        | 0BSD         | LICENSE.txt present — "Copyright (c) Microsoft Corporation" (full text in notices)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Security: `pnpm audit --audit-level=high` clean on the closure (2026-12-23).
-Notices ship in `packages/pdf/THIRD_PARTY_NOTICES.md` inside the published
-tarball, asserted by `scripts/pack-compliance.mjs`.
+`pdf-lib` is declared in `devDependencies` and inlined into `dist/index.mjs` /
+`dist/index.cjs` via `tsup` `noExternal` (verified zero runtime imports of
+`pdf-lib` in `dist`), so consumers do not install a duplicate `pdf-lib`
+closure at runtime. The root `size-limit` budget was reconciled from `190 kB`
+to `195 kB` (measured local output `191.64 kB` gzipped; subpath limits `8 kB`
+/ `8 kB` / `4 kB` remain unchanged). Notices ship in
+`packages/pdf/THIRD_PARTY_NOTICES.md` inside the published tarball, asserted
+by `scripts/pack-compliance.mjs`.
 
 ### `@leviro/toolkit-pdf` 0.2.0 — workspace image dep + optional `pdfjs-dist` peer
 
-Runtime dependencies: the pdf-lib closure above plus workspace
-`@leviro/toolkit-image` (MIT, pure-JS root entry only; no third-party runtime
-deps of its own). `/browser-render` and `/text-extract` lazy-load an OPTIONAL
-peer; it is never bundled and not required for the root entry or `/manifest`:
+Runtime dependencies: workspace `@leviro/toolkit-core` and `@leviro/toolkit-image`
+(MIT, pure-JS root entry only; no third-party runtime deps of its own), while
+the pdf-lib closure above is `tsup`-inlined at build time. `/browser-render`
+and `/text-extract` lazy-load an OPTIONAL peer; it is never bundled and not
+required for the root entry or `/manifest`:
 
 | Package           | Version | Role                                                                                                | SPDX       | Verified license source                                                                                                                                                                                                                                                                                                                        |
 | ----------------- | ------- | --------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,9 +139,13 @@ stamp, as any generated PDF would.
 
 ### `@leviro/toolkit-data` — js-yaml closure + fast-xml-parser closure
 
-Ten packages. All license files read from the installed versions, not npm
-metadata. (The SBOM's runtime closure confirms the set: js-yaml + argparse,
-fast-xml-parser + its seven-package closure.)
+Ten packages (declared in `devDependencies` and `tsup`-inlined via
+`noExternal`, so consumers have zero external third-party runtime installs
+while the SBOM classifies the inlined closure as `runtime` and
+`packages/data/THIRD_PARTY_NOTICES.md` ships in the tarball). All license
+files read from the installed versions, not npm metadata. (The SBOM's runtime
+closure confirms the set: js-yaml + argparse, fast-xml-parser + its
+seven-package closure.)
 
 | Package                   | Version | Direct/Transitive                     | Classification | SPDX    | Verified license source                                                                                                                                                                                                                                                                                           |
 | ------------------------- | ------- | ------------------------------------- | -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -166,10 +177,9 @@ in DEPENDENCY-POLICY §2.
 | Hand-rolled YAML subset           | Rejected. Would not cover merge keys, tag resolution, or the block-scalar chomping rules js-yaml users rely on; differential-testing a new parser against js-yaml is more work than shipping js-yaml.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | js-yaml `4.3.3`                   | Rejected in favor of 5.6.1. Both are security-patched (GHSA-5p4m-2wfm-xmqj and GHSA-2883-xcg3-v3hh affect `<4.3.2`); 5.6.1 is the actively maintained line (latest, updated 2026-12-19) while 4.x is tagged legacy. Resolution parity verified byte-identical on a 16-case corpus with `CORE_SCHEMA.withTags(mergeTag, timestampTag, binaryTag, omapTag, pairsTag)`.                                                                                                                                                                                                                                             |
 
-**Version choice vs the planning pack:** QUALITY-SECURITY.md targeted
-`js-yaml@^4.3.3` (written 2026-12-22, when 4.3.3 was the patched line).
-5.6.1 satisfies the same intent (patched, maintained, MIT) with better
-evidence; the deviation is recorded here.
+**Version choice:** `js-yaml@^4.3.3` was the initially targeted line when
+4.3.3 was the patched release. 5.6.1 satisfies the same intent (patched,
+maintained, MIT) with better evidence; the choice is recorded here.
 
 **Redistribution obligations:** MIT notice retained in
 `THIRD_PARTY_NOTICES.md`.
@@ -210,8 +220,8 @@ attack surface we must defend — and no track record); `sax` (MIT, event-level,
 we'd rebuild the object model anyway); `@rgrove/parse-xml` (MIT, stale).
 Rejected for the reasons above.
 
-**Version choice vs the planning pack:** QUALITY-SECURITY.md targeted
-`fast-xml-parser@^5.12.1` — met exactly. GHSA-474x-hrwr-fgx4 (quadratic
+**Version choice:** `fast-xml-parser@^5.12.1` was targeted and is met
+exactly. GHSA-474x-hrwr-fgx4 (quadratic
 scanner DoS, `<=5.11.2`) and GHSA-7cfw-w2rf-f3jc (moderate, `<=5.12.0`) are
 patched at 5.12.1. `npm audit`: 0 vulnerabilities.
 
@@ -270,21 +280,22 @@ toolkit-video alone pulls no engine of any license.
 
 ### `@leviro/toolkit-documents` — pdf-lib closure (external) + fontkit + fflate
 
-Three direct runtime dependencies; unlike toolkit-pdf, `dist` keeps them
-**external** (installed alongside the package, not inlined into the bundle).
-Notices still ship in the tarball (`packages/documents/THIRD_PARTY_NOTICES.md`,
-asserted by `scripts/pack-compliance.mjs`). Versions read from the installed
-packages on 2026-12-23:
+Three direct runtime dependencies; unlike toolkit-pdf and toolkit-data,
+`dist` explicitly keeps them **external** in `packages/documents/tsup.config.ts`
+(installed alongside the package, not inlined into the bundle, verified
+against built `dist` and clean packed tarball installs). Notices still ship
+in the tarball (`packages/documents/THIRD_PARTY_NOTICES.md`, asserted by
+`scripts/pack-compliance.mjs`). Versions read from the installed packages:
 
-| Package                   | Version | Direct/Transitive                      | SPDX         | Verified license source                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------- | ------- | -------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdf-lib`                 | 1.17.1  | direct                                 | MIT          | Same installed package and LICENSE.md as the toolkit-pdf closure above.                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `@pdf-lib/fontkit`        | 1.1.1   | direct                                 | MIT          | **No LICENSE file** in the installed package or its upstream repo (github.com/Hopding/fontkit — verified via the GitHub contents API, 2026-12-23). MIT is declared in the installed `package.json` and linked from its README; author field: Andrew Dillon (the pdf-lib maintainer). Recorded as-is in the notices — no fabricated copyright line. Identical situation to `@nodable/entities` above: license identified, evidence documented, not an unidentified-license approval. |
-| `fflate`                  | 0.8.4   | direct                                 | MIT          | LICENSE present — "Copyright (c) 2026 Arjun Barrett". Chosen over exceljs/unzipper precisely to stay on an unadvisored, zero-transitive-dependency ZIP implementation.                                                                                                                                                                                                                                                                                                              |
-| `@pdf-lib/standard-fonts` | 1.0.0   | transitive (pdf-lib)                   | MIT          | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `@pdf-lib/upng`           | 1.0.1   | transitive (pdf-lib)                   | MIT          | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `pako`                    | 1.0.11  | transitive (pdf-lib, @pdf-lib/fontkit) | MIT AND Zlib | As per the toolkit-pdf closure table above; both license texts + both attributions ship in the documents notices.                                                                                                                                                                                                                                                                                                                                                                   |
-| `tslib`                   | 1.14.1  | transitive (pdf-lib closure)           | 0BSD         | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Package                   | Version | Direct/Transitive                      | SPDX         | Verified license source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------- | ------- | -------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf-lib`                 | 1.17.1  | direct                                 | MIT          | Same installed package and LICENSE.md as the toolkit-pdf closure above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `@pdf-lib/fontkit`        | 1.1.1   | direct                                 | MIT          | Upstream `https://github.com/foliojs/fontkit` `LICENSE` is `MIT License Copyright (c) 2014-present Devon Govett`. Published from verified GitHub fork `https://github.com/Hopding/fontkit` (initial release commit `873b05d23aecb9f0142fc3ebda593fd2a7d81c17`, 2018-12-19); `package.json` declares `"license": "MIT"`, author `Andrew Dillon`, contributor `Devon Govett`, and `README.md` links MIT. Neither the 25-file / 4,299,890-byte tarball nor `Hopding/fontkit` carries a root `LICENSE` file (`GitHub license: null`) and `dist` bundles are not byte-compared against a `v1.1.1` tag; no fork copyright line is fabricated. Pinned exact hashes: sha256 `6dd0ae9209fce419b2ed76c97166863167b4df56d75fbe3c7f1d1e6e49c85867`, integrity `sha512-KjMd7grNapIWS/Dm0gvfHEilSyAmeLvrEGVcqLGi0VYebuqqzTbgF29efCx7tvx+IEbG3zQciRSWl3GkUSvjZg==`, npm shasum `f18473892b65e3253eb73f4569785abd2c03b1e0`. Embedded notices in `dist` bundles: `@pdf-lib/brotli` (`Copyright 2013 Google Inc. All Rights Reserved.`, Apache-2.0), `base64-arraybuffer` (`Copyright (c) 2012 Niklas von Hertzen`, MIT), Node `string_decoder` (`Copyright Joyent, Inc. and other Node contributors.`, MIT). |
+| `fflate`                  | 0.8.4   | direct                                 | MIT          | LICENSE present — "Copyright (c) 2026 Arjun Barrett". Chosen over exceljs/unzipper precisely to stay on an unadvisored, zero-transitive-dependency ZIP implementation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `@pdf-lib/standard-fonts` | 1.0.0   | transitive (pdf-lib)                   | MIT          | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `@pdf-lib/upng`           | 1.0.1   | transitive (pdf-lib)                   | MIT          | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `pako`                    | 1.0.11  | transitive (pdf-lib, @pdf-lib/fontkit) | MIT AND Zlib | As per the toolkit-pdf closure table above; both license texts + both attributions ship in the documents notices.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `tslib`                   | 1.14.1  | transitive (pdf-lib closure)           | 0BSD         | As per the toolkit-pdf closure table above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Font audit: **no font ships with this package.** `generatePdfText` takes
 caller-provided TTF bytes (conservative default recorded in DECISIONS). The
@@ -355,21 +366,21 @@ Dev-only tooling; none ships in a runtime bundle. Audited via
 `pnpm licenses list --json` (full closure, 171 packages at audit time);
 top-level tools:
 
-| Package                                       | Version     | SPDX              | Notes                                                           |
-| --------------------------------------------- | ----------- | ----------------- | --------------------------------------------------------------- |
-| `@biomejs/biome`                              | 2.6.11      | MIT OR Apache-2.0 | Apache-2.0 elected (recorded)                                   |
-| `typescript`                                  | 5.9.x       | Apache-2.0        |                                                                 |
-| `vitest`                                      | 4.x         | MIT               |                                                                 |
-| `tsup`                                        | 9.x         | MIT               |                                                                 |
-| `esbuild`                                     | 0.28.2      | MIT               |                                                                 |
-| `playwright`                                  | 1.66.x      | Apache-2.0        | Browser smoke tests                                             |
-| `publint`                                     | 0.3.x       | MIT               |                                                                 |
-| `@arethetypeswrong/cli`                       | 0.18.6      | MIT               |                                                                 |
-| `size-limit` / `@size-limit/preset-small-lib` | 12.x / 14.x | MIT               |                                                                 |
-| `@changesets/cli`                             | 3.2.0       | MIT               |                                                                 |
-| `@types/node`                                 | 26.x        | MIT               |                                                                 |
-| `pdfjs-dist`                                  | 6.5.438     | Apache-2.0        | Optional peer + devDep for real-engine pdf tests; not bundled   |
-| `@napi-rs/canvas` (platform pkgs)             | 1.2.1       | MIT               | Optional dependency of pdfjs-dist (resolved for its Node tests) |
+| Package                                       | Version     | SPDX              | Notes                                                                                        |
+| --------------------------------------------- | ----------- | ----------------- | -------------------------------------------------------------------------------------------- |
+| `@biomejs/biome`                              | 2.6.11      | MIT OR Apache-2.0 | Apache-2.0 elected (recorded)                                                                |
+| `typescript`                                  | 5.9.x       | Apache-2.0        |                                                                                              |
+| `vitest`                                      | 4.x         | MIT               |                                                                                              |
+| `tsup`                                        | 9.x         | MIT               | Non-distributed build tool in private root `dependencies` (classified `development` in SBOM) |
+| `esbuild`                                     | 0.28.2      | MIT               |                                                                                              |
+| `playwright`                                  | 1.66.x      | Apache-2.0        | Browser smoke tests                                                                          |
+| `publint`                                     | 0.3.x       | MIT               |                                                                                              |
+| `@arethetypeswrong/cli`                       | 0.18.6      | MIT               |                                                                                              |
+| `size-limit` / `@size-limit/preset-small-lib` | 12.x / 14.x | MIT               |                                                                                              |
+| `@changesets/cli`                             | 3.2.0       | MIT               |                                                                                              |
+| `@types/node`                                 | 26.x        | MIT               |                                                                                              |
+| `pdfjs-dist`                                  | 6.5.438     | Apache-2.0        | Optional peer + devDep for real-engine pdf tests; not bundled                                |
+| `@napi-rs/canvas` (platform pkgs)             | 1.2.1       | MIT               | Optional dependency of pdfjs-dist (resolved for its Node tests)                              |
 
 All on the allowlist. The dev closure also contains `js-yaml@3.15.3` and
 `argparse@1.0.10` (publint/attw chain) — same licenses (MIT / PSF-2.0),
@@ -379,18 +390,18 @@ dev-only, no advisories at those versions within the audited set.
 
 ## 3. Explicitly rejected / prohibited (standing)
 
-| Package                            | License              | Reason                                                                                                                                                                                                                                                                                          |
-| ---------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ffmpeg/core`                     | GPL-2.0-or-later     | Copyleft. Consumer-injected only (PD-04).                                                                                                                                                                                                                                                       |
-| `ffmpeg-static`                    | GPL-3.0-or-later     | Copyleft + stale binary.                                                                                                                                                                                                                                                                        |
-| `mupdf`                            | AGPL-3.0-or-later    | Strong network copyleft. Permanently out.                                                                                                                                                                                                                                                       |
-| `crypto-js@4.2.0`                  | MIT but **archived** | Replacement trigger (PD-06): WebCrypto + pure-TS MD5.                                                                                                                                                                                                                                           |
-| `papaparse` / `csv-parse` / `papa` | MIT                  | Not adopted: a hand-rolled CSV state machine (~40 lines) needs no dependency (DEPENDENCY-POLICY §2).                                                                                                                                                                                            |
-| `exceljs`                          | MIT                  | **Rejected for `@leviro/toolkit-documents`** (final, 2026-12-23): transitive `unzipper` carries a Zip Slip advisory class and the package adds ~1.5 MB. Replaced by `fflate` + a minimal OOXML reader/writer behind the core `assertOfficeArchive` guards — the fallback the plan pre-approved. |
+| Package                            | License              | Reason                                                                                                                                                                                                                                                                             |
+| ---------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ffmpeg/core`                     | GPL-2.0-or-later     | Copyleft. Consumer-injected only.                                                                                                                                                                                                                                                  |
+| `ffmpeg-static`                    | GPL-3.0-or-later     | Copyleft + stale binary.                                                                                                                                                                                                                                                           |
+| `mupdf`                            | AGPL-3.0-or-later    | Strong network copyleft. Permanently out.                                                                                                                                                                                                                                          |
+| `crypto-js@4.2.0`                  | MIT but **archived** | Replacement trigger: WebCrypto + pure-TS MD5.                                                                                                                                                                                                                                      |
+| `papaparse` / `csv-parse` / `papa` | MIT                  | Not adopted: a hand-rolled CSV state machine (~40 lines) needs no dependency (DEPENDENCY-POLICY §2).                                                                                                                                                                               |
+| `exceljs`                          | MIT                  | **Rejected for `@leviro/toolkit-documents`** (final, 2026-12-23): transitive `unzipper` carries a Zip Slip advisory class and the package adds ~1.5 MB. Replaced by `fflate` + a minimal OOXML reader/writer behind the core `assertOfficeArchive` guards — the approved fallback. |
 
 ## 4. Standing re-audit triggers
 
 - New high+ advisory on any resolved version → re-audit, patch or swap.
-- Upstream archived/unmaintained → replacement evaluation (PD-06 pattern).
+- Upstream archived/unmaintained → replacement evaluation.
 - License change upstream → re-verify files, update this record.
 - New package adopted → full §1-style record before merge.

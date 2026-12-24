@@ -1,22 +1,19 @@
 /**
  * Lossless JPEG metadata stripping.
  *
- * (`jpegForPdf` +
- * `unrotatedExif`). The strategy is unchanged: keep ordinary JPEG scan data
- * byte-identical, drop application metadata (Exif — including GPS and
- * thumbnails — comments, and non-JFIF APP segments), keep the codec tables
- * and frame headers, and truncate a JFIF header to its basic 12-byte form so
+ * (`jpegForPdf` + `unrotatedExif`). The strategy keeps ordinary JPEG scan
+ * data byte-identical, drops application metadata (Exif — including GPS and
+ * thumbnails — comments, and non-JFIF APP segments), keeps the codec tables
+ * and frame headers, and truncates a JFIF header to its basic 12-byte form so
  * the optional embedded thumbnail goes with the metadata.
  *
- * Toolkit changes over the original:
+ * Toolkit changes:
  *
- * - `stripJpegMetadata` FAILS CLOSED (QUALITY-SECURITY "Privacy / GPS
- *   Leakage"): it never returns unstripped bytes on any error. Where the
- *   a naive implementation signals "cannot strip losslessly" by returning
- *   `null` (rotated Exif, ICC profile, unusual SOF, truncated stream) and
- *   the caller ships the original photo with its GPS; this
- *   throws a typed `ToolkitError` instead — the caller must re-encode (see
- *   the `/browser` subpath).
+ * - `stripJpegMetadata` FAILS CLOSED: it never returns unstripped bytes on
+ *   any error (for example rotated Exif, ICC profile, unusual SOF, or a
+ *   truncated stream that cannot be stripped losslessly). Instead of
+ *   shipping the original photo with its GPS metadata, it throws a typed
+ *   `ToolkitError` — the caller must re-encode (see the `/browser` subpath).
  * - `jpegForPdf` keeps the `null`-means-fallback contract exactly
  *   (the PDF pipeline swaps in its lossless PNG fallback), by catching the
  *   typed errors.

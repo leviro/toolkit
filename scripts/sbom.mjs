@@ -1,58 +1,62 @@
 #!/usr/bin/env node
 /**
- * CycloneDX 1.6 SBOM generator for the whole resolved workspace.
+ * CycloneDX 1.6 SBOM generator for the resolved workspace.
  *
  * Sources of truth:
- *   - `pnpm-lock.yaml`   — what is actually installed, direct vs transitive,
- *                          runtime (prod closure) vs development.
- *   - `pnpm licenses list --json` — the audited package set and SPDX licenses
- *                          (same payload the license gate consumes).
+ *   - `pnpm-lock.yaml`          — resolved packages, direct vs transitive,
+ *                                 runtime vs development closure.
+ *   - `packages/<pkg>/package.json` + `tsup.config.ts`
+ *                               — private vs publishable importers and bundled
+ *                                 (`noExternal`) codecs shipped in `dist`.
+ *   - `pnpm licenses list --json` — audited package set and SPDX licenses
+ *                                 (same payload the license gate consumes).
  *
  * Output: `sbom/toolkit.cdx.json`, deterministic except for the timestamp.
  * `--check` regenerates into memory and compares components, so CI fails on
- * lockfile/license drift without committing a timestamp churn every run.
- *
- * Zero new dependencies: the lockfile is parsed line-wise (the same approach
- * as license-check.mjs's importer parser), because a YAML parser for a file
- * we already parse line-wise would be the "library for one function" antipattern.
+ * lockfile/license/classification drift without timestamp churn.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = join(ROOT, 'sbom', 'toolkit.cdx.json');
 
-/** Strip pnpm peer suffixes: `1.0.0(foo@2.0.0)` → `1.0.0`. */
-function baseVersion(v) {
+/** Strip pnpm peer suffixes: `1.0.0(foo@2.0.0)` -> `1.0.0`. */
+export function baseVersion(v) {
   const i = v.indexOf('(');
   return (i === -1 ? v : v.slice(0, i)).trim();
 }
 
-/** Parse a lockfile package key (`js-yaml@5.6.1:` / `'@scope/x@1.2.3':`) → {name, version}. */
-function parsePackageKey(key) {
-  let k = key.trim().replace(/:$/, '');
-  if (k.startsWith("'") && k.endsWith("'")) k = k.slice(1, -1);
-  if (k.startsWith('"') && k.endsWith('"')) k = k.slice(1, -1);
+function unquote(value) {
+  return value.trim().replace(/^['"]|['"]$/g, '');
+}
+
+/**
+ * Parse a lockfile package/snapshot key (`js-yaml@5.6.1:`,
+ * `'tsup@9.0.0(postcss@8.5.35)'`) -> `{ name, version }`.
+ * Strips peer suffixes BEFORE locating `@` so scoped/peer suffixes do not
+ * corrupt the package name/version split.
+ */
+export function parsePackageKey(key) {
+  const k = baseVersion(unquote(key.trim().replace(/:(?:\s*\{\})?$/, '')));
   const at = k.lastIndexOf('@');
   if (at <= 0) return null;
-  return { name: k.slice(0, at), version: baseVersion(k.slice(at + 1)) };
+  return { name: k.slice(0, at), version: k.slice(at + 1) };
 }
 
 /**
  * Walk the lockfile's `snapshots:` section (lockfileVersion 9 keeps the dep
- * graph there; `packages:` only carries resolution metadata) into a graph.
- * Returns Map<`name@version`, { name, version, deps: Array<{name, version}> }>.
- * Importer dep lists come from parseImporterDeps (the importers section has
- * its own shape: name → {specifier, version}).
+ * graph there) into a map keyed by `name@version`, merging dependency edges
+ * across peer-context variants of the same `name@version`.
  */
-function parseLockfile(text) {
+export function parseLockfile(text) {
   const graph = new Map();
-  let section = null; // null | 'snapshots'
+  let section = null;
   let currentPkg = null;
-  let depKind = null; // 'dependencies' | 'optionalDependencies'
+  let depKind = null;
 
   for (const line of text.split('\n')) {
     if (/^snapshots:/.test(line)) {
@@ -60,17 +64,29 @@ function parseLockfile(text) {
       continue;
     }
     if (/^\S/.test(line) && !/^snapshots:/.test(line)) {
-      section = null; // end of the graph section
+      section = null;
+      currentPkg = null;
+      depKind = null;
       continue;
     }
     if (section === 'snapshots') {
-      const pkgKey = /^ {2}(\S.*):$/.exec(line);
+      const pkgKey = /^ {2}(\S.*):(?:\s*\{\})?$/.exec(line);
       if (pkgKey && !/^ {4}/.test(line)) {
         const parsed = parsePackageKey(pkgKey[1]);
         if (parsed) {
-          currentPkg = { name: parsed.name, version: parsed.version, deps: [] };
-          graph.set(`${parsed.name}@${parsed.version}`, currentPkg);
-        } else currentPkg = null;
+          const mapKey = `${parsed.name}@${parsed.version}`;
+          if (!graph.has(mapKey)) {
+            graph.set(mapKey, {
+              name: parsed.name,
+              version: parsed.version,
+              deps: [],
+              seenDeps: new Set(),
+            });
+          }
+          currentPkg = graph.get(mapKey);
+        } else {
+          currentPkg = null;
+        }
         depKind = null;
         continue;
       }
@@ -87,8 +103,13 @@ function parseLockfile(text) {
       if (depKind) {
         const dep = /^ {6}(\S.*?): (.+)$/.exec(line);
         if (dep) {
-          const name = dep[1].replace(/^['"]|['"]$/g, '');
-          currentPkg.deps.push({ name, version: baseVersion(dep[2].trim()) });
+          const name = unquote(dep[1]);
+          const version = baseVersion(unquote(dep[2]));
+          const edgeKey = `${name}@${version}`;
+          if (!currentPkg.seenDeps.has(edgeKey)) {
+            currentPkg.seenDeps.add(edgeKey);
+            currentPkg.deps.push({ name, version });
+          }
         }
       }
     }
@@ -96,8 +117,8 @@ function parseLockfile(text) {
   return graph;
 }
 
-/** Collect importer dep versions properly (two-pass: name then version line). */
-function parseImporterDeps(text) {
+/** Collect importer dep versions (runtime `dependencies`/`optionalDependencies` and `devDependencies`). */
+export function parseImporterDeps(text) {
   const importers = new Map();
   let inImporters = false;
   let current = null;
@@ -119,7 +140,7 @@ function parseImporterDeps(text) {
 
     const imp = /^ {2}(\S.*):$/.exec(line);
     if (imp) {
-      current = imp[1].replace(/^['"]|['"]$/g, '');
+      current = unquote(imp[1]);
       if (!importers.has(current)) importers.set(current, { deps: new Map(), devDeps: new Map() });
       depKind = null;
       pending = null;
@@ -140,7 +161,7 @@ function parseImporterDeps(text) {
 
     const entry = /^ {6}(\S.*):$/.exec(line);
     if (entry) {
-      pending = entry[1].replace(/^['"]|['"]$/g, '');
+      pending = unquote(entry[1]);
       const target = depKind === 'devDependencies' ? 'devDeps' : 'deps';
       importers.get(current)[target].set(pending, '');
       continue;
@@ -159,48 +180,152 @@ function parseImporterDeps(text) {
   return importers;
 }
 
+/** Extract static `noExternal: [...]` package names from a `tsup.config.*` source string. */
+export function extractTsupNoExternal(tsupSource) {
+  const match = /noExternal\s*:\s*\[([^\]]*)\]/s.exec(tsupSource);
+  if (!match) return new Set();
+  const names = new Set();
+  for (const item of match[1].matchAll(/['"]([^'"]+)['"]/g)) {
+    names.add(item[1]);
+  }
+  return names;
+}
+
+/**
+ * Inspect workspace importers on disk to determine which are publishable
+ * (`private !== true`) and which dev-declared codecs are bundled into `dist`
+ * via `tsup.config.ts` `noExternal`.
+ */
+export function discoverImporterMetadata(rootDir = ROOT, importerNames = []) {
+  const publishableImporters = new Set();
+  const bundledByImporter = new Map();
+  for (const imp of importerNames) {
+    const pkgPath = join(rootDir, imp, 'package.json');
+    if (!existsSync(pkgPath)) {
+      if (imp !== '.') publishableImporters.add(imp);
+      continue;
+    }
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    if (pkg.private === true) continue;
+    publishableImporters.add(imp);
+
+    const tsupPath = join(rootDir, imp, 'tsup.config.ts');
+    if (existsSync(tsupPath)) {
+      const noExt = extractTsupNoExternal(readFileSync(tsupPath, 'utf8'));
+      if (noExt.size > 0) bundledByImporter.set(imp, noExt);
+    }
+  }
+  return { publishableImporters, bundledByImporter };
+}
+
 function licensesPayload() {
   const out = execFileSync('pnpm', ['licenses', 'list', '--json'], {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
-  const data = JSON.parse(out);
-  /** @type {Map<string, {name: string, versions: string[], license: string}>} */
-  const byName = new Map();
+  const start = out.indexOf('{');
+  if (start === -1) throw new Error('No JSON from pnpm licenses list');
+  const data = JSON.parse(out.slice(start));
+  /** @type {Map<string, {name: string, version: string, license: string}>} */
+  const byKey = new Map();
   for (const [license, entries] of Object.entries(data)) {
+    if (!Array.isArray(entries)) continue;
     for (const e of entries) {
-      const prev = byName.get(e.name);
-      if (prev) prev.versions.push(...(e.versions ?? []));
-      else byName.set(e.name, { name: e.name, versions: e.versions ?? [], license });
+      const versions = Array.isArray(e.versions) && e.versions.length > 0 ? e.versions : [];
+      for (const version of versions) {
+        byKey.set(`${e.name}@${version}`, { name: e.name, version: String(version), license });
+      }
     }
   }
-  return byName;
+  return byKey;
 }
 
-export function buildSbom({ lockText, licenses }) {
+function normalizeLicenseEntries(licenses) {
+  /** @type {Array<{ name: string, version: string, license: string }>} */
+  const entries = [];
+  const seen = new Set();
+  for (const item of licenses.values()) {
+    if (typeof item.version === 'string') {
+      const key = `${item.name}@${item.version}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        entries.push(item);
+      }
+    } else if (Array.isArray(item.versions)) {
+      for (const version of item.versions) {
+        const key = `${item.name}@${version}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          entries.push({ name: item.name, version: String(version), license: item.license });
+        }
+      }
+    }
+  }
+  return entries.sort((a, b) =>
+    a.name === b.name
+      ? a.version < b.version
+        ? -1
+        : a.version > b.version
+          ? 1
+          : 0
+      : a.name < b.name
+        ? -1
+        : 1,
+  );
+}
+
+export function buildSbom({ lockText, licenses, publishableImporters, bundledByImporter }) {
   const importers = parseImporterDeps(lockText);
   const graph = parseLockfile(lockText);
 
-  // Prod closure: BFS from every importer's runtime deps through the lock graph.
+  // Default: root '.' is private tooling; `packages/*` are publishable unless metadata says otherwise.
+  const publishable =
+    publishableImporters ?? new Set([...importers.keys()].filter((imp) => imp !== '.'));
+  const bundled = bundledByImporter ?? new Map();
+
+  // Runtime closure: BFS from publishable importers' runtime `dependencies`
+  // AND any codecs bundled into their `dist` (`tsup` `noExternal`).
+  // Private importers (root `.`, e.g. `tsup`) are non-distributed tooling -> development.
   const runtime = new Set(); // `name@version`
   const directRuntime = new Set(); // `name@version`
   const directDev = new Set();
   const queue = [];
-  for (const [, imp] of importers) {
+
+  for (const [impName, imp] of importers) {
+    const isPublishable = publishable.has(impName);
+    const impBundled = bundled.get(impName) ?? new Set();
+
     for (const [name, version] of imp.deps) {
-      if (version.startsWith('link:') || version === '') continue; // workspace-internal
+      if (version.startsWith('link:') || version.startsWith('workspace:') || version === '')
+        continue;
       const key = `${name}@${version}`;
-      directRuntime.add(key);
-      if (!runtime.has(key)) {
-        runtime.add(key);
-        queue.push(key);
+      if (isPublishable) {
+        directRuntime.add(key);
+        if (!runtime.has(key)) {
+          runtime.add(key);
+          queue.push(key);
+        }
+      } else {
+        directDev.add(key);
       }
     }
     for (const [name, version] of imp.devDeps) {
-      if (!version.startsWith('link:')) directDev.add(`${name}@${version}`);
+      if (version.startsWith('link:') || version.startsWith('workspace:') || version === '')
+        continue;
+      const key = `${name}@${version}`;
+      if (isPublishable && impBundled.has(name)) {
+        directRuntime.add(key);
+        if (!runtime.has(key)) {
+          runtime.add(key);
+          queue.push(key);
+        }
+      } else {
+        directDev.add(key);
+      }
     }
   }
+
   while (queue.length) {
     const key = queue.pop();
     const node = graph.get(key);
@@ -215,27 +340,22 @@ export function buildSbom({ lockText, licenses }) {
   }
 
   const components = [];
-  for (const { name, versions, license } of [...licenses.values()].sort((a, b) =>
-    a.name < b.name ? -1 : 1,
-  )) {
-    for (const version of [...new Set(versions)].sort()) {
-      const key = `${name}@${version}`;
-      const isRuntime = runtime.has(key);
-      const isDirect = directRuntime.has(key) || directDev.has(key);
-      const entry = {
-        type: 'library',
-        'bom-ref': `pkg:npm/${name}@${version}`,
-        name,
-        version,
-        purl: `pkg:npm/${name}@${version}`,
-        licenses: license ? [{ license: { id: license } }] : [{ license: { name: 'UNKNOWN' } }],
-        properties: [
-          { name: 'leviro:classification', value: isRuntime ? 'runtime' : 'development' },
-          { name: 'leviro:direct', value: isDirect ? 'true' : 'false' },
-        ],
-      };
-      components.push(entry);
-    }
+  for (const { name, version, license } of normalizeLicenseEntries(licenses)) {
+    const key = `${name}@${version}`;
+    const isRuntime = runtime.has(key);
+    const isDirect = directRuntime.has(key) || directDev.has(key);
+    components.push({
+      type: 'library',
+      'bom-ref': `pkg:npm/${name}@${version}`,
+      name,
+      version,
+      purl: `pkg:npm/${name}@${version}`,
+      licenses: license ? [{ license: { id: license } }] : [{ license: { name: 'UNKNOWN' } }],
+      properties: [
+        { name: 'leviro:classification', value: isRuntime ? 'runtime' : 'development' },
+        { name: 'leviro:direct', value: isDirect ? 'true' : 'false' },
+      ],
+    });
   }
 
   const lockHash = createHash('sha256').update(lockText).digest('hex');
@@ -255,15 +375,34 @@ export function buildSbom({ lockText, licenses }) {
   };
 }
 
+export function stripSbomTimestamp(sbom) {
+  return {
+    ...sbom,
+    metadata: sbom?.metadata ? { ...sbom.metadata, timestamp: undefined } : sbom?.metadata,
+  };
+}
+
+export function sbomsMatch(committed, generated) {
+  return (
+    JSON.stringify(stripSbomTimestamp(committed)) === JSON.stringify(stripSbomTimestamp(generated))
+  );
+}
+
 function main() {
   const lockPath = join(ROOT, 'pnpm-lock.yaml');
   const lockText = readFileSync(lockPath, 'utf8');
-  const sbom = buildSbom({ lockText, licenses: licensesPayload() });
+  const importerNames = [...parseImporterDeps(lockText).keys()];
+  const { publishableImporters, bundledByImporter } = discoverImporterMetadata(ROOT, importerNames);
+  const sbom = buildSbom({
+    lockText,
+    licenses: licensesPayload(),
+    publishableImporters,
+    bundledByImporter,
+  });
 
   if (process.argv.includes('--check')) {
     const fresh = JSON.parse(readFileSync(OUT, 'utf8'));
-    const strip = (s) => JSON.stringify({ ...s, metadata: undefined });
-    if (strip(fresh) === strip(sbom)) {
+    if (sbomsMatch(fresh, sbom)) {
       console.log(`sbom: OK (${sbom.components.length} components match the lockfile)`);
       return;
     }

@@ -7,26 +7,26 @@ is the redistribution-notice record for the third-party code this package
 depends on, per the repository's `docs/LICENSE-POLICY.md` §3 (the repository
 root additionally carries the full record in `THIRD_PARTY_NOTICES.md`).
 
-Unlike `@leviro/toolkit-pdf`, this package's `dist` keeps its third-party
-dependencies **external** (`pdf-lib`, `@pdf-lib/fontkit`, `fflate` are
-installed alongside it, not inlined into the bundle). The notices are kept
-anyway so the obligations travel with the tarball and the record is complete
-for every installation channel.
+Unlike `@leviro/toolkit-pdf` and `@leviro/toolkit-data`, this package's `dist`
+keeps its third-party dependencies **external** (`pdf-lib`, `@pdf-lib/fontkit`,
+and `fflate` are declared in `dependencies` and installed alongside it, not
+inlined into the bundle). The notices ship inside the tarball so all
+obligations travel with the package across every installation channel.
 
-Licenses were verified against the license declarations and files of the exact
-installed versions on 2026-12-23; evidence: `docs/DEPENDENCY-AUDIT.md`.
+Licenses were verified against the installed license files and upstream
+provenance recorded in `docs/DEPENDENCY-AUDIT.md`.
 
 ## Dependency components — exact attribution
 
-| Package                   | Version | License          | Copyright (per the installed declaration)                    |
-| ------------------------- | ------- | ---------------- | ------------------------------------------------------------ |
-| `pdf-lib`                 | 1.17.1  | MIT              | Copyright (c) 2019 Andrew Dillon                             |
-| `@pdf-lib/fontkit`        | 1.1.1   | MIT              | © Andrew Dillon (author field; see note below)               |
-| `fflate`                  | 0.8.4   | MIT              | Copyright (c) 2026 Arjun Barrett                             |
-| `@pdf-lib/standard-fonts` | 1.0.0   | MIT              | Copyright (c) 2018 Andrew Dillon                             |
-| `@pdf-lib/upng`           | 1.0.1   | MIT              | Copyright (c) 2017 Photopea                                  |
-| `pako`                    | 1.0.11  | MIT **and** Zlib | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn |
-| `tslib`                   | 1.14.1  | 0BSD             | Copyright (c) Microsoft Corporation                          |
+| Package                   | Version | License              | Copyright / Verified Attribution                                                             |
+| ------------------------- | ------- | -------------------- | -------------------------------------------------------------------------------------------- |
+| `pdf-lib`                 | 1.17.1  | MIT                  | Copyright (c) 2019 Andrew Dillon                                                             |
+| `@pdf-lib/fontkit`        | 1.1.1   | MIT (see provenance) | Upstream `foliojs/fontkit`: Copyright (c) 2014-present Devon Govett (fork `Hopding/fontkit`) |
+| `fflate`                  | 0.8.4   | MIT                  | Copyright (c) 2026 Arjun Barrett                                                             |
+| `@pdf-lib/standard-fonts` | 1.0.0   | MIT                  | Copyright (c) 2018 Andrew Dillon                                                             |
+| `@pdf-lib/upng`           | 1.0.1   | MIT                  | Copyright (c) 2017 Photopea                                                                  |
+| `pako`                    | 1.0.11  | MIT **and** Zlib     | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn                                 |
+| `tslib`                   | 1.14.1  | 0BSD                 | Copyright (c) Microsoft Corporation                                                          |
 
 (`@pdf-lib/standard-fonts`, `@pdf-lib/upng`, `pako` and `tslib` are transitive
 dependencies of `pdf-lib`; `pako` is additionally a dependency of
@@ -36,14 +36,32 @@ of this package.)
 No GPL, AGPL, LGPL, SSPL, BUSL/BSL, or non-commercial-licensed code is
 depended on by this package.
 
-### `@pdf-lib/fontkit` 1.1.1 — declaration evidence
+### `@pdf-lib/fontkit` 1.1.1 — verified provenance and embedded notices
 
-The installed package ships **no LICENSE file**, and neither does its upstream
-repository (github.com/Hopding/fontkit). The MIT license is declared in the
-installed `package.json` (`"license": "MIT"`) and linked from its README. The
-author field names Andrew Dillon, the maintainer of pdf-lib, which this fork
-serves. This is recorded here as-is rather than attributing a copyright line
-that no shipped file states.
+`@pdf-lib/fontkit` is published from `https://github.com/Hopding/fontkit` as
+a fork of `https://github.com/foliojs/fontkit` (created for `pdf-lib`).
+
+- **Upstream license (`foliojs/fontkit`):** MIT License, `Copyright (c) 2014-present Devon Govett`
+  (verified from upstream `foliojs/fontkit` `LICENSE`).
+- **Fork declaration (`Hopding/fontkit`):** `README.md` explicitly identifies
+  the repository as a fork of `https://github.com/foliojs/fontkit`, lists fork
+  commits (compressed shaper JSON, UMD+ES builds, CSP `new Function` removal)
+  and initial npm release commit `873b05d23aecb9f0142fc3ebda593fd2a7d81c17`
+  (2018-12-19), and links `[MIT](https://choosealicense.com/licenses/mit/)`.
+  `package.json` declares `"license": "MIT"`, author `Andrew Dillon
+  <andrew.dillon.j@gmail.com>`, and contributor `Devon Govett`.
+- **Provenance scope and integrity pin:** Neither the 25-file npm tarball
+  (4,299,890 unpacked bytes) nor the `Hopding/fontkit` fork repository carries
+  a standalone root `LICENSE` file (`GitHub license: null`), and the compiled
+  `dist` bundles are not byte-compared against a `v1.1.1` git tag. No fork
+  copyright line is invented here; the exact npm tarball is pinned by:
+  - tarball sha256: `6dd0ae9209fce419b2ed76c97166863167b4df56d75fbe3c7f1d1e6e49c85867`
+  - lockfile integrity: `sha512-KjMd7grNapIWS/Dm0gvfHEilSyAmeLvrEGVcqLGi0VYebuqqzTbgF29efCx7tvx+IEbG3zQciRSWl3GkUSvjZg==`
+  - npm registry shasum: `f18473892b65e3253eb73f4569785abd2c03b1e0`
+- **Embedded third-party notices in `@pdf-lib/fontkit` `dist` bundles:**
+  - `@pdf-lib/brotli`: `Copyright 2013 Google Inc. All Rights Reserved.` — Apache License, Version 2.0 (reproduced below).
+  - `base64-arraybuffer`: `Copyright (c) 2012 Niklas von Hertzen` — MIT License.
+  - Node `string_decoder` polyfill: `Copyright Joyent, Inc. and other Node contributors.` — MIT License.
 
 ### pako — full `(MIT AND Zlib)` obligations
 
@@ -67,7 +85,7 @@ Both copyright holders are attributed here per the upstream zlib notice;
 pako's own copyright ("Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei
 Tuputcyn") is attributed in the table above.
 
-## MIT License text (applies to pdf-lib, @pdf-lib/fontkit, fflate, @pdf-lib/standard-fonts, @pdf-lib/upng, pako)
+## MIT License text (applies to pdf-lib, foliojs/fontkit / @pdf-lib/fontkit, fflate, @pdf-lib/standard-fonts, @pdf-lib/upng, pako, and embedded Joyent / Niklas von Hertzen notices)
 
 ```
 MIT License
@@ -92,11 +110,11 @@ SOFTWARE.
 ```
 
 The per-component copyright lines are the "above copyright notice" required
-by the MIT text; they are listed in the attribution table above. pako's
-installed LICENSE is the same MIT grant ("(The MIT License)") with the line
-"Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn" in place of
-the pdf-lib copyright line. fflate's installed LICENSE carries "Copyright
-(c) 2026 Arjun Barrett".
+by the MIT text; they are listed in the attribution table and provenance
+section above. pako's installed LICENSE is the same MIT grant ("(The MIT
+License)") with the line "Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei
+Tuputcyn" in place of the pdf-lib copyright line. fflate's installed LICENSE
+carries "Copyright (c) 2026 Arjun Barrett".
 
 ### Zlib License text (applies to pako, in addition to MIT)
 
@@ -121,10 +139,28 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
+### Apache License, Version 2.0 notice (applies to `@pdf-lib/brotli` embedded in `@pdf-lib/fontkit`)
+
+```
+Copyright 2013 Google Inc. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
 Upstream:
 
 - pdf-lib: https://github.com/Hopding/pdf-lib
-- @pdf-lib/fontkit: https://github.com/Hopding/fontkit
+- @pdf-lib/fontkit: https://github.com/Hopding/fontkit (fork of https://github.com/foliojs/fontkit)
 - fflate: https://github.com/101arrowz/fflate
 - @pdf-lib/standard-fonts: https://github.com/Hopding/standard-fonts
 - @pdf-lib/upng: https://github.com/Hopding/upng

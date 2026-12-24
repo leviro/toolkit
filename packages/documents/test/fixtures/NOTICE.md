@@ -7,7 +7,7 @@ They are TEST FIXTURES ONLY:
 - They are NOT part of the published package (`files` in package.json covers
   `dist`, `LICENSE`, `README.md` only).
 - The toolkit deliberately ships NO font assets — callers provide their own
-  font bytes (see the pdf-text README section and FINAL-STATUS.md).
+  font bytes (see the pdf-text README section).
 - The full OFL-1.1 text ships beside the fonts as `OFL.txt`.
 
 Tajawal is used because this family is ink-verified to subset correctly

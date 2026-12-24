@@ -23,6 +23,7 @@ export const manifest: ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser', 'node', 'worker'],
     pure: true,
+    defaultLimits: { maxSeconds: 86_400 },
     inputSchema: {
       type: 'object',
       required: ['startSec'],
@@ -62,8 +63,14 @@ export const manifest: ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['node'],
     pure: false,
+    defaultLimits: {
+      maxInputBytes: 262_144_000,
+      maxOutputBytes: 536_870_912,
+    },
     inputSchema: {
       type: 'object',
+      $comment:
+        'Exported from @leviro/toolkit-video/node-ffmpeg. Executes a caller-installed external ffmpeg binary (never bundled).',
       properties: {
         ffmpegPath: { type: 'string' },
         killGraceMs: { type: 'number', minimum: 0 },
@@ -76,8 +83,14 @@ export const manifest: ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser', 'worker'],
     pure: false,
+    defaultLimits: {
+      maxInputBytes: 262_144_000,
+      maxOutputBytes: 262_144_000,
+    },
     inputSchema: {
       type: 'object',
+      $comment:
+        'Exported from @leviro/toolkit-video/browser-ffmpeg. Wraps a caller-supplied optional peer "@ffmpeg/ffmpeg" (>=0.12 <0.13) instance; never bundles or loads it automatically.',
       properties: {
         maxInputBytes: { type: 'number', minimum: 1 },
         maxOutputBytes: { type: 'number', minimum: 1 },
@@ -85,3 +98,5 @@ export const manifest: ToolDescriptor[] = [
     },
   },
 ];
+
+export default manifest;

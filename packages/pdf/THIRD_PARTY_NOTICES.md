@@ -4,9 +4,11 @@ Copyright 2026 Abdelrhman Diab. Licensed MIT (see `LICENSE`).
 
 This file ships inside the published `@leviro/toolkit-pdf` tarball. It is
 the redistribution-notice record for the third-party code that `tsup`
-inlines into this package's `dist` bundle, per the repository's
-`docs/LICENSE-POLICY.md` §3 (the repository root additionally carries the
-full record in `THIRD_PARTY_NOTICES.md`).
+inlines into this package's `dist` bundle (`pdf-lib` and its closure are
+declared in `devDependencies` and bundled at build time, so consumers do not
+install them separately at runtime), per `docs/LICENSE-POLICY.md` §3 (the
+repository root additionally carries the full record in
+`THIRD_PARTY_NOTICES.md`).
 
 Licenses were verified against the license files of the exact installed
 versions on 2026-12-23; evidence: `docs/DEPENDENCY-AUDIT.md`.

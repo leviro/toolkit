@@ -1,11 +1,9 @@
 /**
  * Bounds-hardened EXIF reader for JPEG APP1.
  *
- * `parseExif` (L53–164) WITH the
- * hardening the plan mandates (QUALITY-SECURITY "Malformed Binary Offsets":
- * the original has bounds bugs at ExifRemover.tsx:79–102 — every `dv.getUint*`
- * there runs on file-controlled offsets with no length checks, so a crafted
- * APP1 throws a raw `RangeError` or reads past the segment). Here:
+ * `parseExif` treats every offset in a crafted APP1 segment as untrusted:
+ * every `DataView` read runs on file-controlled offsets, so unchecked
+ * accesses would throw a raw `RangeError` or read past the segment. Here:
  *
  * - every DataView read goes through a bounds-checked reader → typed
  *   `ToolkitError('MALFORMED_INPUT')`, never `RangeError`;

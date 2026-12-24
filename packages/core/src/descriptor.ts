@@ -1,10 +1,10 @@
 /**
  * Machine-readable tool descriptors.
  *
- * Optional, static metadata per tool so a catalog (Levix v6's capability
- * registry, a docs generator, a CLI index) can be produced from source of
- * truth instead of copied lists. Pure types + data: importing this costs
- * nothing at runtime unless the values are used.
+ * Optional, static metadata per tool so a catalog, docs generator, or CLI
+ * index can be produced from source of truth instead of copied lists. Pure
+ * types + data: importing this costs nothing at runtime unless the values are
+ * used.
  */
 export interface ToolDescriptor<TLimits = Record<string, number>> {
   /** Dotted identifier, e.g. `'pdf.merge'`. Stable across versions. */

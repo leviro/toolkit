@@ -41,8 +41,8 @@ Requires **explicit owner approval**, recorded as an entry in
 ## 2. Rejected by default
 
 - `GPL-*`, `LGPL-*`, `AGPL-*` — copyleft. Hard-banned in the gate regex
-  (`/^GPL/`, `/^LGPL/`, `/AGPL/`). FFmpeg engines stay consumer-injected
-  (PD-04); `mupdf` (AGPL) is permanently out.
+  (`/^GPL/`, `/^LGPL/`, `/AGPL/`). FFmpeg engines stay consumer-injected;
+  `mupdf` (AGPL) is permanently out.
 - `SSPL` — hard-banned.
 - `BUSL` / `BSL` / `Business Source License` — time-delayed open source is
   not open source for our purposes; rejected by default.

@@ -4,14 +4,16 @@ Leviro Toolkit — Copyright 2026 Abdelrhman Diab.
 
 This file is the redistribution-notice record for third-party code bundled
 into or depended upon by Leviro Toolkit packages (see
-`docs/LICENSE-POLICY.md` §3). It ships in the repository root, and
-`@leviro/toolkit-data` — the only package with third-party code in its
-bundle — additionally ships a self-contained copy at
-`packages/data/THIRD_PARTY_NOTICES.md`, which `pnpm pack` includes in the
-published tarball (asserted by `scripts/pack-compliance.mjs`). Licenses were
-verified against the license files of the exact installed versions recorded
-in `docs/DEPENDENCY-AUDIT.md` (2026-12-23); `@nodable/entities` was
-additionally verified against its exact upstream source at tag `v3.1.0`.
+`docs/LICENSE-POLICY.md` §3). It ships in the repository root, and all three
+packages carrying bundled or direct third-party code — `@leviro/toolkit-data`,
+`@leviro/toolkit-pdf`, and `@leviro/toolkit-documents` — additionally ship
+self-contained copies inside their published tarballs (`THIRD_PARTY_NOTICES.md`,
+asserted by `scripts/pack-compliance.mjs`). Licenses were verified against the
+license files and upstream provenance of the exact installed versions recorded
+in `docs/DEPENDENCY-AUDIT.md`; `@nodable/entities` was verified against its
+exact upstream source at tag `v3.1.0`, and `@pdf-lib/fontkit@1.1.1` was
+verified against upstream `foliojs/fontkit` and `Hopding/fontkit` fork
+provenance.
 
 ---
 
@@ -184,15 +186,35 @@ components unmodified. Exact attribution per installed LICENSE file:
 by `pnpm test:compliance`). Engine-selection rationale (pdf-lib vs
 mupdf vs pdfjs-dist): `docs/DEPENDENCY-AUDIT.md` §1.
 
-## `@leviro/toolkit-documents` dependencies — MIT / 0BSD
+## `@leviro/toolkit-documents` dependencies — MIT / 0BSD / Apache-2.0 (embedded)
 
-`@leviro/toolkit-documents` depends on (does NOT inline) `pdf-lib` 1.17.1 and
-its closure (table above), plus `@pdf-lib/fontkit` 1.1.1 (MIT, declared in
-package.json; the installed package ships no LICENSE file — recorded as-is in
-`packages/documents/THIRD_PARTY_NOTICES.md`) and `fflate` 0.8.4 (MIT,
-Copyright (c) 2026 Arjun Barrett). The full attribution table and both pako
-license texts ship at `packages/documents/THIRD_PARTY_NOTICES.md` (asserted by
-`pnpm test:compliance`).
+`@leviro/toolkit-documents` keeps `pdf-lib` 1.17.1 (and its closure above),
+`@pdf-lib/fontkit` 1.1.1, and `fflate` 0.8.4 (MIT, Copyright (c) 2026 Arjun
+Barrett) **external** in `dist` (installed alongside the package). The full
+attribution table, both `pako` license texts (`MIT` and `Zlib`), and the
+verified `@pdf-lib/fontkit@1.1.1` upstream/fork provenance and embedded
+notices ship in `packages/documents/THIRD_PARTY_NOTICES.md` (asserted by
+`pnpm test:compliance`):
+
+- **`@pdf-lib/fontkit@1.1.1` provenance:** Fork of
+  `https://github.com/foliojs/fontkit` (`LICENSE`: MIT License, `Copyright (c)
+  2014-present Devon Govett`), published from
+  `https://github.com/Hopding/fontkit` (initial release commit
+  `873b05d23aecb9f0142fc3ebda593fd2a7d81c17`, 2018-12-19; `package.json`
+  declares `"license": "MIT"`, author `Andrew Dillon`, contributor `Devon
+  Govett`; `README.md` links MIT; neither the 25-file / 4,299,890-byte
+  npm tarball nor the fork repo carries a standalone `LICENSE` file, and the
+  compiled `dist` bundles are not byte-compared against a `v1.1.1` tag).
+  Pinned exact artifact hashes: sha256
+  `6dd0ae9209fce419b2ed76c97166863167b4df56d75fbe3c7f1d1e6e49c85867`, lockfile
+  integrity
+  `sha512-KjMd7grNapIWS/Dm0gvfHEilSyAmeLvrEGVcqLGi0VYebuqqzTbgF29efCx7tvx+IEbG3zQciRSWl3GkUSvjZg==`,
+  npm registry shasum `f18473892b65e3253eb73f4569785abd2c03b1e0`.
+- **Embedded third-party notices inside `@pdf-lib/fontkit` `dist` bundles:**
+  `@pdf-lib/brotli` (`Copyright 2013 Google Inc. All Rights Reserved.`,
+  Apache License, Version 2.0), `base64-arraybuffer` (`Copyright (c) 2012
+  Niklas von Hertzen`, MIT), and Node `string_decoder` (`Copyright Joyent,
+  Inc. and other Node contributors.`, MIT).
 
 No font files ship with any package. `generatePdfText` takes caller-provided
 TTF bytes; the Tajawal faces under `packages/documents/test/fixtures/` are
@@ -226,8 +248,7 @@ published tarball via the package `files` list) and are never redistributed.
 - exceljs was EVALUATED AND REJECTED for the documents package: its
   transitive `unzipper` dependency carries a Zip Slip advisory and it adds
   ~1.5 MB; `fflate` + a minimal OOXML reader/writer with the core
-  `assertOfficeArchive` guards replaces it (approved fallback,
-  `docs/DECISIONS.md`).
+  `assertOfficeArchive` guards replaces it (approved fallback).
 
 No GPL, AGPL, LGPL, SSPL, BSL, or non-commercial-licensed code or binaries
 are bundled or directly depended upon by any package in this repository.

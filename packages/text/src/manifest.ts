@@ -1,15 +1,15 @@
 /**
- * Tool descriptors — the machine-readable catalog (PD-07).
+ * Tool descriptors — the machine-readable catalog.
  *
  * Static metadata only: importing `@leviro/toolkit-text/manifest` costs
- * nothing at runtime beyond this array. Descriptors describe every operation
- * the package exports, so a catalog (Levix's capability registry, a docs
- * generator, a CLI index) is produced from source of truth instead of copied
- * lists. `id`s are stable across versions.
+ * nothing at runtime beyond this array and pulls in no optional peer engines.
+ * Descriptors cover every operation the package exports so catalogs, docs
+ * generators, and registries can read directly from the source of truth.
+ * `id`s are stable across versions.
  *
- * The `/markdown` and `/html-to-markdown` descriptors note their optional
- * peer engine in `inputSchema.$comment` — those are the only operations whose
- * runtime needs an engine the consumer must install.
+ * `/markdown` (`markdownToHtml`) and `/html-to-markdown` (`htmlToMarkdown`)
+ * are `pure: false` because they require optional peer dependencies
+ * (`marked` and `turndown`) loaded lazily at call time.
  */
 import type { ToolDescriptor } from '@leviro/toolkit-core';
 
@@ -24,6 +24,38 @@ const DEFAULT_LIMITS = {
   maxLinesPerSide: 2_000,
 };
 
+const LIMITS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    maxInputChars: { type: 'integer', minimum: 1 },
+    maxOutputChars: { type: 'integer', minimum: 1 },
+    maxLines: { type: 'integer', minimum: 1 },
+    maxLinesPerSide: { type: 'integer', minimum: 1 },
+  },
+};
+
+function simpleInputSchema(comment?: string): Record<string, unknown> {
+  return {
+    type: 'object',
+    ...(comment ? { $comment: comment } : {}),
+    properties: {
+      limits: LIMITS_SCHEMA,
+    },
+  };
+}
+
+function legacyInputSchema(extraProps: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: {
+      maxChars: { type: 'integer', minimum: 1 },
+      limits: LIMITS_SCHEMA,
+      ...extraProps,
+    },
+  };
+}
+
 function descriptor(
   id: string,
   extra?: Partial<ToolDescriptor>,
@@ -35,12 +67,22 @@ function descriptor(
     runtimes: RUNTIMES,
     pure: true,
     defaultLimits: DEFAULT_LIMITS,
+    inputSchema: simpleInputSchema(),
     ...extra,
   };
 }
 
-const PEER_NOTE = (engine: string, subpath: string): Record<string, unknown> => ({
+const PEER_SCHEMA = (
+  engine: string,
+  subpath: string,
+  properties: Record<string, unknown>,
+): Record<string, unknown> => ({
+  type: 'object',
   $comment: `Optional peer dependency "${engine}" (MIT) must be installed by the consumer; loaded lazily via the "${subpath}" subpath.`,
+  properties: {
+    ...properties,
+    limits: LIMITS_SCHEMA,
+  },
 });
 
 export const textDescriptors: ToolDescriptor<typeof DEFAULT_LIMITS>[] = [
@@ -51,51 +93,162 @@ export const textDescriptors: ToolDescriptor<typeof DEFAULT_LIMITS>[] = [
       properties: {
         md: { type: 'string' },
         rowLabel: { type: 'function', description: 'optional locale-neutral row heading' },
+        maxChars: { type: 'integer', minimum: 1 },
+        limits: LIMITS_SCHEMA,
       },
       required: ['md'],
     },
   }),
-  descriptor('text.removeTashkeel'),
-  descriptor('text.normalizeArabic'),
-  descriptor('text.normalizeDigits'),
-  descriptor('text.normalizeForMatching'),
-  descriptor('text.tokenize'),
-  descriptor('text.detectScript'),
-  descriptor('text.arabicLetterRatio'),
-  descriptor('text.countTextStats'),
-  descriptor('text.decodeUnicodeEscapes'),
-  descriptor('text.countUnicodeEscapes'),
-  descriptor('text.hasUnicodeEscapes'),
-  // --- 0.2.0 operations (root entry) ---
-  descriptor('text.convertCase'),
-  descriptor('text.transformLines'),
-  descriptor('text.francoToArabic'),
-  descriptor('text.arabicToFranco'),
-  descriptor('text.diffLines', {
-    defaultLimits: { ...DEFAULT_LIMITS, maxLinesPerSide: 2_000 },
+  descriptor('text.removeTashkeel', {
+    inputSchema: legacyInputSchema({
+      tatweel: { type: 'boolean', default: false, description: 'Also strip tatweel/kashida' },
+    }),
   }),
-  descriptor('text.slugify'),
-  descriptor('text.formatSql'),
-  descriptor('text.minifySql'),
-  descriptor('text.minifyCss'),
-  descriptor('text.beautifyCss'),
-  descriptor('text.morseEncode'),
-  descriptor('text.morseDecode'),
-  descriptor('text.buildSeoMetaTags'),
-  descriptor('text.findReplace', {
+  descriptor('text.normalizeArabic', { inputSchema: legacyInputSchema() }),
+  descriptor('text.normalizeDigits', { inputSchema: legacyInputSchema() }),
+  descriptor('text.normalizeForMatching', { inputSchema: legacyInputSchema() }),
+  descriptor('text.tokenize', { inputSchema: legacyInputSchema() }),
+  descriptor('text.detectScript', { inputSchema: legacyInputSchema() }),
+  descriptor('text.arabicLetterRatio', { inputSchema: legacyInputSchema() }),
+  descriptor('text.countTextStats', {
+    inputSchema: legacyInputSchema({
+      readingWpm: { type: 'number', minimum: 1, default: 200 },
+    }),
+  }),
+  descriptor('text.decodeUnicodeEscapes', { inputSchema: legacyInputSchema() }),
+  descriptor('text.countUnicodeEscapes', { inputSchema: legacyInputSchema() }),
+  descriptor('text.hasUnicodeEscapes', { inputSchema: legacyInputSchema() }),
+  // --- 0.2.0 operations (root entry) ---
+  descriptor('text.convertCase', {
     inputSchema: {
-      $comment:
-        'Literal find/replace ONLY — no regex mode (DECISIONS.md G1-1: user regexes are a ReDoS vector).',
+      type: 'object',
+      properties: {
+        limits: LIMITS_SCHEMA,
+      },
     },
   }),
-  descriptor('text.fancyText'),
-  // --- subpath operations (peer engines) ---
+  descriptor('text.transformLines', {
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trim: { type: 'boolean', default: false },
+        dedupe: { type: 'boolean', default: false },
+        removeEmpty: { type: 'boolean', default: false },
+        sort: { type: 'string', enum: ['none', 'asc', 'desc', 'len', 'reverse'], default: 'none' },
+        case: { type: 'string', enum: ['none', 'lower', 'upper'], default: 'none' },
+        prefix: { type: 'string' },
+        suffix: { type: 'string' },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.francoToArabic', {
+    inputSchema: simpleInputSchema(),
+  }),
+  descriptor('text.arabicToFranco', {
+    inputSchema: simpleInputSchema(),
+  }),
+  descriptor('text.diffLines', {
+    defaultLimits: { ...DEFAULT_LIMITS, maxLinesPerSide: 2_000 },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.slugify', {
+    inputSchema: {
+      type: 'object',
+      properties: {
+        separator: { type: 'string', default: '-' },
+        lowercase: { type: 'boolean', default: true },
+        preserveArabic: { type: 'boolean', default: true },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.formatSql', {
+    inputSchema: {
+      type: 'object',
+      properties: {
+        indent: { type: 'integer', minimum: 0, maximum: 10, default: 2 },
+        upper: { type: 'boolean', default: true },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.minifySql', {
+    inputSchema: simpleInputSchema(),
+  }),
+  descriptor('text.minifyCss', {
+    inputSchema: simpleInputSchema(),
+  }),
+  descriptor('text.beautifyCss', {
+    inputSchema: {
+      type: 'object',
+      properties: {
+        indent: { type: 'integer', minimum: 0, maximum: 10, default: 2 },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.morseEncode', {
+    inputSchema: simpleInputSchema(),
+  }),
+  descriptor('text.morseDecode', {
+    inputSchema: simpleInputSchema(),
+  }),
+  descriptor('text.buildSeoMetaTags', {
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.findReplace', {
+    inputSchema: {
+      type: 'object',
+      $comment: 'Literal find/replace ONLY — no regex mode (user regexes are a ReDoS vector).',
+      properties: {
+        find: { type: 'string' },
+        replace: { type: 'string' },
+        caseSensitive: { type: 'boolean', default: true },
+        wholeWord: { type: 'boolean', default: false },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.fancyText', {
+    inputSchema: simpleInputSchema(),
+  }),
+  // --- subpath operations ---
+  descriptor('text.escapeHtml', {
+    inputSchema: simpleInputSchema(
+      'Exported from @leviro/toolkit-text/markdown (pure helper; does not require marked).',
+    ),
+  }),
   descriptor('text.markdownToHtml', {
-    inputSchema: PEER_NOTE('marked', '@leviro/toolkit-text/markdown'),
+    pure: false,
+    inputSchema: PEER_SCHEMA('marked', '@leviro/toolkit-text/markdown', {
+      allowRawHtml: { type: 'boolean', default: false },
+      sanitize: { type: 'function' },
+      gfm: { type: 'boolean', default: true },
+      breaks: { type: 'boolean', default: false },
+    }),
   }),
   descriptor('text.htmlToMarkdown', {
-    inputSchema: PEER_NOTE('turndown', '@leviro/toolkit-text/html-to-markdown'),
+    pure: false,
+    inputSchema: PEER_SCHEMA('turndown', '@leviro/toolkit-text/html-to-markdown', {
+      domParser: { type: 'object' },
+      headingStyle: { type: 'string', enum: ['atx', 'setext'], default: 'atx' },
+      bulletListMarker: { type: 'string', enum: ['-', '*', '+'], default: '-' },
+      codeBlockStyle: { type: 'string', enum: ['fenced', 'indented'], default: 'fenced' },
+    }),
   }),
 ];
+
+export const manifest = textDescriptors;
 
 export default textDescriptors;

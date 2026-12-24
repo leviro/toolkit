@@ -1,15 +1,14 @@
 /**
  * Shared budgets for the pure image entry.
  *
- * The numbers mirror the plan's PACKAGE-MATRIX (root entry: 25 MB input) and
- * QUALITY-SECURITY (40 MP decode ceiling). Every one is overridable per call;
- * an invalid override is an error, never "limit disabled" — the same rule
- * core's `enforceMaxBytes` follows after a NaN budget silently turned every
- * limit off.
+ * The defaults are a 25 MB input cap and a 40 MP decode ceiling. Every one is
+ * overridable per call; an invalid override is an error, never "limit
+ * disabled" — the same rule core's `enforceMaxBytes` follows after a NaN
+ * budget silently turned every limit off.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 
-/** Default cap on a single image file (PACKAGE-MATRIX: 25 MB input). */
+/** Default cap on a single image file (25 MB input). */
 export const DEFAULT_MAX_INPUT_BYTES = 25_000_000;
 
 /** Default cap on encoded image output bytes (matches input cap: 25 MB). */

@@ -1,13 +1,17 @@
 /**
- * Negative tests for the license gate — the gate that previously audited
- * nothing (it read `.licenses` off pnpm's license-keyed arrays, got undefined
- * for every package, and passed). Each fixture is a slice of real
- * `pnpm licenses list --json` shape: `{ [licenseId]: [ { name, license, versions } ] }`.
+ * Tests for the license gate — allowlist evaluation, multi-version handling,
+ * fail-closed payload checks, and direct + transitive lockfile coverage.
  */
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkCoverage, evaluateLicenses, extractWorkspaceDependencies } from './license-check.mjs';
+import {
+  checkCoverage,
+  evaluateLicenses,
+  extractLockfileGraph,
+  extractWorkspaceDependencies,
+  isNonMatchingOptionalPlatformPackage,
+} from './license-check.mjs';
 
 const pkg = (name, license, version = '1.0.0') => ({
   name,
@@ -69,8 +73,6 @@ test('UNLICENSED is banned, not merely unlisted', () => {
 });
 
 test('a GPL inside a dual licence is still caught when not on the allowlist', () => {
-  // The elected duals are explicit allowlist entries; an unlisted dual with a
-  // GPL branch must fail, not sneak through the parenthesised string.
   const { problems } = evaluateLicenses({
     '(GPL-2.0 OR MIT)': [pkg('sneaky', '(GPL-2.0 OR MIT)')],
   });
@@ -110,19 +112,27 @@ test('a proprietary licence string is not on the allowlist', () => {
   assert.match(problems[0], /not on allowlist/);
 });
 
-test('multiple versions of one package are audited separately', () => {
-  const { problems, packageCount } = evaluateLicenses({
-    MIT: [pkg('dual', 'MIT', '1.0.0')],
+test('multiple versions of one package are audited separately, including within one license entry', () => {
+  const { problems, packageCount, keys } = evaluateLicenses({
+    MIT: [
+      {
+        name: 'marked',
+        license: 'MIT',
+        versions: ['9.1.6', '17.0.6'],
+        paths: ['/x/a', '/x/b'],
+      },
+      pkg('dual', 'MIT', '1.0.0'),
+    ],
     'GPL-3.0-only': [pkg('dual', 'GPL-3.0-only', '2.0.0')],
   });
-  assert.equal(packageCount, 2);
+  assert.equal(packageCount, 4);
+  assert.ok(keys.has('marked@9.1.6'));
+  assert.ok(keys.has('marked@17.0.6'));
   assert.equal(problems.length, 1);
   assert.match(problems[0], /dual@2\.0\.0/);
 });
 
 test('an empty payload FAILS CLOSED — zero audited packages is not a pass', () => {
-  // The gate's original sin was passing on an audit that never happened.
-  // An empty payload means exactly that now.
   const { problems, packageCount } = evaluateLicenses({});
   assert.equal(packageCount, 0);
   assert.equal(problems.length, 1);
@@ -164,18 +174,18 @@ test('a realistic mixed payload reports exactly the violations', () => {
   assert.match(text, /f@1\.0\.0: UNKNOWN license/);
 });
 
-// --- Coverage: every workspace importer's direct deps must be audited ---
+// --- Direct + transitive coverage across importers, packages, snapshots ---
 
 const LOCK = `importers:
 
   .:
     devDependencies:
       '@biomejs/biome':
-        specifier: ^2.2.7
+        specifier: ^2.6.11
         version: 2.6.11
       vitest:
-        specifier: ^3.0.0
-        version: 3.2.4
+        specifier: ^4.1.12
+        version: 4.1.12(yaml@2.9.1)
 
   packages/core:
     dependencies:
@@ -192,48 +202,263 @@ const LOCK = `importers:
         specifier: 4.0.0
         version: 4.0.0
 
-settings:
-  autoInstallPeers: true
+packages:
+
+  '@biomejs/biome@2.6.11':
+    resolution: {integrity: sha512-x}
+
+  '@biomejs/cli-darwin-arm64@2.6.11':
+    resolution: {integrity: sha512-x}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@biomejs/cli-linux-x64@2.6.11':
+    resolution: {integrity: sha512-x}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@colors/colors@1.5.0':
+    resolution: {integrity: sha512-x}
+
+  'argparse@3.0.5':
+    resolution: {integrity: sha512-x}
+
+  'vitest@4.1.12':
+    resolution: {integrity: sha512-x}
+
+  'whatwg-mimetype@4.0.0':
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  '@biomejs/biome@2.6.11':
+    optionalDependencies:
+      '@biomejs/cli-darwin-arm64': 2.6.11
+      '@biomejs/cli-linux-x64': 2.6.11
+
+  '@biomejs/cli-darwin-arm64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-linux-x64@2.6.11':
+    optional: true
+
+  '@colors/colors@1.5.0':
+    optional: true
+
+  'argparse@3.0.5': {}
+
+  'vitest@4.1.12(yaml@2.9.1)':
+    dependencies:
+      argparse: 3.0.5
+    optionalDependencies:
+      '@colors/colors': 1.5.0
+
+  'whatwg-mimetype@4.0.0': {}
 `;
+
+const LINUX_HOST = { platform: 'linux', arch: 'x64', libc: 'glibc' };
+const DARWIN_HOST = { platform: 'darwin', arch: 'arm64', libc: null };
 
 test('extractWorkspaceDependencies parses importers and their direct deps', () => {
   const importers = extractWorkspaceDependencies(LOCK);
   assert.deepEqual([...importers.keys()], ['.', 'packages/core', 'packages/text']);
   assert.deepEqual(importers.get('.'), [
-    { name: '@biomejs/biome', version: '2.6.11' },
-    { name: 'vitest', version: '3.2.4' },
+    { name: '@biomejs/biome', version: '2.6.11', kind: 'devDependencies' },
+    { name: 'vitest', version: '4.1.12(yaml@2.9.1)', kind: 'devDependencies' },
   ]);
   assert.deepEqual(importers.get('packages/text'), [
-    { name: '@leviro/toolkit-core', version: 'link:../core' },
-    { name: 'whatwg-mimetype', version: '4.0.0' },
+    { name: '@leviro/toolkit-core', version: 'link:../core', kind: 'dependencies' },
+    { name: 'whatwg-mimetype', version: '4.0.0', kind: 'dependencies' },
   ]);
 });
 
-test('coverage passes when every direct dep was audited; workspace links are skipped', () => {
-  const audited = new Set(['@biomejs/biome', 'vitest', 'whatwg-mimetype', 'totally-unrelated']);
-  // @leviro/toolkit-core is a link: dependency — not a registry package, so
-  // its absence from the audit is correct, not a coverage gap.
-  assert.deepEqual(checkCoverage(LOCK, audited), []);
+test('coverage passes when direct and transitive non-excluded deps are audited', () => {
+  const audited = {
+    names: new Set([
+      '@biomejs/biome',
+      '@biomejs/cli-linux-x64',
+      '@colors/colors',
+      'argparse',
+      'vitest',
+      'whatwg-mimetype',
+    ]),
+    keys: new Set([
+      '@biomejs/biome@2.6.11',
+      '@biomejs/cli-linux-x64@2.6.11',
+      '@colors/colors@1.5.0',
+      'argparse@3.0.5',
+      'vitest@4.1.12',
+      'whatwg-mimetype@4.0.0',
+    ]),
+  };
+  assert.deepEqual(checkCoverage(LOCK, audited, LINUX_HOST), []);
+});
+
+test('coverage fails when a transitive dependency vanishes from the audit', () => {
+  const audited = {
+    names: new Set([
+      '@biomejs/biome',
+      '@biomejs/cli-linux-x64',
+      '@colors/colors',
+      'vitest',
+      'whatwg-mimetype',
+    ]),
+    keys: new Set([
+      '@biomejs/biome@2.6.11',
+      '@biomejs/cli-linux-x64@2.6.11',
+      '@colors/colors@1.5.0',
+      'vitest@4.1.12',
+      'whatwg-mimetype@4.0.0',
+    ]),
+  };
+  const problems = checkCoverage(LOCK, audited, LINUX_HOST);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /transitive package argparse@3\.0\.5 missing/);
+});
+
+test('coverage fails when a matching-platform optional package or non-platform optional package is missing', () => {
+  const audited = {
+    names: new Set(['@biomejs/biome', 'argparse', 'vitest', 'whatwg-mimetype']),
+    keys: new Set([
+      '@biomejs/biome@2.6.11',
+      'argparse@3.0.5',
+      'vitest@4.1.12',
+      'whatwg-mimetype@4.0.0',
+    ]),
+  };
+  const problems = checkCoverage(LOCK, audited, LINUX_HOST);
+  assert.equal(problems.length, 2);
+  assert.match(problems.join('\n'), /@biomejs\/cli-linux-x64@2\.6\.11 missing/);
+  assert.match(problems.join('\n'), /@colors\/colors@1\.5\.0 missing/);
+
+  // On darwin arm64, cli-darwin-arm64 is mandatory while cli-linux-x64 is excluded.
+  const darwinProblems = checkCoverage(LOCK, audited, DARWIN_HOST);
+  assert.match(darwinProblems.join('\n'), /@biomejs\/cli-darwin-arm64@2\.6\.11 missing/);
+  assert.doesNotMatch(darwinProblems.join('\n'), /cli-linux-x64/);
+});
+
+test('non-optional platform package is NOT excluded even if os/cpu differs', () => {
+  assert.equal(
+    isNonMatchingOptionalPlatformPackage(
+      { os: ['darwin'], cpu: ['arm64'] },
+      { optionalOnly: false },
+      LINUX_HOST,
+    ),
+    false,
+  );
+  assert.equal(
+    isNonMatchingOptionalPlatformPackage(
+      { os: ['darwin'], cpu: ['arm64'] },
+      { optionalOnly: true },
+      LINUX_HOST,
+    ),
+    true,
+  );
+  assert.equal(
+    isNonMatchingOptionalPlatformPackage(
+      { os: ['linux'], cpu: ['x64'], libc: ['musl'] },
+      { optionalOnly: true },
+      LINUX_HOST,
+    ),
+    true,
+  );
+});
+
+test('coverage fails when a second resolved version of a package is missing from the audit', () => {
+  const multiLock = `importers:
+  .:
+    devDependencies:
+      marked:
+        specifier: ^17.0.0
+        version: 17.0.6
+
+packages:
+  'marked@9.1.6':
+    resolution: {integrity: sha512-a}
+  'marked@17.0.6':
+    resolution: {integrity: sha512-b}
+
+snapshots:
+  'marked@9.1.6': {}
+  'marked@17.0.6': {}
+`;
+  const audited = {
+    names: new Set(['marked']),
+    keys: new Set(['marked@17.0.6']),
+  };
+  const problems = checkCoverage(multiLock, audited, LINUX_HOST);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /transitive package marked@9\.1\.6 missing/);
 });
 
 test('coverage fails when a workspace dep is missing from the audit', () => {
-  const audited = new Set(['@biomejs/biome', 'vitest']); // whatwg-mimetype vanished
-  const problems = checkCoverage(LOCK, audited);
-  // Both packages/core and packages/text declare it directly.
+  const audited = new Set([
+    '@biomejs/biome',
+    '@biomejs/cli-linux-x64',
+    '@colors/colors',
+    'argparse',
+    'vitest',
+  ]);
+  const problems = checkCoverage(LOCK, audited, LINUX_HOST);
   assert.equal(problems.length, 2);
   assert.match(problems[0], /packages\/core: dependency whatwg-mimetype missing/);
   assert.match(problems[1], /packages\/text: dependency whatwg-mimetype missing/);
 });
 
-test('coverage fails closed on a lockfile with no importers', () => {
-  const problems = checkCoverage('settings:\n  autoInstallPeers: true\n', new Set(['x']));
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /no importers/);
+test('coverage fails closed on a lockfile with no importers or missing packages section', () => {
+  const noImporters = checkCoverage('settings:\n  autoInstallPeers: true\n', new Set(['x']));
+  assert.equal(noImporters.length, 1);
+  assert.match(noImporters[0], /no importers/);
+
+  const noPackages = checkCoverage(
+    `importers:
+  packages/core:
+    dependencies:
+      whatwg-mimetype:
+        specifier: 4.0.0
+        version: 4.0.0
+`,
+    new Set(['whatwg-mimetype']),
+  );
+  assert.equal(noPackages.length, 1);
+  assert.match(noPackages[0], /no packages section/);
 });
 
-test('the real lockfile and the real audit agree on coverage', async () => {
-  // The integration assertion: run the actual gate. If pnpm's licenses output
-  // ever stops covering a workspace importer's direct deps, this fails.
+test('coverage fails closed on broken snapshot -> packages reference', () => {
+  const broken = `importers:
+  .:
+    devDependencies:
+      a:
+        specifier: 1.0.0
+        version: 1.0.0
+packages:
+  'a@1.0.0':
+    resolution: {integrity: sha512-a}
+snapshots:
+  'a@1.0.0':
+    dependencies:
+      ghost: 9.9.9
+`;
+  const problems = checkCoverage(
+    broken,
+    { names: new Set(['a', 'ghost']), keys: new Set(['a@1.0.0', 'ghost@9.9.9']) },
+    LINUX_HOST,
+  );
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /lockfile integrity gap: a@1\.0\.0 depends on ghost@9\.9\.9/);
+});
+
+test('extractLockfileGraph parses the real repo pnpm-lock.yaml cleanly', async () => {
+  const { readFileSync } = await import('node:fs');
+  const lock = readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8');
+  const { importers, packages, snapshots } = extractLockfileGraph(lock);
+  assert.ok(importers.size >= 10);
+  assert.ok(packages.size >= 250);
+  assert.ok(snapshots.size >= 250);
+});
+
+test('the real lockfile and the real audit agree on direct and transitive coverage', async () => {
   const { execFileSync } = await import('node:child_process');
   const { readFileSync } = await import('node:fs');
   const { fileURLToPath } = await import('node:url');
@@ -244,10 +469,10 @@ test('the real lockfile and the real audit agree on coverage', async () => {
     maxBuffer: 64 * 1024 * 1024,
   });
   const data = JSON.parse(out.slice(out.indexOf('{')));
-  const { problems, names } = evaluateLicenses(data);
+  const { problems, names, keys } = evaluateLicenses(data);
   assert.deepEqual(problems, []);
-  assert.ok(names.size > 100, `expected a real audit, got ${names.size} packages`);
+  assert.ok(keys.size > 100, `expected a real audit, got ${keys.size} packages`);
   const lock = readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8');
-  const coverage = checkCoverage(lock, names);
+  const coverage = checkCoverage(lock, { names, keys });
   assert.deepEqual(coverage, [], `coverage gaps: ${coverage.join('; ')}`);
 });

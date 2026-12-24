@@ -3,8 +3,10 @@
 Copyright 2026 Abdelrhman Diab. Licensed MIT (see `LICENSE`).
 
 This file ships inside the published `@leviro/toolkit-data` tarball. It is
-the redistribution-notice record for the third-party code that
-`tsup` inlines into this package's `dist` entries, per the repository's
+the redistribution-notice record for the third-party code that `tsup` inlines
+into this package's `dist` entries (`js-yaml` and `fast-xml-parser` and their
+closures are declared in `devDependencies` and bundled at build time, so
+consumers do not install them separately at runtime), per
 `docs/LICENSE-POLICY.md` §3 (the repository root additionally carries the
 full record in `THIRD_PARTY_NOTICES.md`).
 

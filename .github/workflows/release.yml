@@ -4,13 +4,68 @@ on:
   push:
     branches: [main]
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
-# Publishing is owner-gated: this workflow only produces version PRs and
-# publishes after a maintainer merges the Changesets release PR. npm OIDC
-# Trusted Publishing must be configured for @leviro/toolkit-* before first run.
+# Publishing is owner-gated and disabled by default. Every mandatory
+# verification gate runs in this workflow on the exact checked-out pin; the
+# release job cannot start unless that verification job succeeded for the same
+# commit, and scripts/publish-gate.mjs additionally requires the owner flag
+# TOOLKIT_PUBLISH_ENABLED=true and a demonstrated version-packages commit.
+permissions:
+  contents: read
+
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Install external FFmpeg binary
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test:report
+        env:
+          REQUIRE_REAL_FFMPEG: "1"
+      - run: pnpm test:manifest
+      - run: node scripts/license-check.mjs
+      - run: node --test scripts/license-check.test.mjs
+      - run: node --test scripts/sbom.test.mjs
+      - run: pnpm sbom:check
+      - run: node --test scripts/test-report.test.mjs
+      - run: node --test scripts/publish-gate.test.mjs
+      - run: pnpm audit --audit-level=high
+      - run: pnpm test:pack
+      - run: pnpm test:consumer
+      - run: pnpm test:compliance
+      - run: node --test scripts/pack-compliance.test.mjs
+      - run: pnpm test:sea
+        env:
+          REQUIRE_SEA: "1"
+      - run: pnpm test:docker
+        env:
+          REQUIRE_DOCKER: "1"
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser
+        env:
+          REQUIRE_BROWSER: "1"
+      - run: pnpm test:rehearsal
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -18,6 +73,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -27,7 +85,6 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm test
       - name: Create or update release PR
         uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
@@ -38,6 +95,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+          RELEASE_VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
           # Owner gate: scripts/publish-gate.mjs no-ops (exit 0, nothing
           # published) unless this repository variable is exactly "true".
           TOOLKIT_PUBLISH_ENABLED: ${{ vars.TOOLKIT_PUBLISH_ENABLED }}
