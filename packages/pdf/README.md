@@ -221,16 +221,16 @@ maxPixels? }` without upscaling, preserving aspect ratio and guaranteeing
 
 ### Limits (all overridable per call; every limit must be a positive safe integer)
 
-| Limit                 | Default    | Enforced                                                                                       |
-| --------------------- | ---------- | ---------------------------------------------------------------------------------------------- |
-| `maxFileBytes`        | 60 MB      | **before parsing/decoding**, per input                                                         |
-| `maxTotalBytes`       | 100 MB     | **before parsing/decoding**, cumulative across multi-input operations                          |
-| `maxFiles`            | 300        | merge / `imagesToPdf` input count                                                              |
-| `maxPages`            | 10,000     | per document and output — checked **before any copying/rendering**                             |
-| `maxPixels`           | 40,000,000 | decoded/rendered pixel area (`width × height`), checked before pixel buffers or canvases exist |
-| `maxOutputBytes`      | 200 MB     | after `save()`/encoding, per returned artifact (also per decoded page/image)                   |
-| `maxTotalOutputBytes` | 400 MB     | cumulative output for chunked splits and `/browser-render`, checked before retention           |
-| `maxTextChars`        | 2,000,000  | `/text-extract` accumulated per-page text characters, checked while appending                  |
+| Limit                 | Default    | Enforced                                                                                                                       |
+| --------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `maxFileBytes`        | 60 MB      | **before parsing/decoding**, per input                                                                                         |
+| `maxTotalBytes`       | 100 MB     | **before parsing/decoding**, cumulative across multi-input operations                                                          |
+| `maxFiles`            | 300        | merge / `imagesToPdf` input count                                                                                              |
+| `maxPages`            | 10,000     | per document and output — checked **before any copying/rendering**                                                             |
+| `maxPixels`           | 40,000,000 | decoded/rendered pixel area (`width × height`), checked before pixel buffers or canvases exist                                 |
+| `maxOutputBytes`      | 200 MB     | after `save()`/encoding, per returned artifact (also per decoded page/image)                                                   |
+| `maxTotalOutputBytes` | 400 MB     | cumulative output for chunked splits and `/browser-render`, checked before retention                                           |
+| `maxTextChars`        | 2,000,000  | `/text-extract` total characters in final `result.text` (including `hasEOL` and `\n\n` page separators), checked incrementally |
 
 Defaults are conservative service-upload-style budgets, enforced with a
 typed `ToolkitError` instead of an HTTP 413.
@@ -342,9 +342,11 @@ const result = await extractPdfText(pdfBytes, { ranges: '1-5' });
   content. Duplicate entries in `ranges` repeat pages and are counted in
   `extractedPageCount`, which can exceed `pageCount`.
 - `maxPages` is enforced against the source document's page count before any
-  page is read; `maxTextChars` is checked while accumulating item text (it
-  includes `hasEOL` newlines but not the `\n\n` page separators);
-  `maxOutputBytes` caps the final UTF-8 text (including separators).
+  page is read (and against selected output pages even in `tolerant` mode);
+  `maxTextChars` is checked incrementally while accumulating item text and
+  between-page `\n\n` separators (accounting for all characters in the final
+  `result.text`, including duplicate ranges); `maxOutputBytes` is enforced
+  incrementally on UTF-8 bytes as items and separators are accumulated.
 - Documents requiring a password to open fail with `ENCRYPTED_INPUT`. PDF.js
   limitation: a document encrypted **only with an owner password** (empty
   user password) can be decrypted and processed by PDF.js instead of being
@@ -376,12 +378,22 @@ naming the optional peer.
 - Loaded lazily via literal dynamic `import('pdfjs-dist/legacy/build/pdf.mjs')`
   so bundlers can split/resolve it and Node resolves it at call time.
 - Node.js: works on the package's Node 20 floor even though pdfjs-dist v6
-  declares Node ≥22.13; the loaders install spec-shaped
-  `Promise.withResolvers` and `ArrayBuffer.prototype.transferToFixedLength`
-  shims when the host lacks them (covered by the test suite; CI runs the
-  pdfjs subpaths on Node 20/22/24). The worker is disabled in Node.
+  declares Node ≥22.13; the loaders lazily install non-enumerable,
+  spec-shaped `Promise.withResolvers` and
+  `ArrayBuffer.prototype.transferToFixedLength` shims ONLY when the host lacks
+  them (never at import time, never from the root entry, and never
+  overwriting native implementations; covered by the test suite and run on
+  Node 20/22/24 in CI). Because `pdfjs-dist` evaluates these APIs in the
+  shared ESM realm, global installation when absent on Node 20 is unavoidable
+  without experimental VM loaders. Node disables Web Workers in PDF.js and
+  uses its fake-worker ESM loader, so `workerSrc` is validated but not applied
+  to `GlobalWorkerOptions.workerSrc` on Node (preventing browser URLs from
+  breaking Node).
 - Browsers: must provide `workerSrc` (or pre-configure
-  `GlobalWorkerOptions.workerSrc` on the same legacy module).
+  `GlobalWorkerOptions.workerSrc` on the same legacy module). Because
+  `GlobalWorkerOptions.workerSrc` is a module-global setting in `pdfjs-dist`
+  with no per-call `getDocument` override, each call configures it
+  synchronously right before `getDocument()`.
 - Only the legacy build is used; it works in both runtimes and avoids
   duplicating a ~37 MB unpacked engine.
 - Non-PDF bytes are rejected with `MALFORMED_INPUT` before the peer loads.
@@ -411,8 +423,9 @@ The toolkit's bounds:
    in-flight part** (≤ `maxOutputBytes`); the check bounds what is
    retained, not the allocation that produced it.
 6. **Text cap** (`maxTextChars`) — bounds text-layer expansion from a small
-   compressed PDF; checked per item while accumulating, before the combined
-   string is built.
+   compressed PDF; checked incrementally per item and per `\n\n` page
+   separator before the combined string is built, alongside incremental UTF-8
+   `maxOutputBytes` checks.
 
 A pathological _compressed_ bomb inside a file under the byte cap is the
 residual risk no in-memory JS parser fully removes; the caps shrink it to

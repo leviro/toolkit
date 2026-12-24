@@ -110,9 +110,40 @@ describe('convertData — round-trip pairs', () => {
     );
   });
 
-  it('rejects unknown formats', () => {
+  it('rejects unknown formats and hostile format/option values (BigInt/Symbol/null-prototype) with INVALID_INPUT', () => {
     expect(() => convertData('{}', 'json', 'toml')).toThrow(/Unknown to format/);
     expect(() => convertData('{}', 'json5', 'json')).toThrow(/Unknown from format/);
+    expect(() => convertData('{}', 1n as unknown as string, 'json')).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => convertData('{}', 'json', Symbol('x') as unknown as string)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    for (const hostile of [
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+      {
+        get toString(): never {
+          throw new TypeError('hostile');
+        },
+      },
+    ]) {
+      expect(() => convertData('{}', hostile as never, 'json')).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() => convertData('{}', 'json', 'json', { indent: hostile as never })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() =>
+        convertData('{"a":1}', 'json', 'xml', { xmlRootName: hostile as never }),
+      ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    }
+    expect(() =>
+      convertData('{}', 'json', 'xml', { xmlRootName: 1n as unknown as string }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    expect(() => convertData('{"a":1}', 'json', 'xml', { xmlRootName: 'x><injected' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
   });
 
   it('propagates source parse errors', () => {
@@ -183,5 +214,62 @@ describe('convertData — adversarial inputs', () => {
     expect(convertData('a,b\r\n1,2\r\n', 'csv', 'json')).toBe(
       '[\n  {\n    "a": "1",\n    "b": "2"\n  }\n]',
     );
+  });
+});
+
+describe('convertData — consistency & fail-closed validation', () => {
+  it('does not leak inherited properties during json→csv conversion', () => {
+    expect(convertData('[{"constructor":"one"},{"b":2}]', 'json', 'csv')).toBe(
+      'constructor,b\none,\n,2',
+    );
+    expect(convertData('[{"__proto__":"p"},{"a":1}]', 'json', 'csv')).toBe('__proto__,a\np,\n,1');
+  });
+
+  it('rejects bad options and null options fail-closed across conversions', () => {
+    expect(() => convertData('{}', 'json', 'yaml', null as unknown as undefined)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => convertData('{}', 'json', 'json', { indent: null as unknown as number })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => convertData('a,b\n1,2', 'csv', 'json', { delimiter: '"' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => convertData('a,b\n1,2', 'csv', 'json', { delimiter: '\r' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => convertData('{"a":1}', 'json', 'xml', { xmlRootName: '' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+
+  it('rejects invalid limits containers fail-closed', () => {
+    expect(() =>
+      convertData('{}', 'json', 'yaml', { limits: null as unknown as Record<string, number> }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    expect(() =>
+      convertData('{}', 'json', 'yaml', { limits: [] as unknown as Record<string, number> }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+
+  it('enforces depth and node budgets consistently across all 12 conversion pairs', () => {
+    const deepJson = `${'{"a":'.repeat(10)}1${'}'.repeat(10)}`;
+    const deepYaml = `${Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i)}a:`).join('\n')} 1`;
+    const deepXml = `${'<a>'.repeat(10)}1${'</a>'.repeat(10)}`;
+
+    for (const to of ['json', 'yaml', 'csv', 'xml'] as const) {
+      expect(() => convertData(deepJson, 'json', to, { limits: { maxDepth: 5 } })).toThrow(
+        expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+      );
+      expect(() => convertData(deepYaml, 'yaml', to, { limits: { maxDepth: 5 } })).toThrow(
+        expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+      );
+      expect(() => convertData(deepXml, 'xml', to, { limits: { maxDepth: 5 } })).toThrow(
+        expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+      );
+      expect(() =>
+        convertData('a,b,c\n1,2,3\n4,5,6', 'csv', to, { limits: { maxNodes: 5 } }),
+      ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    }
   });
 });

@@ -1,5 +1,10 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { ToolkitError } from '@leviro/toolkit-core';
-import { describe, expect, it } from 'vitest';
+import ts from 'typescript';
+import { afterAll, describe, expect, it } from 'vitest';
+import * as jsonModule from '../src/json.js';
 import { formatJson, jsonToTypeScript, validateJson } from '../src/json.js';
 
 describe('formatJson — format/minify', () => {
@@ -56,9 +61,31 @@ describe('formatJson — format/minify', () => {
     expect(() => formatJson(42 as unknown as string)).toThrow(/must be a string/);
   });
 
-  it('rejects a bad indent', () => {
+  it('rejects a bad indent and hostile indent/limits objects with INVALID_INPUT', () => {
     expect(() => formatJson('{}', { indent: 11 })).toThrow(/indent/);
     expect(() => formatJson('{}', { indent: 1.5 })).toThrow(/indent/);
+    for (const bad of [
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+      {
+        get toString(): never {
+          throw new TypeError('hostile');
+        },
+      },
+      Symbol('s'),
+      1n,
+    ]) {
+      expect(() => formatJson('{}', { indent: bad as never })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() => formatJson('{}', { limits: { maxDepth: bad as never } })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
+
+  it('does not expose internal parseJsonForConvert helper on the json subpath', () => {
+    expect('parseJsonForConvert' in jsonModule).toBe(false);
   });
 });
 
@@ -75,10 +102,16 @@ describe('formatJson — limits', () => {
     expect(() => formatJson(deep, { limits: { maxDepth: 400 } })).not.toThrow();
   });
 
-  it('rejects invalid limit values', () => {
+  it('rejects invalid limit values (including unsafe integers like 1e20)', () => {
     expect(() => formatJson('{}', { limits: { maxDepth: 0 } })).toThrow(/positive integer/);
     expect(() => formatJson('{}', { limits: { maxDepth: 1.5 } })).toThrow(/positive integer/);
     expect(() => formatJson('{}', { limits: { maxDepth: -3 } })).toThrow(/positive integer/);
+    expect(() => formatJson('{}', { limits: { maxInputChars: 1e20 } })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() =>
+      formatJson('{}', { limits: { maxInputChars: Number.MAX_SAFE_INTEGER + 2 } }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
 });
 
@@ -197,14 +230,282 @@ describe('jsonToTypeScript — interface generation', () => {
     expect(jsonToTypeScript(sample)).toContain('export interface');
   });
 
-  it('caps the scalar-root output (unbounded rootName)', () => {
+  it('caps the scalar-root output and enforces maxInputChars on rootName', () => {
     // The per-declaration charge cannot see a caller-supplied rootName; the
-    // final output check must catch a giant `export type` alias.
+    // final output check must catch a giant `export type` alias, and huge
+    // rootName strings must fail maxInputChars before processing.
     expect(() =>
       jsonToTypeScript('1', {
         rootName: 'x'.repeat(1000),
         limits: { maxOutputChars: 100 },
       }),
     ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    expect(() =>
+      jsonToTypeScript('1', {
+        rootName: ' '.repeat(1_000_000),
+        limits: { maxInputChars: 10 },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+  });
+
+  it('charges property lines incrementally for a single wide object', () => {
+    const wide = JSON.stringify(
+      Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`prop_${i}`, i])),
+    );
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      jsonToTypeScript(wide, { limits: { maxOutputChars: 200 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.outputChars).toBeGreaterThan(200);
+    expect(caught?.details?.outputChars).toBeLessThan(300);
+  });
+
+  it('aborts incrementally on amplifying nested-array unions before allocating huge strings', () => {
+    const deepNested: unknown[] = [];
+    for (let i = 0; i < 60; i++) {
+      let node: unknown = i % 3 === 0 ? i : i % 3 === 1 ? 's' : true;
+      for (let d = 0; d < i; d++) node = [node];
+      deepNested.push(node);
+    }
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      jsonToTypeScript(JSON.stringify(deepNested), { limits: { maxOutputChars: 100 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.outputChars).toBeGreaterThan(100);
+    expect(caught?.details?.outputChars).toBeLessThan(200);
+  });
+
+  it('deduplicates repeated root-named child interfaces without false LIMIT_EXCEEDED at exact budget', () => {
+    const shape = { a1: 1, a2: 2, a3: 3, a4: 4, a5: 5, a6: 6, a7: 7, a8: 8 };
+    const sample = JSON.stringify({
+      a: { root: shape },
+      b: { root: { ...shape, a1: 99 } },
+    });
+    const out = jsonToTypeScript(sample);
+    expect(out.match(/export interface Root2\b/g)).toHaveLength(1);
+    expect(jsonToTypeScript(sample, { limits: { maxOutputChars: out.length } })).toBe(out);
+    expect(() => jsonToTypeScript(sample, { limits: { maxOutputChars: out.length - 1 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    assertStrictTypeScriptCompiles(out, 'dedup-root-child');
+  });
+});
+
+interface QueuedTsSource {
+  label: string;
+  source: string;
+}
+
+const generatedTypeScript: QueuedTsSource[] = [];
+
+function assertStrictTypeScriptCompiles(source: string, label = 'case'): void {
+  generatedTypeScript.push({ label, source });
+}
+
+function assertUniqueDeclarationNames(source: string): string[] {
+  const names = [...source.matchAll(/^export (?:interface|type) ([A-Za-z_$][A-Za-z0-9_$]*)/gm)].map(
+    (m) => m[1] as string,
+  );
+  expect(new Set(names).size, `duplicate TS declarations in:\n${source}`).toBe(names.length);
+  return names;
+}
+
+afterAll(() => {
+  if (generatedTypeScript.length === 0) return;
+  const dir = mkdtempSync(join(tmpdir(), 'toolkit-data-ts-'));
+  try {
+    const options: ts.CompilerOptions = {
+      strict: true,
+      noEmit: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      skipLibCheck: true,
+    };
+    const files = generatedTypeScript.map((entry, index) => {
+      const slug = entry.label.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40) || 'case';
+      const file = join(dir, `generated-${index}-${slug}.ts`);
+      writeFileSync(file, entry.source, 'utf8');
+      return file;
+    });
+    const program = ts.createProgram(files, options);
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    const formatted = diagnostics.map((d) => {
+      const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');
+      if (d.file && typeof d.start === 'number') {
+        const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
+        return `${d.file.fileName}:${line + 1}:${character + 1} ${message}\n${d.file.text}`;
+      }
+      return message;
+    });
+    expect(
+      formatted,
+      `TypeScript diagnostics for ${generatedTypeScript.length} declarations`,
+    ).toEqual([]);
+  } finally {
+    generatedTypeScript.length = 0;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('jsonToTypeScript — root arrays, heterogeneous shapes, collisions', () => {
+  it('preserves root array structure and all heterogeneous element fields', () => {
+    const out = jsonToTypeScript('[{"a":1},{"b":2}]');
+    expect(out).toMatch(/export type Root\s*=/);
+    expect(out).not.toMatch(/export interface Root\b/);
+    expect(out).toContain('a: number;');
+    expect(out).toContain('b: number;');
+    assertStrictTypeScriptCompiles(out);
+  });
+
+  it('handles homogeneous root arrays without duplicate interfaces', () => {
+    const out = jsonToTypeScript('[{"id":1,"name":"a"},{"name":"b","id":2}]');
+    expect(out).toMatch(/export type Root\s*=\s*RootItem\[\];/);
+    expect(out.match(/export interface RootItem\b/g)).toHaveLength(1);
+    assertStrictTypeScriptCompiles(out);
+  });
+
+  it('handles empty root array, primitive/null combinations, and nested arrays', () => {
+    for (const sample of [
+      '[]',
+      '[null,1]',
+      '[null,{"a":1}]',
+      '[[1,2],["x"],[]]',
+      '[{"a":[null,1]},{"b":[[true],[]]}]',
+    ]) {
+      const out = jsonToTypeScript(sample);
+      expect(out).toMatch(/export type Root\s*=/);
+      assertStrictTypeScriptCompiles(out);
+    }
+  });
+
+  it('disambiguates different shapes resolving to the same PascalCase name', () => {
+    const out = jsonToTypeScript('{"A B":{"x":1},"A-B":{"y":2}}');
+    expect(out).toContain('x: number;');
+    expect(out).toContain('y: number;');
+    expect(out.match(/export interface AB\b/g)).toHaveLength(1);
+    expect(out.match(/export interface AB2\b/g)).toHaveLength(1);
+    assertStrictTypeScriptCompiles(out);
+  });
+
+  it('deduplicates genuinely identical shapes resolving to the same PascalCase name regardless of key order', () => {
+    const out = jsonToTypeScript('{"A B":{"x":1,"y":"s"},"A-B":{"y":"t","x":2}}');
+    expect(out.match(/export interface AB\b/g)).toHaveLength(1);
+    expect(out).not.toContain('AB2');
+    assertStrictTypeScriptCompiles(out);
+  });
+
+  it('avoids self-referential/duplicate declarations on recursive-looking nested names', () => {
+    const out = jsonToTypeScript('{"node":{"node":{"v":1}}}');
+    expect(out).toContain('v: number;');
+    expect(out.match(/export interface Node\b/g)).toHaveLength(1);
+    expect(out.match(/export interface Node2\b/g)).toHaveLength(1);
+    assertStrictTypeScriptCompiles(out);
+  });
+
+  it('protects rootName from collisions with nested keys', () => {
+    const objOut = jsonToTypeScript('{"root":{"x":1}}');
+    expect(objOut.match(/export interface Root\b/g)).toHaveLength(1);
+    expect(objOut.match(/export interface Root2\b/g)).toHaveLength(1);
+    assertStrictTypeScriptCompiles(objOut);
+
+    const arrOut = jsonToTypeScript('[{"root":{"x":1}}]');
+    expect(arrOut).toMatch(/export type Root\s*=/);
+    expect(arrOut).not.toMatch(/export interface Root\b/);
+    assertStrictTypeScriptCompiles(arrOut);
+  });
+
+  it('charges output budget across root array type declarations too', () => {
+    const sample = JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ [`k${i}`]: i })));
+    expect(() => jsonToTypeScript(sample, { limits: { maxOutputChars: 120 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+});
+
+describe('jsonToTypeScript — valid TypeScript identifiers and property keys', () => {
+  it('sanitizes numeric-leading, punctuation, Unicode, and empty/Pascal-empty type names with unique declarations', () => {
+    const samples: Array<{
+      label: string;
+      json: string;
+      expectedNames: string[];
+      snippets: string[];
+    }> = [
+      {
+        label: 'numeric-only',
+        json: '{"123":{"v":1}}',
+        expectedNames: ['T123', 'Root'],
+        snippets: ['"123": T123;'],
+      },
+      {
+        label: 'numeric-prefixed',
+        json: '{"123abc":{"v":1},"123-def":{"w":2}}',
+        expectedNames: ['T123abc', 'T123Def', 'Root'],
+        snippets: ['v: number;', 'w: number;'],
+      },
+      {
+        label: 'punctuation-collision',
+        json: '{"---":{"a":1},"...":{"b":2},"🔥":{"c":3}}',
+        expectedNames: ['Item', 'Item2', 'Item3', 'Root'],
+        snippets: ['a: number;', 'b: number;', 'c: number;'],
+      },
+      {
+        label: 'unicode-collision',
+        json: '{"مرحبا":{"a":1},"日本語":{"b":2}}',
+        expectedNames: ['Item', 'Item2', 'Root'],
+        snippets: ['a: number;', 'b: number;'],
+      },
+      {
+        label: 'empty-key',
+        json: '{"":{"a":1}}',
+        expectedNames: ['Item', 'Root'],
+        snippets: ['"": Item;'],
+      },
+    ];
+    for (const sample of samples) {
+      const out = jsonToTypeScript(sample.json);
+      const names = assertUniqueDeclarationNames(out);
+      expect(names).toEqual(sample.expectedNames);
+      for (const snippet of sample.snippets) {
+        expect(out).toContain(snippet);
+      }
+      assertStrictTypeScriptCompiles(out, sample.label);
+    }
+  });
+
+  it('sanitizes custom rootName values and rejects non-string rootName', () => {
+    for (const rootName of ['123', '---', '🔥', 'class', 'string', '']) {
+      const out = jsonToTypeScript('{"a":1}', { rootName });
+      assertStrictTypeScriptCompiles(out);
+    }
+    expect(() => jsonToTypeScript('{}', { rootName: 42 as unknown as string })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+
+  it('handles reserved-word keys and escaped property keys (quotes, backslashes, controls, newlines)', () => {
+    const obj = {
+      class: 1,
+      constructor: { v: 2 },
+      'a"b\\c\nd\re\tf\u0000\u001f\u2028\u2029': 'ok',
+    };
+    const out = jsonToTypeScript(JSON.stringify(obj));
+    assertStrictTypeScriptCompiles(out);
+  });
+
+  it('handles deeply repeated colliding names deterministically', () => {
+    const sample = '{"item":{"x":1},"item2":{"y":2},"items":[{"z":3},{"w":4}]}';
+    const out = jsonToTypeScript(sample);
+    assertStrictTypeScriptCompiles(out);
+    expect(out).toContain('x: number;');
+    expect(out).toContain('y: number;');
+    expect(out).toContain('z: number;');
+    expect(out).toContain('w: number;');
   });
 });

@@ -192,7 +192,7 @@ describe('extractPdfText — option and input validation', () => {
     ).toBe('ENGINE_MISSING');
   });
 
-  it('passes copied bytes and options to pdfjs.getDocument and configures workerSrc', async () => {
+  it('passes copied bytes and options to pdfjs.getDocument and configures workerSrc in browsers without clobbering Node', async () => {
     const mock = createMockTextPdfjs({
       pageCount: 1,
       itemsByPage: { 1: [{ str: 'hello' }] },
@@ -204,7 +204,9 @@ describe('extractPdfText — option and input validation', () => {
       });
       expect(result.text).toBe('hello');
       expect(mock.calls.getDocument).toBe(1);
-      expect(mock.module.GlobalWorkerOptions.workerSrc).toBe('https://cdn.example/pdf.worker.mjs');
+      // On Node, GlobalWorkerOptions.workerSrc is preserved so browser URLs do not
+      // break PDF.js's fake-worker ESM loader.
+      expect(mock.module.GlobalWorkerOptions.workerSrc).toBe('');
       const params = mock.calls.params as {
         data: Uint8Array;
         verbosity: number;
@@ -218,6 +220,24 @@ describe('extractPdfText — option and input validation', () => {
       expect(params.useSystemFonts).toBe(true);
       expect(params.disableFontFace).toBe(true);
       expect(input.byteLength).toBe(PDF_BYTES.byteLength);
+
+      // In browser runtimes (e.g. NW.js/browser host where isNodeRuntime() is false),
+      // workerSrc is applied to GlobalWorkerOptions.
+      vi.stubGlobal('process', {
+        ...process,
+        versions: { ...process.versions, nw: '1' },
+        toString: () => '[object process]',
+      });
+      try {
+        await extractPdfText(input, {
+          workerSrc: 'https://cdn.example/pdf.worker.mjs',
+        });
+        expect(mock.module.GlobalWorkerOptions.workerSrc).toBe(
+          'https://cdn.example/pdf.worker.mjs',
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });
@@ -353,21 +373,22 @@ describe('extractPdfText — limits', () => {
       },
     });
     await withMockedPdfjs(mock.module, async ({ extractPdfText }) => {
-      // Page 1 fits, page 2's first item reaches the limit exactly, second trips it.
+      // Page 1 (5) + "\n\n" (2) + Page 2 item 1 (4) + Page 2 item 2 (3) = 14 chars.
       let details: Record<string, unknown> | undefined;
       try {
-        await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 9 } });
+        await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 11 } });
       } catch (err) {
         expect((err as { code?: string }).code).toBe('LIMIT_EXCEEDED');
         details = (err as { details?: Record<string, unknown> }).details;
       }
       expect(details).toMatchObject({
-        chars: 12,
-        maxTextChars: 9,
+        chars: 14,
+        maxTextChars: 11,
         pageNumber: 2,
       });
 
-      const exact = await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 12 } });
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 14 } });
+      expect(exact.text).toBe('12345\n\n6789abc');
       expect(exact.pages[1]?.text).toBe('6789abc');
 
       // Empty EOL item still counts its newline towards the cap.
@@ -573,4 +594,228 @@ describe('extractPdfText — real pdfjs-dist extraction on fixtures', () => {
       extractPdfText(fixture('native.pdf'), { limits: { maxTextChars: 10 } }),
     ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
   }, 30_000);
+});
+
+describe('extractPdfText — regression and boundary checks', () => {
+  it('counts inserted \\n\\n page separators toward maxTextChars (including empty pages and duplicates)', async () => {
+    const twoPages = createMockTextPdfjs({
+      pageCount: 2,
+      itemsByPage: {
+        1: [{ str: 'abc' }],
+        2: [{ str: 'de' }],
+      },
+    });
+    await withMockedPdfjs(twoPages.module, async ({ extractPdfText }) => {
+      // "abc\n\nde" is 7 chars: 7 passes, 6 fails on page 2 with chars: 7.
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 7 } });
+      expect(exact.text).toBe('abc\n\nde');
+      expect(exact.text.length).toBe(7);
+
+      let details: Record<string, unknown> | undefined;
+      try {
+        await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 6 } });
+      } catch (err) {
+        expect((err as { code?: string }).code).toBe('LIMIT_EXCEEDED');
+        details = (err as { details?: Record<string, unknown> }).details;
+      }
+      expect(details).toMatchObject({ chars: 7, maxTextChars: 6, pageNumber: 2 });
+
+      // Duplicate ranges: "abc\n\nabc" is 8 chars.
+      const dupExact = await extractPdfText(PDF_BYTES, {
+        ranges: '1,1',
+        limits: { maxTextChars: 8 },
+      });
+      expect(dupExact.text).toBe('abc\n\nabc');
+      await expect(
+        extractPdfText(PDF_BYTES, { ranges: '1,1', limits: { maxTextChars: 7 } }),
+      ).rejects.toMatchObject({
+        code: 'LIMIT_EXCEEDED',
+        details: { chars: 8, maxTextChars: 7, pageNumber: 1 },
+      });
+    });
+
+    // Empty second page still inserts "\n\n" (2 chars): "abc\n\n" is 5 chars.
+    const emptySecond = createMockTextPdfjs({
+      pageCount: 2,
+      itemsByPage: { 1: [{ str: 'abc' }], 2: [] },
+    });
+    await withMockedPdfjs(emptySecond.module, async ({ extractPdfText }) => {
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxTextChars: 5 } });
+      expect(exact.text).toBe('abc\n\n');
+      await expect(
+        extractPdfText(PDF_BYTES, { limits: { maxTextChars: 4 } }),
+      ).rejects.toMatchObject({
+        code: 'LIMIT_EXCEEDED',
+        details: { chars: 5, maxTextChars: 4, pageNumber: 2 },
+      });
+    });
+  });
+
+  it('enforces maxOutputBytes incrementally on UTF-8 bytes before reading later pages', async () => {
+    // Page 1: Arabic "مرحبا" = 5 UTF-16 chars, 10 UTF-8 bytes.
+    // Page 2 should NEVER be read when Page 1 already exceeds maxOutputBytes.
+    const arabicMock = createMockTextPdfjs({
+      pageCount: 2,
+      itemsByPage: {
+        1: [{ str: 'مرحبا' }],
+        2: [{ str: 'later' }],
+      },
+    });
+    await withMockedPdfjs(arabicMock.module, async ({ extractPdfText }) => {
+      await expect(
+        extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 9 } }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+      expect(arabicMock.calls.getPage).toEqual([1]);
+
+      const exact = await extractPdfText(PDF_BYTES, {
+        ranges: '1',
+        limits: { maxOutputBytes: 10 },
+      });
+      expect(exact.text).toBe('مرحبا');
+    });
+
+    // Multi-page multibyte boundary: emoji (4B) + "\n\n" (2B) + combining e\u0301 (3B) = 9B.
+    const multiMock = createMockTextPdfjs({
+      pageCount: 2,
+      itemsByPage: {
+        1: [{ str: '😀' }],
+        2: [{ str: 'e\u0301' }],
+      },
+    });
+    await withMockedPdfjs(multiMock.module, async ({ extractPdfText }) => {
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 9 } });
+      expect(new TextEncoder().encode(exact.text).byteLength).toBe(9);
+      await expect(
+        extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 8 } }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+    });
+
+    // Surrogate pair split across adjacent items still matches concatenated UTF-8 length (4B).
+    const splitSurrogate = createMockTextPdfjs({
+      pageCount: 1,
+      itemsByPage: {
+        1: [{ str: '\uD83D' }, { str: '\uDE00' }],
+      },
+    });
+    await withMockedPdfjs(splitSurrogate.module, async ({ extractPdfText }) => {
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 4 } });
+      expect(exact.text).toBe('😀');
+    });
+
+    // Empty item between split surrogates must preserve pending high surrogate (4B, not 6B).
+    const splitWithEmpty = createMockTextPdfjs({
+      pageCount: 1,
+      itemsByPage: {
+        1: [{ str: '\uD83D' }, { str: '' }, { str: '\uDE00' }],
+      },
+    });
+    await withMockedPdfjs(splitWithEmpty.module, async ({ extractPdfText }) => {
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 4 } });
+      expect(exact.text).toBe('😀');
+      await expect(
+        extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 3 } }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+    });
+  });
+
+  it('enforces maxPages even when tolerant range truncation exceeds maxIndices', async () => {
+    const mock = createMockTextPdfjs({
+      pageCount: 3,
+      itemsByPage: { 1: [{ str: 'a' }], 2: [{ str: 'b' }], 3: [{ str: 'c' }] },
+    });
+    await withMockedPdfjs(mock.module, async ({ extractPdfText }) => {
+      await expect(
+        extractPdfText(PDF_BYTES, {
+          ranges: '1-3,1',
+          tolerant: true,
+          limits: { maxPages: 3 },
+        }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+      expect(mock.calls.getPage).toHaveLength(0);
+    });
+  });
+
+  it('rejects null options with typed INVALID_INPUT instead of raw TypeError', async () => {
+    const mock = createMockTextPdfjs({ pageCount: 1 });
+    await withMockedPdfjs(mock.module, async ({ extractPdfText }) => {
+      await expect(extractPdfText(PDF_BYTES, null as never)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    });
+  });
+
+  it('keeps caller Uint8Array, subarray view, and SharedArrayBuffer intact when pdfjs detaches data', async () => {
+    const mock = createMockTextPdfjs({ pageCount: 1, itemsByPage: { 1: [{ str: 'ok' }] } });
+    const origGetDocument = mock.module.getDocument;
+    mock.module.getDocument = (params: Record<string, unknown>) => {
+      const data = params.data as Uint8Array;
+      structuredClone(data, { transfer: [data.buffer] });
+      return origGetDocument(params);
+    };
+    await withMockedPdfjs(mock.module, async ({ extractPdfText }) => {
+      const backing = new Uint8Array(PDF_BYTES.byteLength + 8);
+      backing.set(PDF_BYTES, 4);
+      const view = backing.subarray(4, 4 + PDF_BYTES.byteLength);
+      const res = await extractPdfText(view);
+      expect(res.text).toBe('ok');
+      expect(view.byteLength).toBe(PDF_BYTES.byteLength);
+      expect(view).toEqual(PDF_BYTES);
+
+      const sab = new SharedArrayBuffer(PDF_BYTES.byteLength);
+      const sabView = new Uint8Array(sab);
+      sabView.set(PDF_BYTES);
+      const sabRes = await extractPdfText(sabView);
+      expect(sabRes.text).toBe('ok');
+      expect(sabView).toEqual(PDF_BYTES);
+    });
+  });
+
+  it('allows browser-style https workerSrc in a fresh Node process without breaking real pdfjs-dist', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { join } = await import('node:path');
+    const { pathToFileURL } = await import('node:url');
+    const textExtractUrl = pathToFileURL(
+      join(import.meta.dirname, '..', 'dist', 'text-extract.mjs'),
+    ).href;
+    const fixturePath = join(import.meta.dirname, 'fixtures', 'native.pdf');
+    const script = `
+      import { readFileSync } from 'node:fs';
+      const { extractPdfText } = await import(${JSON.stringify(textExtractUrl)});
+      const res = await extractPdfText(new Uint8Array(readFileSync(${JSON.stringify(fixturePath)})), {
+        workerSrc: 'https://cdn.example/pdf.worker.mjs',
+      });
+      if (!res.text.includes('NATIVE SEARCHABLE PDF FIXTURE')) {
+        throw new Error('Unexpected text: ' + res.text);
+      }
+    `;
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], { stdio: 'pipe' });
+  }, 30_000);
+
+  it('does not leak unhandled rejection when aborted while loadingTask.promise rejects', async () => {
+    const ac = new AbortController();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const mock = createMockTextPdfjs({ pageCount: 1 });
+      mock.module.getDocument = () => {
+        ac.abort();
+        return {
+          promise: Promise.reject(new Error('late load failure')),
+          async destroy() {},
+        };
+      };
+      await withMockedPdfjs(mock.module, async ({ extractPdfText }) => {
+        await expect(extractPdfText(PDF_BYTES, { signal: ac.signal })).rejects.toMatchObject({
+          code: 'ABORTED',
+        });
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

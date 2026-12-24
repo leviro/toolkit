@@ -6,6 +6,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { md5Bytes } from './md5.js';
 
 export type HashAlgorithm = 'MD5' | 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512';
@@ -33,11 +34,24 @@ export interface HashOptions {
 }
 
 function enforceLimit(input: string | Uint8Array, maxBytes: number | undefined): Uint8Array {
-  const max = maxBytes ?? DEFAULT_MAX_HASH_BYTES;
-  if (maxBytes !== undefined && (!Number.isInteger(maxBytes) || maxBytes < 0)) {
+  if (typeof input !== 'string' && !(input instanceof Uint8Array)) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `maxBytes must be a non-negative integer, got ${String(maxBytes)}.`,
+      `hash: input must be a string or Uint8Array, got ${input === null ? 'null' : typeof input}.`,
+    );
+  }
+  const max = maxBytes ?? DEFAULT_MAX_HASH_BYTES;
+  if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `maxBytes must be a non-negative safe integer, got ${String(maxBytes)}.`,
+    );
+  }
+  if (typeof input === 'string' && input.length > max) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `Input of at least ${String(input.length)} bytes exceeds the ${String(max)}-byte hashing budget.`,
+      { details: { bytes: input.length, max } },
     );
   }
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
@@ -53,6 +67,7 @@ function enforceLimit(input: string | Uint8Array, maxBytes: number | undefined):
 
 /** MD5 of text or bytes → 32-char lowercase hex. Pure TS, synchronous. */
 export function md5Hex(input: string | Uint8Array, options: HashOptions = {}): string {
+  assertOptionsObject(options, 'md5Hex');
   return md5Bytes(enforceLimit(input, options.maxBytes));
 }
 
@@ -62,6 +77,7 @@ export async function shaHex(
   input: string | Uint8Array,
   options: HashOptions = {},
 ): Promise<string> {
+  assertOptionsObject(options, 'shaHex');
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new ToolkitError(
@@ -98,6 +114,7 @@ export async function hashText(
   algorithm: HashAlgorithm,
   options: HashOptions = {},
 ): Promise<string> {
+  assertOptionsObject(options, 'hashText');
   if (algorithm === 'MD5') return md5Hex(input, options);
   return shaHex(algorithm, input, options);
 }
@@ -107,6 +124,7 @@ export async function hashAll(
   input: string | Uint8Array,
   options: HashOptions = {},
 ): Promise<Record<HashAlgorithm, string>> {
+  assertOptionsObject(options, 'hashAll');
   const algos: HashAlgorithm[] = ['MD5', 'SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'];
   const out = {} as Record<HashAlgorithm, string>;
   for (const a of algos) out[a] = await hashText(input, a, options);

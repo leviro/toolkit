@@ -24,6 +24,12 @@
  * cannot blow up.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import {
+  formatInvalidValue,
+  type LimitsInput,
+  requireString,
+  resolveLegacyLimits,
+} from './limits.js';
 
 /**
  * Placeholder sentinels: U+0001–U+0005, written as escapes.
@@ -58,7 +64,7 @@ const SEPARATOR_CELL = /^:?-+:?$/;
 
 const WS = /\s/;
 
-/** Default input budget for toolkit-text functions (PACKAGE-MATRIX §4). */
+/** Default input budget for toolkit-text functions. */
 export const DEFAULT_MAX_CHARS = 5_000_000;
 
 /**
@@ -97,10 +103,13 @@ export interface MarkdownToWhatsappOptions {
    * bulk of the allocation, not after) and once more at the end.
    */
   maxOutputChars?: number;
+  /** Shared resource budgets (merged via `Math.min` when legacy limits are also given). */
+  limits?: LimitsInput;
 }
 
 /** Shared input guard: one typed error, one budget, every entry point. */
 export function enforceCharLimit(text: string, maxChars: number = DEFAULT_MAX_CHARS): void {
+  requireString(text, 'text');
   validatePositive('maxChars', maxChars);
   if (text.length > maxChars) {
     throw new ToolkitError(
@@ -112,10 +121,10 @@ export function enforceCharLimit(text: string, maxChars: number = DEFAULT_MAX_CH
 }
 
 function validatePositive(name: string, value: number): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `${name} must be a positive finite number, got ${String(value)}.`,
+      `${name} must be a positive safe integer, got ${formatInvalidValue(value)}.`,
       { details: { [name]: value } },
     );
   }
@@ -782,18 +791,41 @@ function convertTables(
   return out.join('\n');
 }
 
+function collapsedNewlineLength(s: string, from: number, to: number): number {
+  let len = 0;
+  let nlRun = 0;
+  for (let i = from; i < to; i++) {
+    if (s.charCodeAt(i) === 10) {
+      nlRun++;
+      if (nlRun <= 2) len++;
+    } else {
+      nlRun = 0;
+      len++;
+    }
+  }
+  return len;
+}
+
 /** Convert a Markdown document to WhatsApp-flavoured text. */
 export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptions): string {
-  const { rowLabel = defaultRowLabel, maxChars, maxOutputChars } = options ?? {};
+  requireString(md, 'md');
+  const limits = resolveLegacyLimits(options, 'markdownToWhatsapp');
+  const rowLabel = options?.rowLabel === undefined ? defaultRowLabel : options.rowLabel;
   if (typeof rowLabel !== 'function') {
     throw new ToolkitError('INVALID_INPUT', `rowLabel must be a function, got ${typeof rowLabel}.`);
   }
-  validatePositive('maxChars', maxChars ?? DEFAULT_MAX_CHARS);
-  const outputBudget = maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
-  validatePositive('maxOutputChars', outputBudget);
+  if (options?.maxOutputChars !== undefined) {
+    validatePositive('maxOutputChars', options.maxOutputChars);
+  }
+  const outputBudget =
+    options?.maxOutputChars !== undefined
+      ? options.limits?.maxOutputChars !== undefined
+        ? Math.min(limits.maxOutputChars, options.maxOutputChars)
+        : options.maxOutputChars
+      : limits.maxOutputChars;
 
   if (!md) return '';
-  enforceCharLimit(md, maxChars);
+  enforceCharLimit(md, limits.maxInputChars);
 
   // 0. Strip sentinel-range control characters from the input so a pasted
   // U+0001–U+0005 cannot flip the parity of the placeholders below.
@@ -899,36 +931,49 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
   // every placeholder is about to be replaced by its body plus backticks, and
   // the bodies were pulled out of `s` at step 1 — the restored document can be
   // far larger than the string being replaced into. The count is over the
-  // ACTUAL placeholder occurrences in `s`, not over the extracted bodies:
-  // table conversion (step 5) repeats a cell's placeholder once per data row,
-  // and each occurrence restores to its body plus backticks. A header cell
-  // holding a 100 KB code block rendered over 1000 rows expands to 100 MB of
-  // backticked text; counting each body once under-counts by the number of
-  // repeats and lets the expansion allocate past the budget before the final
-  // length check notices. (The exact check at the end of the function still
-  // applies — this one exists so the rejection lands before the allocation.)
+  // ACTUAL placeholder occurrences in `s` (reconciling placeholder removal and
+  // Step 16's trim + newline collapse so exact-budget valid outputs never
+  // false-fail while amplifying expansions still abort before allocation).
+  let trimStart = 0;
+  while (trimStart < s.length && WS.test(s[trimStart] ?? '')) trimStart++;
+  let trimEnd = s.length;
+  while (trimEnd > trimStart && WS.test(s[trimEnd - 1] ?? '')) trimEnd--;
+  if (trimStart === trimEnd) return '';
+
   const inlineRe = new RegExp(`${CODEI}(\\d+)${CODEI}`, 'g');
   const blockRe = new RegExp(`${CODEB}(\\d+)${CODEB}`, 'g');
-  let expansionChars = s.length;
-  for (const match of s.matchAll(inlineRe)) {
-    const body = inlineCodes[Number(match[1])];
-    // The replacement is the body wrapped in backticks. An out-of-range
-    // index is unreachable today — indices come from step 1 and nothing
-    // rewrites them — but if one ever appears, the replacement stringifies
-    // to "undefined", which is what it will actually cost.
-    expansionChars += (body ?? 'undefined').length + 2;
-  }
-  for (const match of s.matchAll(blockRe)) {
-    const body = codeBlocks[Number(match[1])];
-    expansionChars += (body ?? 'undefined').length + 6;
-  }
-  if (expansionChars > outputBudget) {
+  const codeRe = new RegExp(`${CODEI}(\\d+)${CODEI}|${CODEB}(\\d+)${CODEB}`, 'g');
+  codeRe.lastIndex = trimStart;
+  let cursor = trimStart;
+  let expansionChars = 0;
+  const throwBudgetExceeded = (chars: number): never => {
     throw new ToolkitError(
       'LIMIT_EXCEEDED',
       `Converted output exceeds the limit of ${outputBudget} characters.`,
-      { details: { outputChars: expansionChars, maxOutputChars: outputBudget } },
+      { details: { outputChars: chars, maxOutputChars: outputBudget } },
     );
+  };
+  for (
+    let match = codeRe.exec(s);
+    match !== null && match.index < trimEnd;
+    match = codeRe.exec(s)
+  ) {
+    expansionChars += collapsedNewlineLength(s, cursor, match.index);
+    if (expansionChars > outputBudget) throwBudgetExceeded(expansionChars);
+    if (match[1] !== undefined) {
+      const body = inlineCodes[Number(match[1])] ?? 'undefined';
+      expansionChars +=
+        2 + (body.includes('\n\n\n') ? collapsedNewlineLength(body, 0, body.length) : body.length);
+    } else {
+      const body = codeBlocks[Number(match[2])] ?? 'undefined';
+      expansionChars +=
+        6 + (body.includes('\n\n\n') ? collapsedNewlineLength(body, 0, body.length) : body.length);
+    }
+    if (expansionChars > outputBudget) throwBudgetExceeded(expansionChars);
+    cursor = match.index + match[0].length;
   }
+  expansionChars += collapsedNewlineLength(s, cursor, trimEnd);
+  if (expansionChars > outputBudget) throwBudgetExceeded(expansionChars);
   s = s.replace(inlineRe, (_m: string, idx: string): string => `\`${inlineCodes[+idx]}\``);
   s = s.replace(blockRe, (_m: string, idx: string): string => `\`\`\`${codeBlocks[+idx]}\`\`\``);
 

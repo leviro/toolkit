@@ -13,12 +13,12 @@
  *   a wrong prayer time is worse than an error.
  * - Coordinates are validated (finite, in range); a date defaults to now.
  * - The method and madhab are the caller's choice, defaulted to Umm
- *   al-Qura (the Saudi convention, matching the product's first market)
- *   and Shafi. The result names what was used — a prayer time without its
+ *   al-Qura and Shafi. The result names what was used — a prayer time without its
  *   method is an unattributable number.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import { inRange } from './calculators/number.js';
+import { assertOptionsObject } from './options.js';
 
 /**
  * adhan calculation methods this wrapper exposes by name — exactly adhan@^4's
@@ -110,15 +110,19 @@ async function loadAdhan(): Promise<AdhanModule> {
  * `INVALID_INPUT` for bad coordinates/method/madhab.
  */
 export async function calculatePrayerTimes(input: PrayerTimesInput): Promise<PrayerTimesResult> {
+  assertOptionsObject(input, 'calculatePrayerTimes', true);
   const lat = inRange(input.latitude, 'latitude', -90, 90);
   const lng = inRange(input.longitude, 'longitude', -180, 180);
-  const date = input.date ?? new Date();
-  if (Number.isNaN(date?.getTime?.())) {
+  if (
+    input.date !== undefined &&
+    (!(input.date instanceof Date) || Number.isNaN(input.date.getTime()))
+  ) {
     throw new ToolkitError(
       'INVALID_INPUT',
       `calculatePrayerTimes: invalid date ${String(input.date)}.`,
     );
   }
+  const date = input.date ?? new Date();
   const method = input.method ?? 'UmmAlQura';
   if (!(PRAYER_METHODS as readonly string[]).includes(method)) {
     throw new ToolkitError(
@@ -143,31 +147,20 @@ export async function calculatePrayerTimes(input: PrayerTimesInput): Promise<Pra
     );
   }
   const coordinates = new adhan.Coordinates(lat, lng);
-  const times = new adhan.PrayerTimes(coordinates, date, methodFactory());
-  // Hanafi asr shifts the threshold later; adhan models it via its Madhab map.
-  if (madhab === 'Hanafi' && typeof adhan.Madhab?.Hanafi !== 'undefined') {
-    const hanafi = new adhan.PrayerTimes(coordinates, date, methodFactory(), adhan.Madhab.Hanafi);
-    const pick = (name: string): Date => {
-      const d = hanafi[name];
-      if (!(d instanceof Date) || Number.isNaN(d.getTime())) {
-        throw new ToolkitError(
-          'PROCESSING_FAILED',
-          `calculatePrayerTimes: adhan returned no ${name} time.`,
-        );
-      }
-      return d;
-    };
-    return {
-      fajr: pick('fajr'),
-      sunrise: pick('sunrise'),
-      dhuhr: pick('dhuhr'),
-      asr: pick('asr'),
-      maghrib: pick('maghrib'),
-      isha: pick('isha'),
-      method,
-      madhab,
-    };
+  const params = methodFactory() as { madhab?: unknown };
+  // adhan v4 configures juristic school on the CalculationParameters object.
+  if (madhab === 'Hanafi') {
+    if (typeof adhan.Madhab?.Hanafi === 'undefined') {
+      throw new ToolkitError(
+        'PROCESSING_FAILED',
+        'calculatePrayerTimes: this adhan build does not support Hanafi madhab.',
+      );
+    }
+    params.madhab = adhan.Madhab.Hanafi;
+  } else if (typeof adhan.Madhab?.Shafi !== 'undefined') {
+    params.madhab = adhan.Madhab.Shafi;
   }
+  const times = new adhan.PrayerTimes(coordinates, date, params);
   const pick = (name: string): Date => {
     const d = (times as Record<string, Date>)[name];
     if (!(d instanceof Date) || Number.isNaN(d.getTime())) {

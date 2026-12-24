@@ -6,6 +6,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export type WifiEncryption = 'WPA' | 'WEP' | 'nopass';
 
@@ -30,6 +31,7 @@ export interface WifiQrOptions {
 
 /** Build the `WIFI:…;;` payload a QR scanner understands. */
 export function wifiQrPayload(options: WifiQrOptions): string {
+  assertOptionsObject(options, 'wifiQrPayload', true);
   const { ssid, encryption = 'WPA', hidden = false } = options;
   // Read `password` BEFORE any destructuring default: `password = ''` would
   // make the "WPA requires a password" guard below dead code, and a WPA
@@ -45,10 +47,10 @@ export function wifiQrPayload(options: WifiQrOptions): string {
       `wifiQrPayload: unknown encryption ${String(encryption)}.`,
     );
   }
-  if (encryption !== 'nopass' && password === undefined) {
+  if (encryption !== 'nopass' && typeof password !== 'string') {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `wifiQrPayload: encryption ${encryption} requires a password option (empty string for an empty key).`,
+      `wifiQrPayload: encryption ${encryption} requires a string password option (empty string for an empty key).`,
     );
   }
   const p = encryption === 'nopass' ? '' : `P:${esc(password ?? '')};`;

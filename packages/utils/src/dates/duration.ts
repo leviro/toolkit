@@ -1,13 +1,15 @@
 /**
- * Duration between two instants: calendar-aware Y/M/D breakdown (borrowing
- * the previous month's length), remainder chain for
- * H/M/S, reversal detection. Typed validation; DST note — inputs are
- * instants, so the breakdown is calendar arithmetic in each Date's LOCAL
- * timezone; a span crossing a DST shift counts wall-clock difference, which
- * is what users of a date tool expect.
+ * Duration between two instants: clamped calendar-aware Y/M/D breakdown,
+ * remainder chain for H/M/S, and reversal detection.
+ *
+ * Calendar Y/M/D uses clamped end-of-month UTC arithmetic (reconciling
+ * time-of-day borrow so midnight crossings never inflate days/months/years),
+ * and date-only `YYYY-MM-DD` strings are normalized to UTC midnight so spans
+ * are independent of host timezone and DST. Elapsed totals (`totalDays`,
+ * `totalHours`, …) measure exact elapsed milliseconds between the two instants.
  */
 
-import { ToolkitError } from '@leviro/toolkit-core';
+import { type CalendarDate, diffYmdClamped, parseCalendarInput, utcDayMs } from './calendar.js';
 
 export interface DurationBreakdown {
   years: number;
@@ -26,52 +28,56 @@ export interface DurationBreakdown {
   reversed: boolean;
 }
 
-function toDate(value: Date | string, label: string): Date {
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `durationBetween: ${label} is not a valid date (${String(value)}).`,
-    );
-  }
-  return d;
+function utcTimeOfDayMs(d: Date): number {
+  return (
+    ((d.getUTCHours() * 60 + d.getUTCMinutes()) * 60 + d.getUTCSeconds()) * 1000 +
+    d.getUTCMilliseconds()
+  );
 }
 
-/** Calendar-aware Y/M/D difference. */
-function diffYMD(from: Date, to: Date): { y: number; mo: number; d: number } {
-  let y = to.getFullYear() - from.getFullYear();
-  let mo = to.getMonth() - from.getMonth();
-  let d = to.getDate() - from.getDate();
-  if (d < 0) {
-    mo--;
-    d += new Date(to.getFullYear(), to.getMonth(), 0).getDate();
-  }
-  if (mo < 0) {
-    y--;
-    mo += 12;
-  }
-  return { y, mo, d };
-}
-
-/** Exact breakdown from `from` to `to`, always non-negative (reversed flag). */
+/** Exact breakdown from `from` to `to`, always non-negative (`reversed` flag). */
 export function durationBetween(from: Date | string, to: Date | string): DurationBreakdown {
-  const a0 = toDate(from, 'from');
-  const b0 = toDate(to, 'to');
-  const reverse = b0 < a0;
-  const a = reverse ? b0 : a0;
-  const b = reverse ? a0 : b0;
+  const aParsed = parseCalendarInput(from, 'durationBetween', 'from');
+  const bParsed = parseCalendarInput(to, 'durationBetween', 'to');
+  const aMs = aParsed.kind === 'date-only' ? aParsed.utcMs : aParsed.instant.getTime();
+  const bMs = bParsed.kind === 'date-only' ? bParsed.utcMs : bParsed.instant.getTime();
 
-  const totalMs = b.getTime() - a.getTime();
+  const reverse = bMs < aMs;
+  const loMs = reverse ? bMs : aMs;
+  const hiMs = reverse ? aMs : bMs;
+  const loDate = new Date(loMs);
+  const hiDate = new Date(hiMs);
+
+  const totalMs = hiMs - loMs;
   const totalSec = Math.floor(totalMs / 1000);
   const totalMin = Math.floor(totalSec / 60);
   const totalHr = Math.floor(totalMin / 60);
   const totalDay = Math.floor(totalHr / 24);
 
-  const ymd = diffYMD(a, b);
+  const loYmd: CalendarDate = {
+    year: loDate.getUTCFullYear(),
+    month0: loDate.getUTCMonth(),
+    day: loDate.getUTCDate(),
+  };
+  let hiYmd: CalendarDate = {
+    year: hiDate.getUTCFullYear(),
+    month0: hiDate.getUTCMonth(),
+    day: hiDate.getUTCDate(),
+  };
+  if (utcTimeOfDayMs(hiDate) < utcTimeOfDayMs(loDate)) {
+    const borrowed = new Date(utcDayMs(hiYmd.year, hiYmd.month0, hiYmd.day) - 86_400_000);
+    hiYmd = {
+      year: borrowed.getUTCFullYear(),
+      month0: borrowed.getUTCMonth(),
+      day: borrowed.getUTCDate(),
+    };
+  }
+
+  const ymd = diffYmdClamped(loYmd, hiYmd);
   return {
-    years: ymd.y,
-    months: ymd.mo,
-    days: ymd.d,
+    years: ymd.years,
+    months: ymd.months,
+    days: ymd.days,
     hours: totalHr % 24,
     minutes: totalMin % 60,
     seconds: totalSec % 60,

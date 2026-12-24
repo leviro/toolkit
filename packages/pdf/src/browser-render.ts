@@ -37,7 +37,13 @@ import {
   toUint8Array,
 } from '@leviro/toolkit-core';
 import { findPdfHeader, HEADER_SEARCH_WINDOW } from './header.js';
-import { enforceBytes, enforcePages, type PdfLimits, resolveLimits } from './limits.js';
+import {
+  assertOptionsObject,
+  enforceBytes,
+  enforcePages,
+  type PdfLimits,
+  resolveLimits,
+} from './limits.js';
 import {
   configurePdfjsWorker,
   loadPdfjs,
@@ -208,7 +214,12 @@ export async function renderPdfPages(
   input: BinaryInput,
   options: RenderPdfPagesOptions,
 ): Promise<PdfRenderedPage[]> {
-  const opts = (options ?? {}) as RenderPdfPagesOptions;
+  assertOptionsObject(
+    options,
+    true,
+    'renderPdfPages requires an options object with createCanvas(width, height).',
+  );
+  const opts = options;
   const limits = resolveLimits(opts.limits);
   if (typeof opts.createCanvas !== 'function') {
     throw new ToolkitError(
@@ -259,6 +270,7 @@ export async function renderPdfPages(
     }
 
     const pdfjs = await loadPdfjs('browser-render');
+    throwIfAbortedWithContext(ctx.signal);
     configurePdfjsWorker(pdfjs, opts.workerSrc, 'browser-render');
     throwIfAbortedWithContext(ctx.signal);
 
@@ -274,6 +286,9 @@ export async function renderPdfPages(
     } catch (error) {
       throw mapError(error, ctx.signal);
     }
+
+    // Prevent an unhandled rejection if the signal aborts before `await loadingTask.promise`.
+    loadingTask.promise.catch(() => {});
 
     let destroyPromise: Promise<void> | null = null;
     const destroyTask = (): Promise<void> => {
@@ -321,6 +336,7 @@ export async function renderPdfPages(
           strict: opts.tolerant !== true,
           maxIndices: limits.maxPages,
         });
+        enforcePages(indices.length, limits.maxPages, 'Rendered PDF');
       } else {
         indices = Array.from({ length: pageCount }, (_, i) => i);
       }
@@ -380,6 +396,7 @@ export async function renderPdfPages(
           try {
             canvas = await opts.createCanvas(width, height);
           } catch (error) {
+            throwIfAbortedWithContext(ctx.signal);
             if (error instanceof ToolkitError) throw error;
             throw new ToolkitError(
               'PROCESSING_FAILED',
@@ -387,6 +404,7 @@ export async function renderPdfPages(
               { cause: error },
             );
           }
+          throwIfAbortedWithContext(ctx.signal);
           if (
             !canvas ||
             typeof canvas !== 'object' ||
@@ -429,6 +447,7 @@ export async function renderPdfPages(
             }
           };
           ctx.signal.addEventListener('abort', onRenderAbort, { once: true });
+          if (ctx.signal.aborted) onRenderAbort();
           try {
             await renderTask.promise;
           } catch (error) {
@@ -445,6 +464,7 @@ export async function renderPdfPages(
                 ? await opts.encodePng(canvas, { pageNumber, width, height })
                 : await defaultEncodePng(canvas);
           } catch (error) {
+            throwIfAbortedWithContext(ctx.signal);
             if (error instanceof ToolkitError) throw error;
             throw new ToolkitError(
               'PROCESSING_FAILED',
@@ -452,8 +472,8 @@ export async function renderPdfPages(
               { cause: error },
             );
           }
-          const verified = assertPngBytes(pngBytes, width, height, pageNumber);
           throwIfAbortedWithContext(ctx.signal);
+          const verified = assertPngBytes(pngBytes, width, height, pageNumber);
 
           enforceBytes(
             verified.byteLength,
@@ -480,7 +500,7 @@ export async function renderPdfPages(
           throw mapError(error, ctx.signal, `PDF page ${pageNumber}`);
         } finally {
           try {
-            page.cleanup?.();
+            page?.cleanup?.();
           } catch {
             // Releasing page resources is best-effort.
           }

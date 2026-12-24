@@ -55,7 +55,10 @@ function decodeSegment(part: string, label: 'header' | 'payload'): Record<string
 function numClaim(payload: Record<string, unknown>, key: string): number | null {
   const v = payload[key];
   if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string' && /^\d+$/.test(v)) return Number(v);
+  if (typeof v === 'string' && /^\d+$/.test(v)) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
   return null;
 }
 
@@ -94,7 +97,19 @@ export interface DecodedJwt {
  * structure or encoding throws `MALFORMED_INPUT`.
  */
 export function decodeJwt(token: string): DecodedJwt {
+  if (typeof token !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `decodeJwt: expected a string token, got ${token === null ? 'null' : typeof token}.`,
+    );
+  }
   const v = token.trim();
+  if (/\s/.test(v)) {
+    throw new ToolkitError(
+      'MALFORMED_INPUT',
+      'decodeJwt: token segments must not contain whitespace.',
+    );
+  }
   const parts = v.split('.');
   if (parts.length !== 3) {
     throw new ToolkitError(

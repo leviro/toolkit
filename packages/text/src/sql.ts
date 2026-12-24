@@ -17,8 +17,16 @@
  * The tokenizer regex has no nested quantifiers (each alternative is a linear
  * scan to its terminator), so pathological input costs O(n), not exponential.
  */
-import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireBooleanOption,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+  type TextLimits,
+} from './limits.js';
 
 const KEYWORDS = [
   'SELECT',
@@ -186,15 +194,60 @@ function tokenize(sql: string): string[] {
 
 const KEYWORDS_BY_LEN = [...KEYWORDS].sort((a, b) => b.split(' ').length - a.split(' ').length);
 
-function formatSqlImpl(sql: string, upper: boolean): string {
+function collapsedNewlineLength(s: string): number {
+  if (!s.includes('\n\n\n')) return s.length;
+  let len = 0;
+  let nlRun = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === 10) {
+      nlRun++;
+      if (nlRun <= 2) len++;
+    } else {
+      nlRun = 0;
+      len++;
+    }
+  }
+  return len;
+}
+
+function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string {
   const tokens = tokenize(sql);
   const lines: string[] = [];
   let cur = '';
+  let curEffectiveLen = 0;
+  let curTrimmedEndLen = 0;
   let paren = 0;
+  let committedChars = 0;
+  let hadLine = false;
+  let pendingBlank = false;
+
+  const checkPending = () => {
+    if (curTrimmedEndLen === 0) return;
+    const leadingTrim = !hadLine && cur.startsWith('  ') ? 2 : 0;
+    const projected =
+      (hadLine ? committedChars + (pendingBlank ? 2 : 1) : 0) + (curTrimmedEndLen - leadingTrim);
+    enforceOutputChars(projected, limits, 'formatSql output');
+  };
 
   const push = () => {
-    if (cur.trim()) lines.push(cur.trimEnd());
+    const trimmed = cur.trimEnd();
+    if (cur.trim()) {
+      const lineText = hadLine ? trimmed : trimmed.trimStart();
+      const leadingTrim = trimmed.length - lineText.length;
+      const effectiveLineLen = curTrimmedEndLen - leadingTrim;
+      if (hadLine) {
+        committedChars += (pendingBlank ? 2 : 1) + effectiveLineLen;
+      } else {
+        committedChars = effectiveLineLen;
+        hadLine = true;
+      }
+      pendingBlank = false;
+      enforceOutputChars(committedChars, limits, 'formatSql output');
+      lines.push(lineText);
+    }
     cur = '';
+    curEffectiveLen = 0;
+    curTrimmedEndLen = 0;
   };
 
   for (let i = 0; i < tokens.length; i++) {
@@ -218,22 +271,40 @@ function formatSqlImpl(sql: string, upper: boolean): string {
 
     if (rawTok === '(') {
       cur += '(';
+      curEffectiveLen += 1;
+      curTrimmedEndLen = curEffectiveLen;
+      checkPending();
       paren++;
       continue;
     }
     if (rawTok === ')') {
-      cur = `${cur.trimEnd()})`;
+      const trimmed = cur.trimEnd();
+      const stripped = cur.length - trimmed.length;
+      cur = `${trimmed})`;
+      curEffectiveLen = curEffectiveLen - stripped + 1;
+      curTrimmedEndLen = curEffectiveLen;
+      checkPending();
       paren = Math.max(0, paren - 1);
       continue;
     }
     if (rawTok === ',') {
-      cur = `${cur.trimEnd()},`;
+      const trimmed = cur.trimEnd();
+      const stripped = cur.length - trimmed.length;
+      cur = `${trimmed},`;
+      curEffectiveLen = curEffectiveLen - stripped + 1;
+      curTrimmedEndLen = curEffectiveLen;
+      checkPending();
       if (paren === 0) push();
       continue;
     }
     if (rawTok === ';') {
-      cur = `${cur.trimEnd()};`;
+      const trimmed = cur.trimEnd();
+      const stripped = cur.length - trimmed.length;
+      cur = `${trimmed};`;
+      curEffectiveLen = curEffectiveLen - stripped + 1;
+      curTrimmedEndLen = curEffectiveLen;
       push();
+      if (hadLine) pendingBlank = true;
       lines.push('');
       continue;
     }
@@ -241,40 +312,54 @@ function formatSqlImpl(sql: string, upper: boolean): string {
     if (isKw && paren === 0 && NEWLINE_BEFORE.has(kw as string)) {
       push();
       cur = `${display} `;
+      curEffectiveLen = display.length + 1;
+      curTrimmedEndLen = display.length;
+      checkPending();
       continue;
     }
     if (isKw && paren === 0 && INDENT_AFTER.has(kw as string)) {
       push();
       cur = `  ${display} `;
+      curEffectiveLen = 2 + display.length + 1;
+      curTrimmedEndLen = 2 + display.length;
+      checkPending();
       continue;
     }
+    const dCollapsed = collapsedNewlineLength(display);
+    const dTrimEnd = display.startsWith('--') ? display.trimEnd().length : dCollapsed;
+    curTrimmedEndLen = curEffectiveLen + dTrimEnd;
     cur += `${display} `;
+    curEffectiveLen += dCollapsed + 1;
+    checkPending();
   }
   push();
-  return lines
+  const out = lines
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+  enforceOutputChars(out.length, limits, 'formatSql output');
+  return out;
 }
 
-function minifySqlImpl(sql: string): string {
+function minifySqlImpl(sql: string, limits: TextLimits): string {
   const parts: string[] = [];
+  let outChars = 0;
   for (const token of tokenize(sql)) {
     // Comments carry no meaning in the executed statement; drop them.
     if (token.startsWith('--') || token.startsWith('/*')) continue;
-    if (token === '(' || token === ')' || token === ',' || token === ';') {
-      parts.push(token);
-    } else if (parts.length > 0) {
-      parts.push(` ${token}`);
-    } else {
-      parts.push(token);
+    let piece = token;
+    if (token !== '(' && token !== ')' && token !== ',' && token !== ';' && parts.length > 0) {
+      piece = ` ${token}`;
     }
+    outChars += piece.length;
+    enforceOutputChars(outChars, limits, 'minifySql output');
+    parts.push(piece);
   }
   return parts.join('');
 }
 
 export interface SqlOptions {
-  /** Emit keywords UPPERCASE (default, component default) or lowercase. */
+  /** Emit keywords UPPERCASE (default) or lowercase. */
   upper?: boolean;
   limits?: LimitsInput;
 }
@@ -287,30 +372,21 @@ export interface SqlOptions {
  */
 export function formatSql(sql: string, options?: SqlOptions): string {
   requireString(sql, 'sql');
+  requireOptionsObject(options, 'formatSql');
+  const upper = requireBooleanOption(options?.upper, 'upper', true);
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(sql, limits, 'formatSql input');
-  const out = formatSqlImpl(sql, options?.upper ?? true);
-  if (out.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'formatSql output exceeds the output limit.', {
-      details: { chars: out.length, maxOutputChars: limits.maxOutputChars },
-    });
-  }
-  return out;
+  return formatSqlImpl(sql, upper, limits);
 }
 
 /**
  * Minify SQL: strip comments and collapse all non-essential whitespace.
- * String literals are preserved exactly. Toolkit-new (see module note).
+ * String literals are preserved exactly.
  */
 export function minifySql(sql: string, options?: Omit<SqlOptions, 'upper'>): string {
   requireString(sql, 'sql');
+  requireOptionsObject(options, 'minifySql');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(sql, limits, 'minifySql input');
-  const out = minifySqlImpl(sql);
-  if (out.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'minifySql output exceeds the output limit.', {
-      details: { chars: out.length, maxOutputChars: limits.maxOutputChars },
-    });
-  }
-  return out;
+  return minifySqlImpl(sql, limits);
 }

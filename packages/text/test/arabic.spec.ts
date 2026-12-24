@@ -154,3 +154,46 @@ describe('removeTashkeel', () => {
     expect(removeTashkeel('')).toBe('');
   });
 });
+
+describe('arabic — type validation and bounded output', () => {
+  it('rejects non-string input across all helpers with INVALID_INPUT', () => {
+    for (const fn of [
+      () => arabicLetterRatio(42 as never),
+      () => detectScript(42 as never),
+      () => normalizeDigits(42 as never),
+      () => normalizeArabic(42 as never),
+      () => normalizeForMatching(42 as never),
+      () => tokenize(42 as never),
+      () => removeTashkeel(42 as never),
+    ]) {
+      expect(fn).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    }
+    expect(() => removeTashkeel('abc', { tatweel: 'yes' as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+
+  it('enforces input limits on arabicLetterRatio and output limits on normalizeForMatching', () => {
+    expect(() => arabicLetterRatio('ن'.repeat(100), { maxChars: 10 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    // Turkish dotted I expands 2x on toLowerCase()
+    expect(normalizeForMatching('İİ', { limits: { maxOutputChars: 4 } })).toBe('i\u0307i\u0307');
+    expect(() => normalizeForMatching('İİ', { limits: { maxOutputChars: 3 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(() => normalizeDigits('12345', { limits: { maxOutputChars: 4 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    // Tashkeel/tatweel stripping reduces output length below raw input length:
+    // exact output boundary must pass for both normalizeForMatching and tokenize.
+    expect(normalizeForMatching('السَّلَامُ', { limits: { maxOutputChars: 6 } })).toBe('السلام');
+    expect(() => normalizeForMatching('السَّلَامُ', { limits: { maxOutputChars: 5 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(tokenize('السَّلَامُ', { limits: { maxOutputChars: 6 } })).toEqual(['السلام']);
+    expect(() => tokenize('السَّلَامُ', { limits: { maxOutputChars: 5 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+});

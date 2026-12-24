@@ -9,6 +9,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 /** Digits available per radix, 2 through 36. */
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -29,6 +30,13 @@ export function convertNumberBase(
   toRadix: number,
   options: ConvertNumberBaseOptions = {},
 ): string {
+  assertOptionsObject(options, 'convertNumberBase');
+  if (typeof value !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `convertNumberBase: expected a string, got ${value === null ? 'null' : typeof value}.`,
+    );
+  }
   if (!Number.isInteger(fromRadix) || fromRadix < 2 || fromRadix > 36) {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -42,14 +50,17 @@ export function convertNumberBase(
     );
   }
   const maxDigits = options.maxDigits ?? DEFAULT_MAX_DIGITS;
-  if (!Number.isInteger(maxDigits) || maxDigits < 1) {
+  if (!Number.isSafeInteger(maxDigits) || maxDigits < 1) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `convertNumberBase: maxDigits must be a positive integer, got ${String(maxDigits)}.`,
+      `convertNumberBase: maxDigits must be a positive safe integer, got ${String(maxDigits)}.`,
     );
   }
 
-  const clean = value.trim().replace(/^0[bxo]/i, '');
+  let clean = value.trim();
+  if (fromRadix === 2) clean = clean.replace(/^0b/i, '');
+  else if (fromRadix === 8) clean = clean.replace(/^0o/i, '');
+  else if (fromRadix === 16) clean = clean.replace(/^0x/i, '');
   if (clean === '') {
     throw new ToolkitError('MALFORMED_INPUT', 'convertNumberBase: empty input.');
   }

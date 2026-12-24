@@ -187,9 +187,37 @@ describe('dumpYaml', () => {
     expect(parseYaml(out)).toEqual({ a: 'yes', b: '42', c: 'null' });
   });
 
-  it('honours indent', () => {
+  it('honours indent 1-10 and rejects indent:0 or non-integer/hostile indent', () => {
+    expect(dumpYaml({ a: { b: 1 } }, { indent: 1 })).toBe('a:\n b: 1\n');
     expect(dumpYaml({ a: { b: 1 } }, { indent: 4 })).toBe('a:\n    b: 1\n');
+    expect(() => dumpYaml({ a: { b: 1 } }, { indent: 0 })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
     expect(() => dumpYaml({}, { indent: 99 })).toThrow(/indent/);
+    for (const bad of [
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+      {
+        get toString(): never {
+          throw new TypeError('hostile');
+        },
+      },
+    ]) {
+      expect(() => dumpYaml({}, { indent: bad as never })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
+
+  it('wraps throwing getters on dumped values as typed ToolkitError', () => {
+    const hostile: Record<string, unknown> = {};
+    Object.defineProperty(hostile, 'a', {
+      enumerable: true,
+      get() {
+        throw Object.create(null);
+      },
+    });
+    expect(() => dumpYaml(hostile)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
 
   it('handles Arabic without escaping', () => {

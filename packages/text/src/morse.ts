@@ -13,7 +13,14 @@
  * characters are all in the map (A–Z, 0–9, and the punctuation set). Arabic
  * text has no Morse representation and encodes to an empty string.
  */
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 const MAP: ReadonlyMap<string, string> = new Map(
   Object.entries({
@@ -84,42 +91,67 @@ export interface MorseOptions {
 
 /** Encode text to Morse: letters/digits/punctuation per the map, words
  * separated by ` / `. Unsupported characters are dropped. Whitespace-only
- * input yields `''` (component behaviour). */
+ * input yields `''`. */
 export function morseEncode(text: string, options?: MorseOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'morseEncode');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'morseEncode input');
-  if (!text.trim()) return '';
-  return text
-    .trim()
-    .toUpperCase()
-    .split(/\s+/)
-    .map((w) =>
-      w
-        .split('')
-        .map((c) => MAP.get(c) ?? '')
-        .filter(Boolean)
-        .join(' '),
-    )
-    .join(' / ');
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+
+  const words = trimmed.split(/\s+/);
+  const chunks: string[] = [];
+  let outChars = 0;
+  for (let wi = 0; wi < words.length; wi++) {
+    if (wi > 0) {
+      outChars += 3;
+      enforceOutputChars(outChars, limits, 'morseEncode output');
+      chunks.push(' / ');
+    }
+    const upper = (words[wi] as string).toUpperCase();
+    let hasChar = false;
+    for (let ci = 0; ci < upper.length; ci++) {
+      const code = MAP.get(upper[ci] as string);
+      if (!code) continue;
+      const needed = (hasChar ? 1 : 0) + code.length;
+      outChars += needed;
+      enforceOutputChars(outChars, limits, 'morseEncode output');
+      if (hasChar) chunks.push(' ');
+      chunks.push(code);
+      hasChar = true;
+    }
+  }
+  return chunks.join('');
 }
 
 /** Decode Morse to text: codes separated by spaces, words by `/`. Unknown
- * codes decode to nothing (dropped), as in the component. */
+ * codes decode to nothing (dropped). */
 export function morseDecode(text: string, options?: MorseOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'morseDecode');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'morseDecode input');
-  if (!text.trim()) return '';
-  return text
-    .trim()
-    .split('/')
-    .map((w) =>
-      w
-        .trim()
-        .split(/\s+/)
-        .map((c) => REVERSE.get(c) ?? '')
-        .join(''),
-    )
-    .join(' ');
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+
+  const words = trimmed.split('/');
+  const chunks: string[] = [];
+  let outChars = 0;
+  for (let wi = 0; wi < words.length; wi++) {
+    if (wi > 0) {
+      outChars += 1;
+      enforceOutputChars(outChars, limits, 'morseDecode output');
+      chunks.push(' ');
+    }
+    const codes = (words[wi] as string).trim().split(/\s+/);
+    for (const c of codes) {
+      const ch = REVERSE.get(c);
+      if (!ch) continue;
+      outChars += ch.length;
+      enforceOutputChars(outChars, limits, 'morseDecode output');
+      chunks.push(ch);
+    }
+  }
+  return chunks.join('');
 }

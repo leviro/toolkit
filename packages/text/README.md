@@ -24,11 +24,17 @@ npm install turndown      # HTML → Markdown
 
 ## Limits (all functions)
 
-Every 0.2.0 function accepts `options.limits` merged over `DEFAULT_TEXT_LIMITS`
+Every function validates string inputs and options (`ToolkitError('INVALID_INPUT')`)
+and accepts `options.limits` merged over `DEFAULT_TEXT_LIMITS`
 (`maxInputChars: 5_000_000`, `maxOutputChars: 25_000_000`, `maxLines: 200_000`,
-`maxLinesPerSide: 2_000`). Limits must be positive safe integers — anything
-else throws `ToolkitError('INVALID_INPUT')`; oversized inputs throw
-`ToolkitError('LIMIT_EXCEEDED')`. Limits are never silently disabled.
+`maxLinesPerSide: 2_000`; the `0.1.0` helpers also accept `options.maxChars`).
+Limits must be positive safe integers — anything else throws
+`ToolkitError('INVALID_INPUT')`; oversized inputs and outputs throw
+`ToolkitError('LIMIT_EXCEEDED')`. Limits are never silently disabled. Pure
+transforms enforce `maxOutputChars` incrementally during amplification where
+possible; the optional peer adapters (`markdownToHtml`, `htmlToMarkdown`)
+check `maxOutputChars` before returning the string produced atomically by
+`marked`/`turndown`.
 
 ## 0.2.0 API (root entry)
 
@@ -91,10 +97,11 @@ slugify('مرحبا React', { keepArabic: true }); // 'مرحبا-react'
 ### `findReplace(text, options)` — literal only
 
 `{ find, replace = '', caseSensitive = false, all = true }` →
-`{ text, count }`. **There is no regex mode, by design** (DECISIONS.md G1-1:
-user regexes are a ReDoS vector): `find` and `replace` are literal strings and
-`$&`/`$1` are never expanded. `count` always reports every occurrence, even
-when `all: false` replaces only the first.
+`{ text, count }`. **There is no regex mode, by design** (user regexes are
+a ReDoS vector): `text`, `find`, and `replace` are all literal strings bounded
+by `maxInputChars`, `maxOutputChars` is enforced incrementally as segments are
+assembled, and `$&`/`$1` are never expanded. `count` always reports every
+occurrence, even when `all: false` replaces only the first.
 
 ### `minifySql` / `formatSql(sql, options?)`
 
@@ -196,7 +203,7 @@ markdownToWhatsapp('| المنتج | السعر |\n|---|---|\n| قمح | ١٠٠ 
 // - السعر: ١٠٠
 ```
 
-`options.maxChars` (default 5,000,000) rejects oversized input with `ToolkitError('LIMIT_EXCEEDED')`; `options.maxOutputChars` (default 25,000,000) rejects an oversized converted document, checked as the table step renders. Invalid (non-positive/NaN) limits throw `ToolkitError('INVALID_INPUT')` rather than silently disabling the check.
+`options.limits` (merged with legacy `options.maxChars` / `options.maxOutputChars` via `Math.min`, defaults 5,000,000 / 25,000,000) rejects oversized input with `ToolkitError('LIMIT_EXCEEDED')` and oversized converted output, checked as the table step renders and before code-placeholder expansion. Invalid (non-positive/non-integer/NaN) limits throw `ToolkitError('INVALID_INPUT')` rather than silently disabling the check.
 
 ### Arabic helpers
 
@@ -231,7 +238,7 @@ countTextStats('مرحبا بالعالم\n\nكيف حالك؟');
 // { words: 4, characters: 24, sentences: 1, paragraphs: 2, readingTimeSec: 2 }
 ```
 
-Words are whitespace-separated (works identically in any script); sentences split on `.!?` runs; paragraphs on blank lines. `readingTimeSec` is an estimate at `options.readingWpm` (default 200). All functions accept `maxChars` (default 5 MB) and throw `ToolkitError('LIMIT_EXCEEDED')`.
+Words are whitespace-separated (works identically in any script); sentences split on `.!?` runs; paragraphs on blank lines. `readingTimeSec` is an estimate at `options.readingWpm` (default 200; must be a positive finite number). All functions accept `limits`/`maxChars` (default 5 MB) and throw `ToolkitError('LIMIT_EXCEEDED')`.
 
 ### `decodeUnicodeEscapes(text, options?)`
 

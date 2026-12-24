@@ -42,7 +42,13 @@ import {
   validateDimension,
 } from '@leviro/toolkit-image';
 import type { SharpEngineLoader } from '@leviro/toolkit-image/node-sharp';
-import { enforceBytes, type PdfLimits, resolveLimits, resolvePositiveSafeInt } from './limits.js';
+import {
+  assertOptionsObject,
+  enforceBytes,
+  type PdfLimits,
+  resolveLimits,
+  resolvePositiveSafeInt,
+} from './limits.js';
 
 export type PdfEmbeddableFormat = 'jpeg' | 'png';
 
@@ -194,8 +200,10 @@ function validateBudgetFields(
  * without upscaling, preserving aspect ratio and guaranteeing `out.width * out.height <= maxPixels`.
  */
 export function planRasterWithinBudget(source: Size, budget: RasterBudget = {}): RasterPlan {
-  const sw = validateDimension(source?.width, 'source.width');
-  const sh = validateDimension(source?.height, 'source.height');
+  assertOptionsObject(source, true, 'source must be an object with width and height.');
+  assertOptionsObject(budget, false, 'budget must be an object.');
+  const sw = validateDimension(source.width, 'source.width');
+  const sh = validateDimension(source.height, 'source.height');
   const bw =
     budget.width !== undefined
       ? resolvePositiveSafeInt(budget.width, sw, 'budget.width')
@@ -487,6 +495,12 @@ function isAvifOrHeif(bytes: Uint8Array): boolean {
  * Rejects non-images with `UNSUPPORTED_FORMAT` and broken headers with `MALFORMED_INPUT`.
  */
 export async function inspectImageHeader(bytes: Uint8Array): Promise<InspectedImageHeader> {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `inspectImageHeader: expected a Uint8Array, got ${bytes === null ? 'null' : typeof bytes}.`,
+    );
+  }
   if (bytes.byteLength === 0) {
     throw new ToolkitError('MALFORMED_INPUT', 'Image input is empty.');
   }
@@ -580,6 +594,7 @@ async function runDefaultSharpEngine(
     maxBytes: number;
     timeoutMs?: number;
     loadSharpEngine?: SharpEngineLoader;
+    planned: boolean;
   },
 ): Promise<{
   bytes: Uint8Array;
@@ -615,25 +630,27 @@ async function runDefaultSharpEngine(
   let targetH = request.height;
   let origW = request.width ?? 0;
   let origH = request.height ?? 0;
+  let effectiveOrientation = request.orientation;
 
-  if (targetW === undefined || targetH === undefined) {
+  if (!options.planned || targetW === undefined || targetH === undefined) {
     const meta = await image.metadata();
     if (!meta.width || !meta.height) {
       throw new ToolkitError('MALFORMED_INPUT', 'Could not read image dimensions.');
     }
     assertPixelBudget(meta.width, meta.height, request.limitInputPixels);
-    const orient = orientationToTransform(meta.orientation ?? request.orientation);
-    origW = orient.swapsAxes ? meta.height : meta.width;
-    origH = orient.swapsAxes ? meta.width : meta.height;
+    effectiveOrientation = meta.orientation ?? request.orientation;
+    const metaOrient = orientationToTransform(effectiveOrientation);
+    origW = metaOrient.swapsAxes ? meta.height : meta.width;
+    origH = metaOrient.swapsAxes ? meta.width : meta.height;
     const plan = planRasterWithinBudget(
       { width: origW, height: origH },
-      { maxPixels: request.maxPixels },
+      { width: request.width, height: request.height, maxPixels: request.maxPixels },
     );
     targetW = plan.width;
     targetH = plan.height;
   }
 
-  const orient = orientationToTransform(request.orientation);
+  const orient = orientationToTransform(effectiveOrientation);
   // `@leviro/toolkit-image/node-sharp` runs `resize` BEFORE `rotate`, so when
   // EXIF rotation swaps axes we pass pre-rotation dimensions to `resize`.
   const preRotateW = orient.swapsAxes ? targetH : targetW;
@@ -661,9 +678,12 @@ export async function rasterWithinBudget(
   budget: RasterBudget & RasterWithinBudgetOptions = {},
   options: RasterWithinBudgetOptions = {},
 ): Promise<RasterBudgetResult> {
+  assertOptionsObject(budget, false, 'budget must be an object.');
+  assertOptionsObject(options);
   const mergedOptions: RasterWithinBudgetOptions = { ...budget, ...options };
   const limits = resolveLimits(mergedOptions.limits);
   const resolvedBudget = validateBudgetFields(budget, limits.maxPixels);
+  const effectiveMaxPixels = Math.min(limits.maxPixels, resolvedBudget.maxPixels);
   if (
     mergedOptions.format !== undefined &&
     mergedOptions.format !== 'jpeg' &&
@@ -699,7 +719,10 @@ export async function rasterWithinBudget(
 
     let plan: RasterPlan | null = null;
     if (header.width !== null && header.height !== null) {
-      plan = planRasterWithinBudget({ width: header.width, height: header.height }, resolvedBudget);
+      plan = planRasterWithinBudget(
+        { width: header.width, height: header.height },
+        { ...resolvedBudget, maxPixels: effectiveMaxPixels },
+      );
     }
 
     // Pure zero-engine fast path when dimensions already fit the budget and
@@ -746,9 +769,9 @@ export async function rasterWithinBudget(
     }
 
     const request: RasterEncodeRequest = {
-      width: plan?.width,
-      height: plan?.height,
-      maxPixels: resolvedBudget.maxPixels,
+      width: plan?.width ?? resolvedBudget.width,
+      height: plan?.height ?? resolvedBudget.height,
+      maxPixels: effectiveMaxPixels,
       limitInputPixels: limits.maxPixels,
       format: desiredFormat,
       quality: desiredFormat === 'jpeg' ? quality : undefined,
@@ -765,6 +788,7 @@ export async function rasterWithinBudget(
       try {
         rawResult = await mergedOptions.engine(bytes, request);
       } catch (error) {
+        throwIfAbortedWithContext(ctx.signal);
         if (error instanceof ToolkitError) throw error;
         throw new ToolkitError(
           'PROCESSING_FAILED',
@@ -772,18 +796,25 @@ export async function rasterWithinBudget(
           { cause: error },
         );
       }
-      outBytes = rawResult instanceof Uint8Array ? rawResult : rawResult.bytes;
-      if (!(outBytes instanceof Uint8Array)) {
+      const candidate =
+        rawResult instanceof Uint8Array
+          ? rawResult
+          : rawResult && typeof rawResult === 'object'
+            ? (rawResult as { bytes?: unknown }).bytes
+            : undefined;
+      if (!(candidate instanceof Uint8Array)) {
         throw new ToolkitError(
           'PROCESSING_FAILED',
           'Image engine did not return Uint8Array bytes.',
         );
       }
+      outBytes = candidate;
     } else {
       const sharpOut = await runDefaultSharpEngine(bytes, request, {
         maxBytes: limits.maxFileBytes,
         timeoutMs: mergedOptions.timeoutMs,
         loadSharpEngine: mergedOptions.loadSharpEngine,
+        planned: plan !== null,
       });
       outBytes = sharpOut.bytes;
       if (origW === 0 || origH === 0) {
@@ -812,7 +843,7 @@ export async function rasterWithinBudget(
     }
     const finalW = outHeader.width ?? plan?.width ?? 0;
     const finalH = outHeader.height ?? plan?.height ?? 0;
-    assertPixelBudget(finalW, finalH, resolvedBudget.maxPixels);
+    assertPixelBudget(finalW, finalH, effectiveMaxPixels);
     if (
       (resolvedBudget.width !== undefined && finalW > resolvedBudget.width) ||
       (resolvedBudget.height !== undefined && finalH > resolvedBudget.height)
@@ -865,6 +896,7 @@ export async function jpegForPdf(
   input: BinaryInput,
   options: JpegForPdfOptions = {},
 ): Promise<Uint8Array> {
+  assertOptionsObject(options);
   const result = await rasterWithinBudget(
     input,
     {

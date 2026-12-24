@@ -175,15 +175,18 @@ type TestPdfjsModule = PdfjsModule & { GlobalWorkerOptions: { workerSrc?: string
 const asPdfjs = (value: unknown): TestPdfjsModule => value as TestPdfjsModule;
 
 describe('configurePdfjsWorker and runtime detection', () => {
-  it('sets workerSrc on Node and does not require it there', async () => {
+  it('validates workerSrc on Node without mutating GlobalWorkerOptions and does not require it there', async () => {
     const { configurePdfjsWorker, isNodeRuntime } = await import('../src/pdfjs.js');
     expect(isNodeRuntime()).toBe(true);
-    const module = asPdfjs({ getDocument: () => ({}), GlobalWorkerOptions: { workerSrc: '' } });
+    const module = asPdfjs({
+      getDocument: () => ({}),
+      GlobalWorkerOptions: { workerSrc: './pdf.worker.mjs' },
+    });
     expect(() => configurePdfjsWorker(module, undefined, 'text-extract')).not.toThrow();
     expect(() =>
       configurePdfjsWorker(module, 'https://x/worker.mjs', 'text-extract'),
     ).not.toThrow();
-    expect(module.GlobalWorkerOptions.workerSrc).toBe('https://x/worker.mjs');
+    expect(module.GlobalWorkerOptions.workerSrc).toBe('./pdf.worker.mjs');
   });
 
   it('requires workerSrc in browsers unless GlobalWorkerOptions.workerSrc is configured', async () => {
@@ -298,4 +301,311 @@ describe('mapPdfjsError', () => {
       'plain boom',
     );
   });
+});
+
+type WithResolversFn = <T>() => {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+};
+type TransferFn = (this: ArrayBuffer, newLength?: number) => ArrayBuffer;
+
+describe('runtime isolation, shim safety, and absent peer checks', () => {
+  it('never overwrites existing native Promise.withResolvers or transferToFixedLength', async () => {
+    const promiseCtor = Promise as unknown as { withResolvers?: WithResolversFn };
+    const abProto = ArrayBuffer.prototype as unknown as { transferToFixedLength?: TransferFn };
+    const nativeWithResolvers = promiseCtor.withResolvers;
+    const nativeDesc = Object.getOwnPropertyDescriptor(Promise, 'withResolvers');
+    const nativeTransfer = abProto.transferToFixedLength;
+    const nativeTransferDesc = Object.getOwnPropertyDescriptor(
+      ArrayBuffer.prototype,
+      'transferToFixedLength',
+    );
+    vi.resetModules();
+    vi.doMock(PDFJS_ENTRY, () => ({ default: { getDocument: () => ({}) } }));
+    const { loadPdfjs } = await import('../src/pdfjs.js');
+    await loadPdfjs('text-extract');
+    expect(promiseCtor.withResolvers).toBe(nativeWithResolvers);
+    expect(Object.getOwnPropertyDescriptor(Promise, 'withResolvers')).toEqual(nativeDesc);
+    expect(abProto.transferToFixedLength).toBe(nativeTransfer);
+    expect(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transferToFixedLength')).toEqual(
+      nativeTransferDesc,
+    );
+  });
+
+  it('supports PromiseLike resolution and full transferToFixedLength spec edge cases', async () => {
+    const origWr = Object.getOwnPropertyDescriptor(Promise, 'withResolvers');
+    const origTr = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transferToFixedLength');
+    try {
+      Object.defineProperty(Promise, 'withResolvers', {
+        value: undefined,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
+      Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', {
+        value: undefined,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
+      vi.resetModules();
+      vi.doMock(PDFJS_ENTRY, () => ({ default: { getDocument: () => ({}) } }));
+      const { loadPdfjs } = await import('../src/pdfjs.js');
+      await loadPdfjs('text-extract');
+
+      const withResolvers = (Promise as unknown as { withResolvers: WithResolversFn })
+        .withResolvers;
+      const { promise, resolve } = withResolvers<string>();
+      const thenable: PromiseLike<string> = {
+        // biome-ignore lint/suspicious/noThenProperty: intentional PromiseLike test
+        then(onFulfilled) {
+          return Promise.resolve(
+            onFulfilled ? onFulfilled('from-thenable') : ('from-thenable' as never),
+          );
+        },
+      };
+      resolve(thenable);
+      await expect(promise).resolves.toBe('from-thenable');
+
+      const transfer = (ArrayBuffer.prototype as unknown as { transferToFixedLength: TransferFn })
+        .transferToFixedLength;
+      const buf = new ArrayBuffer(4);
+      new Uint8Array(buf).set([10, 20, 30, 40]);
+      const same = transfer.call(buf);
+      expect(buf.byteLength).toBe(0);
+      expect([...new Uint8Array(same)]).toEqual([10, 20, 30, 40]);
+
+      const nanLen = transfer.call(new ArrayBuffer(4), Number.NaN);
+      expect(nanLen.byteLength).toBe(0);
+      expect(() => transfer.call(new ArrayBuffer(4), Number.POSITIVE_INFINITY)).toThrow(RangeError);
+      expect(() => transfer.call(new ArrayBuffer(4), Symbol('x') as never)).toThrow(TypeError);
+      expect(() => transfer.call(new SharedArrayBuffer(4) as never, 2)).toThrow(TypeError);
+    } finally {
+      if (origWr) Object.defineProperty(Promise, 'withResolvers', origWr);
+      else delete (Promise as unknown as { withResolvers?: unknown }).withResolvers;
+      if (origTr) Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', origTr);
+      else {
+        delete (ArrayBuffer.prototype as unknown as { transferToFixedLength?: unknown })
+          .transferToFixedLength;
+      }
+    }
+  });
+
+  it('maps shim installation failure on non-configurable globals to typed ToolkitError', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { join } = await import('node:path');
+    const { pathToFileURL } = await import('node:url');
+    const textExtractUrl = pathToFileURL(
+      join(import.meta.dirname, '..', 'dist', 'text-extract.mjs'),
+    ).href;
+    // Freeze Promise.withResolvers as undefined in an isolated child process so
+    // the current Vitest worker's global Promise is never permanently altered.
+    const script = `
+      Object.defineProperty(Promise, 'withResolvers', {
+        value: undefined,
+        writable: false,
+        configurable: false,
+      });
+      const { extractPdfText } = await import(${JSON.stringify(textExtractUrl)});
+      let err;
+      try {
+        await extractPdfText(new TextEncoder().encode('%PDF-1.7\\n'));
+      } catch (e) {
+        err = e;
+      }
+      if (!err || err.name !== 'ToolkitError' || typeof err.code !== 'string') {
+        throw new Error('Expected typed ToolkitError, got ' + String(err?.name) + ':' + String(err?.code));
+      }
+      console.log(err.code);
+    `;
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+    });
+    expect(out.trim()).toBe('PROCESSING_FAILED');
+  });
+
+  it('coalesces concurrent in-flight loadPdfjs calls and does not cache rejections on retry', async () => {
+    vi.resetModules();
+    const { loadPdfjs, configurePdfjsWorker } = await import('../src/pdfjs.js');
+
+    let calls = 0;
+    let resolveDeferred!: (mod: unknown) => void;
+    const deferred = new Promise((res) => {
+      resolveDeferred = res;
+    });
+    const fakeMod = { default: { getDocument: () => ({}) } };
+    const p1 = loadPdfjs('text-extract', () => {
+      calls++;
+      return deferred;
+    });
+    const p2 = loadPdfjs('browser-render', () => {
+      calls++;
+      return deferred;
+    });
+    expect(calls).toBe(1);
+    resolveDeferred(fakeMod);
+    const [a, b] = await Promise.all([p1, p2]);
+    expect(a).toBe(b);
+    expect(calls).toBe(1);
+
+    // Failed loadPdfjs rejection must not be cached on subsequent retry.
+    let attempts = 0;
+    const retryLoader = async (): Promise<unknown> => {
+      attempts++;
+      if (attempts === 1) throw new Error('transient import error');
+      return fakeMod;
+    };
+    await expect(loadPdfjs('text-extract', retryLoader)).rejects.toMatchObject({
+      code: 'ENGINE_MISSING',
+    });
+    const recovered = await loadPdfjs('text-extract', retryLoader);
+    expect(recovered).toBe(fakeMod.default);
+    expect(attempts).toBe(2);
+
+    // Browser mode rejects whitespace-only preconfigured GlobalWorkerOptions.workerSrc.
+    vi.stubGlobal('process', {
+      ...process,
+      versions: { ...process.versions, nw: '1' },
+      toString: () => '[object process]',
+    });
+    try {
+      expect(() =>
+        configurePdfjsWorker(
+          {
+            getDocument: () => ({ promise: Promise.resolve({} as never), destroy: async () => {} }),
+            GlobalWorkerOptions: { workerSrc: '   ' },
+          },
+          undefined,
+          'text-extract',
+        ),
+      ).toThrow(/worker/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('applies per-call workerSrc synchronously before getDocument in browser mode for concurrent calls', async () => {
+    const seenWorkerSrcs: string[] = [];
+    vi.resetModules();
+    vi.stubGlobal('process', {
+      ...process,
+      versions: { ...process.versions, nw: '1' },
+      toString: () => '[object process]',
+    });
+    const mockPdfjs = {
+      GlobalWorkerOptions: { workerSrc: '' },
+      getDocument() {
+        seenWorkerSrcs.push(mockPdfjs.GlobalWorkerOptions.workerSrc);
+        const doc = {
+          numPages: 1,
+          async getPage() {
+            return {
+              async getTextContent() {
+                return { items: [{ str: 'ok' }] };
+              },
+              cleanup() {},
+            };
+          },
+        };
+        return {
+          promise: Promise.resolve(doc),
+          async destroy() {},
+        };
+      },
+    };
+    vi.doMock(PDFJS_ENTRY, () => ({ default: mockPdfjs }));
+    const { extractPdfText } = await import('../src/text-extract.js');
+    const pdf = new TextEncoder().encode('%PDF-1.7\n');
+    await Promise.all([
+      extractPdfText(pdf, { workerSrc: 'https://cdn.example/worker-a.mjs' }),
+      extractPdfText(pdf, { workerSrc: 'https://cdn.example/worker-b.mjs' }),
+    ]);
+    expect(seenWorkerSrcs).toEqual([
+      'https://cdn.example/worker-a.mjs',
+      'https://cdn.example/worker-b.mjs',
+    ]);
+  });
+
+  it('root import and invalid-input subpath calls produce zero global mutations, and absent peer yields ENGINE_MISSING via real ESM loader', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { join } = await import('node:path');
+    const { pathToFileURL } = await import('node:url');
+    const distDir = join(import.meta.dirname, '..', 'dist');
+    const rootUrl = pathToFileURL(join(distDir, 'index.mjs')).href;
+    const textExtractUrl = pathToFileURL(join(distDir, 'text-extract.mjs')).href;
+    const browserRenderUrl = pathToFileURL(join(distDir, 'browser-render.mjs')).href;
+
+    const sideEffectScript = `
+      const snap = (obj) => new Set(Object.getOwnPropertyNames(obj));
+      const g0 = snap(globalThis), p0 = snap(Promise), a0 = snap(ArrayBuffer.prototype);
+      const root = await import(${JSON.stringify(rootUrl)});
+      root.parsePageRanges('1-2', { pageCount: 3 });
+      const te = await import(${JSON.stringify(textExtractUrl)});
+      const br = await import(${JSON.stringify(browserRenderUrl)});
+      await te.extractPdfText(new Uint8Array([1, 2, 3])).catch(() => {});
+      await br.renderPdfPages(new Uint8Array([1, 2, 3]), { createCanvas: () => ({ width: 0, height: 0, getContext: () => ({}) }) }).catch(() => {});
+      const diff = (before, after) => [...after].filter((k) => !before.has(k));
+      const added = [...diff(g0, snap(globalThis)), ...diff(p0, snap(Promise)), ...diff(a0, snap(ArrayBuffer.prototype))];
+      if (added.length > 0) throw new Error('Added globals: ' + added.join(','));
+    `;
+    execFileSync(process.execPath, ['--input-type=module', '-e', sideEffectScript], {
+      stdio: 'pipe',
+    });
+
+    const loaderCode = `export async function resolve(specifier, context, nextResolve) {
+      if (specifier === 'pdfjs-dist/legacy/build/pdf.mjs') {
+        const err = new Error("Cannot find package 'pdfjs-dist'");
+        err.code = 'ERR_MODULE_NOT_FOUND';
+        throw err;
+      }
+      return nextResolve(specifier, context);
+    }`;
+    const loaderUrl = `data:text/javascript;base64,${Buffer.from(loaderCode).toString('base64')}`;
+    const absentScript = `
+      import { register } from 'node:module';
+      register(${JSON.stringify(loaderUrl)});
+      const { extractPdfText } = await import(${JSON.stringify(textExtractUrl)});
+      const { renderPdfPages } = await import(${JSON.stringify(browserRenderUrl)});
+      const pdf = new TextEncoder().encode('%PDF-1.7\\n');
+      for (const fn of [
+        () => extractPdfText(pdf),
+        () => renderPdfPages(pdf, { createCanvas: () => ({ width: 0, height: 0, getContext: () => ({}) }) }),
+      ]) {
+        let code = '';
+        try { await fn(); } catch (e) { code = e?.code ?? ''; }
+        if (code !== 'ENGINE_MISSING') throw new Error('Expected ENGINE_MISSING, got ' + code);
+      }
+    `;
+    execFileSync(process.execPath, ['--input-type=module', '-e', absentScript], {
+      stdio: 'pipe',
+    });
+  });
+
+  it('extracts real PDF in a Node 20-simulated process lacking Promise.withResolvers and transferToFixedLength', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { join } = await import('node:path');
+    const { pathToFileURL } = await import('node:url');
+    const textExtractUrl = pathToFileURL(
+      join(import.meta.dirname, '..', 'dist', 'text-extract.mjs'),
+    ).href;
+    const fixturePath = join(import.meta.dirname, 'fixtures', 'native.pdf');
+    const script = `
+      import { readFileSync } from 'node:fs';
+      delete Promise.withResolvers;
+      delete ArrayBuffer.prototype.transferToFixedLength;
+      const { extractPdfText } = await import(${JSON.stringify(textExtractUrl)});
+      const res = await extractPdfText(new Uint8Array(readFileSync(${JSON.stringify(fixturePath)})));
+      if (!res.text.includes('NATIVE SEARCHABLE PDF FIXTURE')) {
+        throw new Error('Unexpected text: ' + res.text);
+      }
+      if (Object.getOwnPropertyDescriptor(Promise, 'withResolvers')?.enumerable !== false) {
+        throw new Error('Promise.withResolvers should be non-enumerable');
+      }
+      if (Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transferToFixedLength')?.enumerable !== false) {
+        throw new Error('transferToFixedLength should be non-enumerable');
+      }
+    `;
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], { stdio: 'pipe' });
+  }, 30_000);
 });

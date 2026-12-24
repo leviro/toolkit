@@ -334,7 +334,25 @@ describe('renderPdfPages — options and input validation', () => {
       expect(params.data).not.toBe(PDF_BYTES);
       expect(params.verbosity).toBe(0);
       expect(params.disableFontFace).toBe(true);
-      expect(mock.module.GlobalWorkerOptions.workerSrc).toBe('https://cdn.example/pdf.worker.mjs');
+      // Node preserves GlobalWorkerOptions.workerSrc; browser sets it.
+      expect(mock.module.GlobalWorkerOptions.workerSrc).toBe('');
+
+      vi.stubGlobal('process', {
+        ...process,
+        versions: { ...process.versions, nw: '1' },
+        toString: () => '[object process]',
+      });
+      try {
+        await renderPdfPages(PDF_BYTES, {
+          createCanvas: fakeCanvasFactory().createCanvas,
+          workerSrc: 'https://cdn.example/pdf.worker.mjs',
+        });
+        expect(mock.module.GlobalWorkerOptions.workerSrc).toBe(
+          'https://cdn.example/pdf.worker.mjs',
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
     // The caller's buffer was never detached/mutated by the fake engine.
     expect(PDF_BYTES.byteLength).toBeGreaterThan(0);
@@ -900,4 +918,124 @@ describe('renderPdfPages — real pdfjs-dist + canvas engine', () => {
       expect(dv.getUint32(20, false)).toBe(page.height);
     }
   }, 30_000);
+});
+
+describe('renderPdfPages — resource, cancellation, and isolation regressions', () => {
+  it('enforces maxPages even when tolerant range truncation exceeds maxIndices', async () => {
+    const mock = createMockPdfjs({ pageCount: 3 });
+    const factory = fakeCanvasFactory();
+    await withMockedPdfjs(mock.module, async ({ renderPdfPages }) => {
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          createCanvas: factory.createCanvas,
+          ranges: '1-3,1',
+          tolerant: true,
+          limits: { maxPages: 3 },
+        }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+      expect(mock.calls.getPage).toHaveLength(0);
+      expect(factory.calls).toHaveLength(0);
+    });
+  });
+
+  it('maps abort/timeout during createCanvas and encodePng to ABORTED/TIMEOUT instead of PROCESSING_FAILED', async () => {
+    const mock = createMockPdfjs({ pageCount: 1, pageSizes: [[10, 20]] });
+    await withMockedPdfjs(mock.module, async ({ renderPdfPages }) => {
+      const ac = new AbortController();
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          signal: ac.signal,
+          createCanvas: async () => {
+            ac.abort();
+            throw new Error('aborted during canvas alloc');
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
+
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          timeoutMs: 5,
+          createCanvas: fakeCanvasFactory().createCanvas,
+          encodePng: () =>
+            new Promise((_, reject) => {
+              setTimeout(() => reject(new Error('late encode failure')), 30);
+            }),
+        }),
+      ).rejects.toMatchObject({ code: 'TIMEOUT' });
+
+      // Abort while async createCanvas / encodePng resolves invalid values must still surface ABORTED.
+      const acCanvas = new AbortController();
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          signal: acCanvas.signal,
+          createCanvas: async () => {
+            acCanvas.abort();
+            return null as never;
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
+
+      const acEncode = new AbortController();
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          signal: acEncode.signal,
+          createCanvas: fakeCanvasFactory().createCanvas,
+          encodePng: async () => {
+            acEncode.abort();
+            return null as never;
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
+    });
+  });
+
+  it('does not leak unhandled rejection when aborted while loadingTask.promise rejects', async () => {
+    const ac = new AbortController();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const mock = createMockPdfjs({ pageCount: 1 });
+      mock.module.getDocument = () => {
+        ac.abort();
+        return {
+          promise: Promise.reject(new Error('late load failure')),
+          async destroy() {},
+        };
+      };
+      await withMockedPdfjs(mock.module, async ({ renderPdfPages }) => {
+        await expect(
+          renderPdfPages(PDF_BYTES, {
+            createCanvas: fakeCanvasFactory().createCanvas,
+            signal: ac.signal,
+          }),
+        ).rejects.toMatchObject({ code: 'ABORTED' });
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('keeps caller buffers intact when pdfjs detaches params.data.buffer', async () => {
+    const mock = createMockPdfjs({ pageCount: 1, pageSizes: [[10, 20]] });
+    const origGetDocument = mock.module.getDocument;
+    mock.module.getDocument = (params: Record<string, unknown>) => {
+      const data = params.data as Uint8Array;
+      structuredClone(data, { transfer: [data.buffer] });
+      return origGetDocument(params);
+    };
+    await withMockedPdfjs(mock.module, async ({ renderPdfPages }) => {
+      const input = new Uint8Array(PDF_BYTES);
+      const rendered = await renderPdfPages(input, {
+        createCanvas: fakeCanvasFactory().createCanvas,
+      });
+      expect(rendered).toHaveLength(1);
+      expect(input.byteLength).toBe(PDF_BYTES.byteLength);
+      expect(input).toEqual(PDF_BYTES);
+    });
+  });
 });

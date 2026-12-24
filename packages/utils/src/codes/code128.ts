@@ -12,6 +12,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 // Pattern per code value (0–106): six module widths, bar/space alternating.
 // Index 103 = Start A, 104 = Start B, 105 = Start C, 106 = Stop.
@@ -128,7 +129,7 @@ const START_B = 104;
 const STOP = 106;
 
 export function encodeCode128B(text: string): string | null {
-  if (!text) return null;
+  if (typeof text !== 'string' || !text) return null;
   const values: number[] = [];
   for (const ch of text) {
     const code = ch.charCodeAt(0);
@@ -185,6 +186,7 @@ export interface Code128SvgOptions {
  * typed `INVALID_INPUT`.
  */
 export function code128ToSvg(text: string, options: Code128SvgOptions = {}): string {
+  assertOptionsObject(options, 'code128ToSvg');
   const {
     moduleWidth = 2,
     height = 100,
@@ -197,21 +199,26 @@ export function code128ToSvg(text: string, options: Code128SvgOptions = {}): str
     ['moduleWidth', moduleWidth],
     ['height', height],
   ] as const) {
-    if (!Number.isFinite(value) || value <= 0) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
       throw new ToolkitError(
         'INVALID_INPUT',
         `code128ToSvg: ${name} must be a positive finite number, got ${String(value)}.`,
       );
     }
   }
-  if (!Number.isFinite(margin) || margin < 0) {
+  if (typeof margin !== 'number' || !Number.isFinite(margin) || margin < 0) {
     throw new ToolkitError(
       'INVALID_INPUT',
       `code128ToSvg: margin must be a non-negative finite number, got ${String(margin)}.`,
     );
   }
   const hex = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-  if (!hex.test(color) || !hex.test(background)) {
+  if (
+    typeof color !== 'string' ||
+    typeof background !== 'string' ||
+    !hex.test(color) ||
+    !hex.test(background)
+  ) {
     throw new ToolkitError(
       'INVALID_INPUT',
       'code128ToSvg: color and background must be #rgb or #rrggbb hex strings.',

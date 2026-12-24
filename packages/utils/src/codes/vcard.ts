@@ -12,6 +12,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 /** Escape vCard special characters: `\`, `;`, `,` and both newline forms. */
 const escv = (s: string): string =>
@@ -31,14 +32,27 @@ export interface VCardFields {
   address?: string;
 }
 
+function optStr(fields: VCardFields, key: keyof VCardFields): string {
+  const v = fields[key];
+  if (v === undefined) return '';
+  if (typeof v !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `buildVCard: ${key} must be a string, got ${v === null ? 'null' : typeof v}.`,
+    );
+  }
+  return v.trim();
+}
+
 /**
  * Build a vCard 3.0 string (CRLF-terminated lines, `END:VCARD` last).
  * At least a name (first or last) or a phone number is required.
  */
 export function buildVCard(fields: VCardFields): string {
-  const first = (fields.firstName ?? '').trim();
-  const last = (fields.lastName ?? '').trim();
-  const phone = (fields.phone ?? '').trim();
+  assertOptionsObject(fields, 'buildVCard', true);
+  const first = optStr(fields, 'firstName');
+  const last = optStr(fields, 'lastName');
+  const phone = optStr(fields, 'phone');
   const name = `${first} ${last}`.trim();
   if (!name && !phone) {
     throw new ToolkitError(
@@ -53,11 +67,11 @@ export function buildVCard(fields: VCardFields): string {
     `N:${escv(last)};${escv(first)};;;`,
     `FN:${escv(name || phone)}`,
   ];
-  const org = (fields.org ?? '').trim();
-  const title = (fields.title ?? '').trim();
-  const email = (fields.email ?? '').trim();
-  const website = (fields.website ?? '').trim();
-  const address = (fields.address ?? '').trim();
+  const org = optStr(fields, 'org');
+  const title = optStr(fields, 'title');
+  const email = optStr(fields, 'email');
+  const website = optStr(fields, 'website');
+  const address = optStr(fields, 'address');
 
   if (org) lines.push(`ORG:${escv(org)}`);
   if (title) lines.push(`TITLE:${escv(title)}`);

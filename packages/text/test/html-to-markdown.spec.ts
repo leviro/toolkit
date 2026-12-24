@@ -66,27 +66,70 @@ describe('htmlToMarkdown — with the turndown peer installed (real engine)', ()
     );
   });
 
-  it('an injected domParser returning no root is MALFORMED_INPUT', async () => {
+  it('an injected domParser returning null or an invalid document is MALFORMED_INPUT', async () => {
     const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
-    const code = await codeOf(() =>
-      htmlToMarkdown('<p>x</p>', {
-        domParser: { parseFromString: () => ({ getElementById: () => null }) },
-      }),
-    );
-    expect(code).toBe('MALFORMED_INPUT');
+    expect(
+      await codeOf(() =>
+        htmlToMarkdown('<p>x</p>', {
+          domParser: { parseFromString: () => ({ getElementById: () => null }) },
+        }),
+      ),
+    ).toBe('MALFORMED_INPUT');
+    expect(
+      await codeOf(() =>
+        htmlToMarkdown('<p>x</p>', {
+          domParser: { parseFromString: () => null as never },
+        }),
+      ),
+    ).toBe('MALFORMED_INPUT');
+    expect(
+      await codeOf(() =>
+        htmlToMarkdown('<p>x</p>', {
+          domParser: { parseFromString: () => ({}) as never },
+        }),
+      ),
+    ).toBe('MALFORMED_INPUT');
   });
 
-  it('rejects unknown option values with INVALID_INPUT', async () => {
+  it('ignores prototype-chain align attributes (constructor, __proto__, toString) in GFM tables', async () => {
     const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
+    const html =
+      '<table><thead><tr><th align="constructor">A</th><th align="__proto__">B</th><th align="toString">C</th><th align="center">D</th></tr></thead><tbody><tr><td>1</td><td>2</td><td>3</td><td>4</td></tr></tbody></table>';
+    const out = await htmlToMarkdown(html);
+    expect(out).toContain('| --- | --- | --- | :-: |');
+    expect(out).not.toContain('[native code]');
+  });
+
+  it('rejects unknown, null, or hostile option values with INVALID_INPUT', async () => {
+    const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
+    const broken = JSON.parse('{"toString":{},"valueOf":{}}');
     expect(await codeOf(() => htmlToMarkdown('x', { headingStyle: 'weird' as never }))).toBe(
       'INVALID_INPUT',
     );
+    expect(await codeOf(() => htmlToMarkdown('x', { headingStyle: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(
+      await codeOf(() => htmlToMarkdown('x', { headingStyle: Object.create(null) as never })),
+    ).toBe('INVALID_INPUT');
     expect(await codeOf(() => htmlToMarkdown('x', { bulletListMarker: '.' as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => htmlToMarkdown('x', { bulletListMarker: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => htmlToMarkdown('x', { bulletListMarker: broken as never }))).toBe(
       'INVALID_INPUT',
     );
     expect(await codeOf(() => htmlToMarkdown('x', { codeBlockStyle: 'tabs' as never }))).toBe(
       'INVALID_INPUT',
     );
+    expect(await codeOf(() => htmlToMarkdown('x', { codeBlockStyle: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(
+      await codeOf(() => htmlToMarkdown('x', { codeBlockStyle: Object.create(null) as never })),
+    ).toBe('INVALID_INPUT');
   });
 
   it('rejects non-string input', async () => {
@@ -99,9 +142,14 @@ describe('htmlToMarkdown — with the turndown peer installed (real engine)', ()
     expect(
       await codeOf(() => htmlToMarkdown('x'.repeat(100), { limits: { maxInputChars: 10 } })),
     ).toBe('LIMIT_EXCEEDED');
+    expect(await htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 3 } })).toBe('# x');
     expect(
       await codeOf(() => htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 2 } })),
     ).toBe('LIMIT_EXCEEDED');
+    expect(await codeOf(() => htmlToMarkdown('x', null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => htmlToMarkdown('<p>x</p>', { domParser: {} as never }))).toBe(
+      'INVALID_INPUT',
+    );
   });
 });
 

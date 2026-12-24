@@ -2,7 +2,7 @@
  * Machine-readable tool descriptors for `@leviro/toolkit-utils`.
  *
  * Optional, static metadata (core's `ToolDescriptor`) so a catalog — a docs
- * generator, a CLI index, Levix v6's capability registry — is produced from
+ * generator, a CLI index, or a capability registry — is produced from
  * the source of truth instead of copied lists. Tree-shaken out unless
  * imported.
  *

@@ -22,13 +22,17 @@
 
 import { ToolkitError } from '@leviro/toolkit-core';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
+import { validateXmlRootName } from './internal.js';
 import {
+  assertOptionsObject,
   checkDepth,
+  countNodes,
   type DataLimits,
   enforceInputChars,
   enforceOutputChars,
   type LimitsInput,
   resolveLimits,
+  safeErrorMessage,
   stripBom,
 } from './limits.js';
 
@@ -79,13 +83,38 @@ function stripDoctypes(text: string, entities: Map<string, string>, limits: Data
     }
     out += text.slice(i, start);
     let j = start + '<!DOCTYPE'.length;
-    while (j < text.length && text[j] !== '[' && text[j] !== '>') j++;
+    while (j < text.length && text[j] !== '[' && text[j] !== '>') {
+      if (text[j] === '"' || text[j] === "'") {
+        const quote = text[j];
+        j++;
+        while (j < text.length && text[j] !== quote) j++;
+        if (j >= text.length) break;
+      }
+      j++;
+    }
     if (j >= text.length) {
       out += text.slice(start);
       break;
     }
     if (text[j] === '[') {
-      const close = text.indexOf(']', j + 1);
+      let k = j + 1;
+      let close = -1;
+      while (k < text.length) {
+        const ch = text[k];
+        if (ch === '"' || ch === "'") {
+          const quote = ch;
+          k++;
+          while (k < text.length && text[k] !== quote) k++;
+          if (k >= text.length) break;
+          k++;
+          continue;
+        }
+        if (ch === ']') {
+          close = k;
+          break;
+        }
+        k++;
+      }
       if (close === -1) {
         out += text.slice(start);
         break;
@@ -147,8 +176,12 @@ function expandEntityRefs(text: string, state: ExpansionState, chain: Set<string
     let semi = -1;
     const scanEnd = Math.min(text.length, amp + 257);
     for (let k = amp + 1; k < scanEnd; k++) {
-      if (text[k] === ';') {
+      const ch = text[k];
+      if (ch === ';') {
         semi = k;
+        break;
+      }
+      if (ch === '&' || ch === '<' || ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
         break;
       }
     }
@@ -160,8 +193,11 @@ function expandEntityRefs(text: string, state: ExpansionState, chain: Set<string
     const ref = text.slice(amp + 1, semi);
     if (ref.startsWith('#')) {
       const hex = ref[1] === 'x' || ref[1] === 'X';
-      const code = Number.parseInt(hex ? ref.slice(2) : ref.slice(1), hex ? 16 : 10);
-      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) {
+      const validNumeric = hex ? /^#[xX][0-9a-fA-F]+$/.test(ref) : /^#[0-9]+$/.test(ref);
+      const code = validNumeric
+        ? Number.parseInt(hex ? ref.slice(2) : ref.slice(1), hex ? 16 : 10)
+        : -1;
+      if (!validNumeric || !Number.isFinite(code) || code < 0 || code > 0x10ffff) {
         out += text.slice(amp, semi + 1);
         i = semi + 1;
         continue;
@@ -325,6 +361,7 @@ export function parseXml(input: string, options: ParseXmlOptions = {}): unknown 
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   enforceInputChars(input, limits, 'XML');
   const text = stripBom(input);
@@ -343,8 +380,7 @@ export function parseXml(input: string, options: ParseXmlOptions = {}): unknown 
       processEntities: false,
     }).parse(stripped);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new ToolkitError('MALFORMED_INPUT', `Invalid XML: ${message}`);
+    throw new ToolkitError('MALFORMED_INPUT', `Invalid XML: ${safeErrorMessage(error)}`);
   }
 
   // The walk ALWAYS runs — it charges the node budget even for documents
@@ -373,8 +409,24 @@ export interface SerializeXmlOptions {
  * any error surfaced), and the output cap bounds the result.
  */
 export function serializeXml(value: unknown, options: SerializeXmlOptions = {}): string {
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
-  checkDepth(value, limits, 'XML value');
+  if (options.format !== undefined && typeof options.format !== 'boolean') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `format must be a boolean, got ${typeof options.format}.`,
+    );
+  }
+  if (options.indent !== undefined && typeof options.indent !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `indent must be a string, got ${typeof options.indent}.`,
+    );
+  }
+  if (options.rootName !== undefined) {
+    validateXmlRootName(options.rootName, 'rootName');
+  }
+  countNodes(value, limits, 'XML value');
   let data: unknown = value;
   if (options.rootName !== undefined) {
     data = { [options.rootName]: value ?? '' };
@@ -388,8 +440,7 @@ export function serializeXml(value: unknown, options: SerializeXmlOptions = {}):
       indentBy: options.indent ?? '  ',
     }).build(data);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new ToolkitError('PROCESSING_FAILED', `Could not build XML: ${message}`);
+    throw new ToolkitError('PROCESSING_FAILED', `Could not build XML: ${safeErrorMessage(error)}`);
   }
   enforceOutputChars(out.length, limits);
   return out;

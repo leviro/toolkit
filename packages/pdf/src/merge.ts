@@ -1,10 +1,8 @@
 /**
  * Merge PDFs, preserving every page of every input in input order.
  *
- * this is exactly what `PdfMerge.tsx` (browser) and
- * `pdf-toolkit.service.ts` (server) do — `PDFDocument.load` each file,
- * `copyPages(src, allIndices)`, `addPage` each copy — with the toolkit's
- * limits, typed errors, progress and cancellation wrapped around it.
+ * Loads each input PDF, copies every page in order, and saves the combined
+ * document with the toolkit's limits, typed errors, progress, and cancellation.
  *
  * Page order is the contract: output page k belongs to input
  * `floor` determined by cumulative page counts, in the order the files were
@@ -27,7 +25,7 @@ import {
   resolveLimits,
   savePdf,
 } from './internal.js';
-import type { PdfLimits } from './limits.js';
+import { assertOptionsObject, type PdfLimits } from './limits.js';
 
 export interface MergePdfOptions {
   signal?: AbortSignal;
@@ -43,6 +41,7 @@ export async function mergePdf(
   if (!Array.isArray(inputs) || inputs.length === 0) {
     throw new ToolkitError('INVALID_INPUT', 'mergePdf needs at least one input document.');
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   if (inputs.length > limits.maxFiles) {
     throw new ToolkitError(
@@ -62,7 +61,8 @@ export async function mergePdf(
     let totalBytes = 0;
     for (let i = 0; i < inputs.length; i++) {
       throwIfAbortedWithContext(ctx.signal);
-      const bytes = await normalizeInput(inputs[i], limits);
+      const bytes = await normalizeInput(inputs[i], limits, ctx.signal);
+      throwIfAbortedWithContext(ctx.signal);
       totalBytes += bytes.byteLength;
       enforceBytes(totalBytes, limits.maxTotalBytes, 'Merged input', 'input');
       const loaded = await loadPdf(bytes, limits, `input ${i + 1}`);

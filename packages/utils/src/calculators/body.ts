@@ -5,6 +5,7 @@
  * carry: they are population estimates, not medical advice.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { inRange, roundTo } from './number.js';
 
 export type BmiCategory = 'underweight' | 'normal' | 'overweight' | 'obese';
@@ -31,6 +32,7 @@ export function calculateBmi(
   heightCm: unknown,
   options: BmiOptions & { imperial?: boolean } = {},
 ): BmiResult {
+  assertOptionsObject(options, 'calculateBmi');
   const weight = inRange(weightKg, options.imperial ? 'weight (lb)' : 'weightKg', 1, 1000);
   const height = inRange(heightCm, options.imperial ? 'height (in)' : 'heightCm', 20, 300);
   const precision = options.precision ?? 1;
@@ -100,6 +102,7 @@ export const TDEE_ACTIVITY_LEVELS: readonly TdeeActivity[] = [
  * NOT medical advice; population averages with wide individual error.
  */
 export function calculateTdee(options: TdeeOptions): TdeeResult {
+  assertOptionsObject(options, 'calculateTdee', true);
   const { sex, activity = 'sedentary' } = options;
   if (sex !== 'male' && sex !== 'female') {
     throw new ToolkitError(

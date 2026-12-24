@@ -19,15 +19,23 @@
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import { parseCsv, serializeCsv } from './csv.js';
-import { parseJsonForConvert } from './json.js';
 import {
+  parseJsonForConvert,
+  validateCsvDelimiter,
+  validateCsvLineEnding,
+  validateXmlRootName,
+} from './internal.js';
+import {
+  assertOptionsObject,
   checkDepth,
   countNodes,
   type DataLimits,
   enforceInputChars,
   enforceOutputChars,
+  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
+  safeErrorMessage,
 } from './limits.js';
 import { parseXml, serializeXml } from './xml.js';
 import { dumpYaml, parseYaml } from './yaml.js';
@@ -40,7 +48,7 @@ function assertFormat(format: string, which: 'from' | 'to'): DataFormat {
   if (!FORMATS.includes(format as DataFormat)) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `Unknown ${which} format ${JSON.stringify(format)}; expected one of ${FORMATS.join(', ')}.`,
+      `Unknown ${which} format ${formatInvalidValue(format)}; expected one of ${FORMATS.join(', ')}.`,
       { details: { [which]: format } },
     );
   }
@@ -92,8 +100,21 @@ function serializeByFormat(
   options: ConvertDataOptions,
 ): string {
   switch (format) {
-    case 'json':
-      return JSON.stringify(data, null, options.indent ?? 2);
+    case 'json': {
+      let jsonOut: string | undefined;
+      try {
+        jsonOut = JSON.stringify(data, null, options.indent ?? 2);
+      } catch (error) {
+        throw new ToolkitError(
+          'PROCESSING_FAILED',
+          `Could not serialize JSON: ${safeErrorMessage(error)}`,
+        );
+      }
+      if (jsonOut === undefined) {
+        throw new ToolkitError('PROCESSING_FAILED', 'Could not serialize value to JSON.');
+      }
+      return jsonOut;
+    }
     case 'yaml':
       return dumpYaml(data, { limits });
     case 'csv':
@@ -131,15 +152,33 @@ export function convertData(
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
   const source = assertFormat(from, 'from');
   const target = assertFormat(to, 'to');
   const limits = resolveLimits(options.limits);
-  const indent = options.indent ?? 2;
-  if (!Number.isInteger(indent) || indent < 0 || indent > 10) {
+  const indent = options.indent === undefined ? 2 : options.indent;
+  if (typeof indent !== 'number' || !Number.isInteger(indent) || indent < 0 || indent > 10) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `indent must be an integer 0–10, got ${String(indent)}.`,
+      `indent must be an integer 0–10, got ${formatInvalidValue(indent)}.`,
     );
+  }
+  if (options.delimiter !== undefined) validateCsvDelimiter(options.delimiter);
+  if (options.lineEnding !== undefined) validateCsvLineEnding(options.lineEnding);
+  if (options.neutralizeFormulas !== undefined && typeof options.neutralizeFormulas !== 'boolean') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `neutralizeFormulas must be a boolean, got ${typeof options.neutralizeFormulas}.`,
+    );
+  }
+  if (options.xmlFormat !== undefined && typeof options.xmlFormat !== 'boolean') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `xmlFormat must be a boolean, got ${typeof options.xmlFormat}.`,
+    );
+  }
+  if (options.xmlRootName !== undefined) {
+    validateXmlRootName(options.xmlRootName, 'xmlRootName');
   }
   enforceInputChars(input, limits, source.toUpperCase());
 

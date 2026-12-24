@@ -77,4 +77,22 @@ describe('franco — table safety and limits', () => {
       'LIMIT_EXCEEDED',
     );
   });
+
+  it('enforces maxOutputChars on amplification in both directions', () => {
+    // 'x' -> 'كس' (2x)
+    expect(francoToArabic('xxx', { limits: { maxOutputChars: 6 } })).toBe('كسكسكس');
+    expect(codeOf(() => francoToArabic('xxx', { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // 'ش' -> 'sh' (2x)
+    expect(arabicToFranco('ششش', { limits: { maxOutputChars: 6 } })).toBe('shshsh');
+    expect(codeOf(() => arabicToFranco('ششش', { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+  });
+
+  it('rejects malformed options', () => {
+    expect(codeOf(() => francoToArabic('a', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => arabicToFranco('ا', 'bad' as never))).toBe('INVALID_INPUT');
+  });
 });

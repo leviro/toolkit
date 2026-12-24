@@ -25,7 +25,15 @@
  * entry is `async`.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  formatInvalidValue,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 /** Any DOMParser-compatible parser (domino, jsdom, a polyfill, the browser's). */
 export interface DomParserLike {
@@ -105,7 +113,11 @@ function cell(content: string, node: Element): string {
 }
 
 const highlightRegExp = /highlight-(?:text|source)-([a-z0-9]+)/;
-const alignMap: Record<string, string> = { left: ':--', right: '--:', center: ':-:' };
+const alignMap: ReadonlyMap<string, string> = new Map([
+  ['left', ':--'],
+  ['right', '--:'],
+  ['center', ':-:'],
+]);
 
 function applyGfm(td: {
   addRule(name: string, rule: Record<string, unknown>): void;
@@ -168,7 +180,7 @@ function applyGfm(td: {
           const childNode = row.childNodes[i] as Element;
           let border = '---';
           const align = (childNode.getAttribute('align') ?? '').toLowerCase();
-          if (align) border = alignMap[align] ?? border;
+          if (align) border = alignMap.get(align) ?? border;
           borderCells += cell(border, childNode);
         }
       }
@@ -209,27 +221,47 @@ export async function htmlToMarkdown(
   options?: HtmlToMarkdownOptions,
 ): Promise<string> {
   requireString(html, 'html');
-  const headingStyle = options?.headingStyle ?? 'atx';
-  if (!HEADING_STYLES.includes(headingStyle)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown headingStyle: ${String(headingStyle)}.`, {
-      details: { allowed: HEADING_STYLES },
-    });
-  }
-  const bulletListMarker = options?.bulletListMarker ?? '-';
-  if (!BULLET_MARKERS.includes(bulletListMarker)) {
+  requireOptionsObject(options, 'htmlToMarkdown');
+  const headingStyle = options?.headingStyle === undefined ? 'atx' : options.headingStyle;
+  if (typeof headingStyle !== 'string' || !HEADING_STYLES.includes(headingStyle)) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `Unknown bulletListMarker: ${String(bulletListMarker)}.`,
+      `Unknown headingStyle: ${formatInvalidValue(headingStyle)}.`,
+      {
+        details: { allowed: HEADING_STYLES },
+      },
+    );
+  }
+  const bulletListMarker = options?.bulletListMarker === undefined ? '-' : options.bulletListMarker;
+  if (typeof bulletListMarker !== 'string' || !BULLET_MARKERS.includes(bulletListMarker)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `Unknown bulletListMarker: ${formatInvalidValue(bulletListMarker)}.`,
       {
         details: { allowed: BULLET_MARKERS },
       },
     );
   }
-  const codeBlockStyle = options?.codeBlockStyle ?? 'fenced';
-  if (!CODE_BLOCK_STYLES.includes(codeBlockStyle)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown codeBlockStyle: ${String(codeBlockStyle)}.`, {
-      details: { allowed: CODE_BLOCK_STYLES },
-    });
+  const codeBlockStyle = options?.codeBlockStyle === undefined ? 'fenced' : options.codeBlockStyle;
+  if (typeof codeBlockStyle !== 'string' || !CODE_BLOCK_STYLES.includes(codeBlockStyle)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `Unknown codeBlockStyle: ${formatInvalidValue(codeBlockStyle)}.`,
+      {
+        details: { allowed: CODE_BLOCK_STYLES },
+      },
+    );
+  }
+  if (
+    options?.domParser !== undefined &&
+    (options.domParser === null ||
+      typeof options.domParser !== 'object' ||
+      typeof options.domParser.parseFromString !== 'function')
+  ) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      'htmlToMarkdown: domParser must expose parseFromString(markup, type).',
+    );
   }
 
   const limits = resolveTextLimits(options?.limits);
@@ -267,6 +299,17 @@ export async function htmlToMarkdown(
       `<x-turndown id="turndown-root">${html}</x-turndown>`,
       'text/html',
     );
+    if (
+      doc === null ||
+      doc === undefined ||
+      typeof doc !== 'object' ||
+      typeof doc.getElementById !== 'function'
+    ) {
+      throw new ToolkitError(
+        'MALFORMED_INPUT',
+        'htmlToMarkdown: the injected DOM parser returned an invalid document.',
+      );
+    }
     const root = doc.getElementById('turndown-root');
     if (!root) {
       throw new ToolkitError(
@@ -277,11 +320,9 @@ export async function htmlToMarkdown(
     input = root;
   }
 
+  // Note: turndown produces the Markdown output atomically before maxOutputChars
+  // can be checked on the returned string.
   const out = td.turndown(input);
-  if (out.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'htmlToMarkdown output exceeds the output limit.', {
-      details: { chars: out.length, maxOutputChars: limits.maxOutputChars },
-    });
-  }
+  enforceOutputChars(out.length, limits, 'htmlToMarkdown output');
   return out;
 }

@@ -247,4 +247,87 @@ describe('markdownToWhatsapp — Toolkit additions', () => {
     expect(out).toContain('*البند 2*');
     expect(out).not.toMatch(/Item/);
   });
+
+  it('rejects non-string md, malformed options, null fields, and non-integer limits with INVALID_INPUT', () => {
+    for (const bad of [null, undefined, 42, {}]) {
+      expect(() => markdownToWhatsapp(bad as never)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+    expect(() => markdownToWhatsapp('x', 'bad' as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { maxChars: 1.5 })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { maxOutputChars: 1.5 })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('', { maxChars: null as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('', { maxOutputChars: null as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('', { rowLabel: null as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('', { limits: null as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    for (const bad of [
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+      {
+        get toString(): never {
+          throw new TypeError('hostile');
+        },
+      },
+    ]) {
+      expect(() => markdownToWhatsapp('x', { maxChars: bad as never })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() => markdownToWhatsapp('x', { maxOutputChars: bad as never })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
+
+  it('accounts exact code-placeholder and whitespace-collapsed output lengths against maxOutputChars', () => {
+    expect(markdownToWhatsapp('`hi`', { maxOutputChars: 4 })).toBe('`hi`');
+    expect(() => markdownToWhatsapp('`hi`', { maxOutputChars: 3 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(markdownToWhatsapp('\n\n\n`hi`\n\n\n', { maxOutputChars: 4 })).toBe('`hi`');
+    expect(markdownToWhatsapp('```\na\n\n\nb\n```', { maxOutputChars: 12 })).toBe(
+      '```\na\n\nb\n```',
+    );
+    expect(() => markdownToWhatsapp('```\na\n\n\nb\n```', { maxOutputChars: 11 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+
+  it('supports options.limits and merges with legacy maxChars/maxOutputChars via Math.min', () => {
+    expect(() => markdownToWhatsapp('hello', { limits: { maxInputChars: 4 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(markdownToWhatsapp('hello', { limits: { maxInputChars: 5 } })).toBe('hello');
+    expect(() =>
+      markdownToWhatsapp('hello', { maxChars: 10, limits: { maxInputChars: 4 } }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    expect(() =>
+      markdownToWhatsapp('hello', { maxChars: 4, limits: { maxInputChars: 10 } }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+
+    expect(() => markdownToWhatsapp('hello', { limits: { maxOutputChars: 4 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(markdownToWhatsapp('hello', { limits: { maxOutputChars: 5 } })).toBe('hello');
+    expect(() =>
+      markdownToWhatsapp('hello', { maxOutputChars: 10, limits: { maxOutputChars: 4 } }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    expect(() =>
+      markdownToWhatsapp('hello', { maxOutputChars: 4, limits: { maxOutputChars: 10 } }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+  });
 });

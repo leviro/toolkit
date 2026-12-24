@@ -78,6 +78,9 @@ describe('qr — real engine (qrcode devDep)', () => {
 
   it('svg colors are hex-validated before interpolation', async () => {
     expect(await codeOf(() => qrSvg('x', { dark: 'red' }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => qrSvg('x', { dark: { toString: () => '#000000' } as never }))).toBe(
+      'INVALID_INPUT',
+    );
     expect(await codeOf(() => qrSvg('x', { dark: '#000000"><script>' }))).toBe('INVALID_INPUT');
     expect(await codeOf(() => qrSvg('x', { margin: -1 }))).toBe('INVALID_INPUT');
     expect(await codeOf(() => qrSvg('x', { width: 5 }))).toBe('INVALID_INPUT');
@@ -140,6 +143,18 @@ describe('qr — missing engine', () => {
     const mod = await import('../src/qr/generate.js');
     // Empty payload is the caller's bug even with no engine installed.
     expect(await codeOf(() => mod.qrMatrix(''))).toBe('INVALID_INPUT');
-    expect(await codeOf(() => mod.qrMatrix('x'.repeat(3000)))).toBe('LIMIT_EXCEEDED');
+    expect(await codeOf(() => mod.qrMatrix(null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrMatrix('hello', { version: 99 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrSvg('hello', { version: 99 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrMatrix('hello', null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrSvg('hello', null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrDataUrl('hello', null as never))).toBe('INVALID_INPUT');
+    const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+    try {
+      expect(await codeOf(() => mod.qrMatrix('x'.repeat(3000)))).toBe('LIMIT_EXCEEDED');
+      expect(encodeSpy).not.toHaveBeenCalled();
+    } finally {
+      encodeSpy.mockRestore();
+    }
   });
 });

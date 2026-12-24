@@ -33,7 +33,7 @@ import {
   resolveLimits,
   sniffVersion,
 } from './internal.js';
-import type { PdfLimits } from './limits.js';
+import { assertOptionsObject, type PdfLimits } from './limits.js';
 
 export interface PdfPageInfo {
   /** 0-based. */
@@ -83,11 +83,12 @@ export async function inspectPdf(
   input: Uint8Array | ArrayBuffer | ArrayBufferView | Blob,
   options: InspectPdfOptions = {},
 ): Promise<PdfInspection> {
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   const ctx = createAbortContext({ signal: options.signal, timeoutMs: options.timeoutMs });
   try {
     throwIfAbortedWithContext(ctx.signal);
-    const bytes = await normalizeInput(input, limits);
+    const bytes = await normalizeInput(input, limits, ctx.signal);
     throwIfAbortedWithContext(ctx.signal);
     enforceBytes(bytes.byteLength, limits.maxTotalBytes, 'PDF', 'input');
 
@@ -132,9 +133,23 @@ export async function inspectPdf(
     }
 
     const metadata: PdfMetadata = {};
-    const put = (key: keyof PdfMetadata, value: string | Date | undefined): void => {
+    const put = (key: keyof PdfMetadata, value: string | undefined): void => {
       if (value === undefined || value === '') return;
-      (metadata[key] as string | undefined) = value instanceof Date ? value.toISOString() : value;
+      metadata[key] = value;
+    };
+    const putDate = (
+      key: 'creationDate' | 'modificationDate',
+      read: () => Date | undefined,
+    ): void => {
+      let value: Date | undefined;
+      try {
+        value = read();
+      } catch {
+        return;
+      }
+      if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        metadata[key] = value.toISOString();
+      }
     };
     put('title', doc.getTitle());
     put('author', doc.getAuthor());
@@ -142,9 +157,10 @@ export async function inspectPdf(
     put('keywords', doc.getKeywords());
     put('creator', doc.getCreator());
     put('producer', doc.getProducer());
-    put('creationDate', doc.getCreationDate());
-    put('modificationDate', doc.getModificationDate());
+    putDate('creationDate', () => doc.getCreationDate());
+    putDate('modificationDate', () => doc.getModificationDate());
 
+    throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
     return {
       byteSize: bytes.byteLength,

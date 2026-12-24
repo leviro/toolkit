@@ -14,10 +14,18 @@
  * - Duplicate header names: last value wins (`Object.fromEntries`).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceInputChars, type LimitsInput, resolveLimits, stripBom } from './limits.js';
+import { validateCsvDelimiter, validateCsvLineEnding } from './internal.js';
+import {
+  assertOptionsObject,
+  enforceInputChars,
+  type LimitsInput,
+  resolveLimits,
+  safeErrorMessage,
+  stripBom,
+} from './limits.js';
 
 export interface ParseCsvOptions {
-  /** Single-character field delimiter. Default `,`. */
+  /** Single-character field delimiter (not `\n`, `\r`, `"`, or `\0`). Default `,`. */
   delimiter?: string;
   limits?: LimitsInput;
 }
@@ -30,7 +38,8 @@ export interface ParseCsvOptions {
  * BOM is stripped (without it the first header arrives as `\uFEFFid` for
  * Excel-exported files).
  *
- * @throws ToolkitError `LIMIT_EXCEEDED` past the record/column/input budgets.
+ * @throws ToolkitError `INVALID_INPUT` on bad options/delimiter, `LIMIT_EXCEEDED`
+ *   past the record/column/node/input budgets.
  */
 export function parseCsv(
   input: string,
@@ -39,14 +48,9 @@ export function parseCsv(
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
-  const delimiter = options.delimiter ?? ',';
-  if (delimiter.length !== 1 || delimiter === '\n') {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `delimiter must be a single character, got ${JSON.stringify(delimiter)}.`,
-    );
-  }
+  const delimiter = validateCsvDelimiter(options.delimiter);
   enforceInputChars(input, limits, 'CSV');
 
   const s = stripBom(input).replace(/\r\n?/g, '\n');
@@ -80,8 +84,8 @@ export function parseCsv(
     // is materialised as one entry per HEADER column (missing trailing cells
     // become ''), so a table of short rows would otherwise slip past
     // maxNodes while its records expand to header.length cells each.
-    // (Acceptance fix. Columns beyond the header are dropped by the
-    // expansion and are bounded by maxColumns at scan time.)
+    // Columns beyond the header are dropped by the expansion and are bounded
+    // by maxColumns at scan time.
     cells += header === undefined ? row.length : header.length;
     if (cells > limits.maxNodes) {
       throw new ToolkitError(
@@ -116,6 +120,13 @@ export function parseCsv(
       } else field += c;
     } else if (c === '"') q = true;
     else if (c === delimiter) {
+      if (row.length + 1 >= limits.maxColumns) {
+        throw new ToolkitError(
+          'LIMIT_EXCEEDED',
+          `CSV has a row with at least ${row.length + 2} columns, over the limit of ${limits.maxColumns}.`,
+          { details: { columns: row.length + 2, maxColumns: limits.maxColumns } },
+        );
+      }
       row.push(field);
       field = '';
     } else if (c === '\n') {
@@ -133,7 +144,7 @@ export function parseCsv(
 const FORMULA_START = /^[=+\-@\t\r]/;
 
 export interface SerializeCsvOptions {
-  /** Single-character field delimiter. Default `,`. */
+  /** Single-character field delimiter (not `\n`, `\r`, `"`, or `\0`). Default `,`. */
   delimiter?: string;
   /** Line ending. Default `\n`; `\r\n` for Excel-friendly files. */
   lineEnding?: '\n' | '\r\n';
@@ -142,7 +153,7 @@ export interface SerializeCsvOptions {
    * with `'` so Excel/Sheets/Numbers render them as text instead of
    * executing them. DEFAULT ON — a CSV that runs formulas when opened is a
    * delivered attack, and the header row is no exception. Pass `false` for
-   * byte-parity with the raw output; numeric columns written as `-5`
+   * raw output without apostrophe prefixes; numeric columns written as `-5`
    * are neutralised to `'-5` under the default, so opt out when the
    * consumer's spreadsheet treats the apostrophe as data.
    */
@@ -151,36 +162,49 @@ export interface SerializeCsvOptions {
 }
 
 /**
+ * Read an own enumerable property from a record so missing or non-enumerable
+ * keys (e.g. `constructor`, `toString`, `__proto__`, `Error#message`) never
+ * leak via the prototype chain or non-enumerable slots.
+ */
+function ownCell(record: unknown, key: string): unknown {
+  if (
+    record !== null &&
+    typeof record === 'object' &&
+    Object.prototype.propertyIsEnumerable.call(record, key)
+  ) {
+    try {
+      return (record as Record<string, unknown>)[key];
+    } catch (error) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `Could not read CSV cell: ${safeErrorMessage(error)}`,
+      );
+    }
+  }
+  return undefined;
+}
+
+/**
  * Serialize records (or a single object/scalar) to CSV.
  *
- * the header row is the union of every record's keys in
- * first-seen order; `null`/`undefined` cells become empty; nested
+ * The header row is the union of every record's own enumerable keys in
+ * first-seen order; missing/`null`/`undefined` cells become empty; nested
  * objects/arrays become `JSON.stringify` cells; fields containing the
- * delimiter, `"`, `\n` or `\r` (the bare CR is a toolkit fix — it breaks line
- * structure in strict readers) are quoted with `""` escapes.
+ * delimiter, `"`, `\n` or `\r` are quoted with `""` escapes.
  *
- * Headers go through the SAME escaping and
- * formula neutralisation as values (a key of `=CMD()` is a formula like any
- * other cell, and a key containing the delimiter would corrupt the header
- * row); the quote set is delimiter-aware; and the output budget is charged
- * per cell DURING construction — `JSON.stringify` of a nested object can
- * amplify far past the input size, and build-then-check would allocate the
- * whole amplified string before any limit ran.
+ * Headers go through the same escaping and formula neutralisation as values,
+ * the quote set is delimiter-aware, and the output budget is charged per cell
+ * during construction.
  */
 export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): string {
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
-  const delimiter = options.delimiter ?? ',';
-  if (delimiter.length !== 1 || delimiter === '\n') {
+  const delimiter = validateCsvDelimiter(options.delimiter);
+  const lineEnding = validateCsvLineEnding(options.lineEnding);
+  if (options.neutralizeFormulas !== undefined && typeof options.neutralizeFormulas !== 'boolean') {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `delimiter must be a single character, got ${JSON.stringify(delimiter)}.`,
-    );
-  }
-  const lineEnding = options.lineEnding ?? '\n';
-  if (lineEnding !== '\n' && lineEnding !== '\r\n') {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `lineEnding must be '\\n' or '\\r\\n', got ${JSON.stringify(lineEnding)}.`,
+      `neutralizeFormulas must be a boolean, got ${typeof options.neutralizeFormulas}.`,
     );
   }
 
@@ -193,16 +217,31 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
     );
   }
 
-  const keys = [
-    ...new Set(arr.flatMap((o) => (o && typeof o === 'object' ? Object.keys(o as object) : []))),
-  ];
-  if (keys.length > limits.maxColumns) {
-    throw new ToolkitError(
-      'LIMIT_EXCEEDED',
-      `CSV has ${keys.length} columns, over the limit of ${limits.maxColumns}.`,
-      { details: { columns: keys.length, maxColumns: limits.maxColumns } },
-    );
+  const keySet = new Set<string>();
+  for (const item of arr) {
+    if (item !== null && typeof item === 'object') {
+      let itemKeys: string[];
+      try {
+        itemKeys = Object.keys(item as object);
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not inspect CSV record: ${safeErrorMessage(error)}`,
+        );
+      }
+      for (const key of itemKeys) {
+        keySet.add(key);
+        if (keySet.size > limits.maxColumns) {
+          throw new ToolkitError(
+            'LIMIT_EXCEEDED',
+            `CSV has ${keySet.size} columns, over the limit of ${limits.maxColumns}.`,
+            { details: { columns: keySet.size, maxColumns: limits.maxColumns } },
+          );
+        }
+      }
+    }
   }
+  const keys = [...keySet];
 
   const neutralize = options.neutralizeFormulas !== false;
   // Delimiter-aware quote set: a custom delimiter must force quoting (a `;`
@@ -224,7 +263,21 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
   };
 
   const esc = (v: unknown): string => {
-    const raw = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    let raw: string;
+    if (v == null) {
+      raw = '';
+    } else if (typeof v === 'object') {
+      try {
+        raw = JSON.stringify(v) ?? '';
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not serialize CSV cell: ${safeErrorMessage(error)}`,
+        );
+      }
+    } else {
+      raw = String(v);
+    }
     let str = raw;
     if (neutralize && str.length > 0 && FORMULA_START.test(str.charAt(0))) {
       str = `'${str}`;
@@ -249,13 +302,16 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
   const joiner = lineEnding;
   const lines: string[] = [];
   if (keys.length === 0) {
-    for (const v of arr) lines.push(esc(v));
+    for (const v of arr) {
+      if (lines.length > 0) charge(joiner.length);
+      lines.push(esc(v));
+    }
   } else {
     lines.push(lineFor((k) => k)); // header row: escaped + neutralised like any cell
     for (const o of arr) {
-      lines.push(lineFor((k) => (o as Record<string, unknown> | null | undefined)?.[k]));
+      charge(joiner.length);
+      lines.push(lineFor((k) => ownCell(o, k)));
     }
   }
-  if (lines.length > 1) charge((lines.length - 1) * joiner.length);
   return lines.join(joiner);
 }

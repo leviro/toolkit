@@ -33,11 +33,17 @@ function expectCode(fn: () => unknown, code: string): void {
 
 describe('dates — calculateAge', () => {
   it('an exact birthday reads as zero remainder', () => {
-    const r = calculateAge(new Date('1990-06-15T00:00:00Z'), new Date('2024-06-15T00:00:00Z'));
+    const r = calculateAge('1990-06-15', '2024-06-15');
     expect(r.years).toBe(34);
     expect(r.months).toBe(0);
     expect(r.days).toBe(0);
     expect(r.daysUntilNextBirthday).toBe(0);
+
+    const explicit = calculateAge(new Date(1990, 5, 15), new Date(2024, 5, 15));
+    expect(explicit.years).toBe(34);
+    expect(explicit.months).toBe(0);
+    expect(explicit.days).toBe(0);
+    expect(explicit.daysUntilNextBirthday).toBe(0);
   });
 
   it('counts whole years/months/days before a birthday', () => {
@@ -48,22 +54,134 @@ describe('dates — calculateAge', () => {
     expect(r.daysUntilNextBirthday).toBeLessThanOrEqual(366);
   });
 
-  it('Feb-29 birthdays: the borrow arithmetic stays honest, next-birthday clamps', () => {
-    // 2000-02-29 → 2001-02-28 is one day shy of the clamped anniversary:
-    // the borrow-based Y/M/D reads 0y 11m, and daysUntilNextBirthday (which
-    // DOES clamp Feb 29 → Feb 28 in common years) is 0.
-    const r = calculateAge(new Date('2000-02-29T00:00:00Z'), new Date('2001-02-28T00:00:00Z'));
-    expect(r.years).toBe(0);
-    expect(r.months).toBe(11);
+  it('Feb-29 birthdays: clamped end-of-month Y/M/D matches clamped next-birthday', () => {
+    // 2000-02-29 → 2001-02-28 clamps Feb 29 → Feb 28 in common years, so both
+    // Y/M/D age and daysUntilNextBirthday treat Feb 28 as the 1-year anniversary.
+    const r = calculateAge('2000-02-29', '2001-02-28');
+    expect(r.years).toBe(1);
+    expect(r.months).toBe(0);
+    expect(r.days).toBe(0);
     expect(r.daysUntilNextBirthday).toBe(0);
-    const onDay = calculateAge(new Date('2000-02-29T00:00:00Z'), new Date('2001-03-01T00:00:00Z'));
+    const onDay = calculateAge('2000-02-29', '2001-03-01');
     expect(onDay.years).toBe(1);
+    expect(onDay.days).toBe(1);
   });
 
   it('rejects future dates and garbage', () => {
     expectCode(() => calculateAge(new Date('2030-01-01'), new Date('2024-01-01')), 'INVALID_INPUT');
     expectCode(() => calculateAge('not-a-date', new Date()), 'INVALID_INPUT');
     expectCode(() => calculateAge(new Date(), 'garbage'), 'INVALID_INPUT');
+  });
+
+  it('month-end dates never produce negative weeks or days', () => {
+    const r = calculateAge('2025-01-31', '2025-03-01');
+    expect(r.years).toBe(0);
+    expect(r.months).toBe(1);
+    expect(r.weeks).toBe(0);
+    expect(r.days).toBe(1);
+    expect(r.totalMonths).toBe(1);
+    expect(r.totalDays).toBe(29);
+    expect(r.totalWeeks).toBe(4);
+
+    const janToFebEnd = calculateAge('2025-01-31', '2025-02-28');
+    expect(janToFebEnd).toMatchObject({
+      years: 0,
+      months: 1,
+      weeks: 0,
+      days: 0,
+      totalDays: 28,
+      totalMonths: 1,
+      totalWeeks: 4,
+    });
+
+    const marToAprEnd = calculateAge('2025-03-31', '2025-04-30');
+    expect(marToAprEnd).toMatchObject({
+      years: 0,
+      months: 1,
+      weeks: 0,
+      days: 0,
+      totalDays: 30,
+      totalMonths: 1,
+      totalWeeks: 4,
+    });
+
+    const leapJanToFeb = calculateAge('2024-01-31', '2024-02-29');
+    expect(leapJanToFeb).toMatchObject({
+      years: 0,
+      months: 1,
+      weeks: 0,
+      days: 0,
+      totalDays: 29,
+      totalMonths: 1,
+      totalWeeks: 4,
+    });
+  });
+
+  it('date-only strings are parsed in local calendar without UTC shift and validated', () => {
+    const sameDay = calculateAge('2025-01-31', new Date(2025, 0, 31));
+    expect(sameDay).toMatchObject({
+      years: 0,
+      months: 0,
+      weeks: 0,
+      days: 0,
+      totalDays: 0,
+      totalMonths: 0,
+      totalWeeks: 0,
+      daysUntilNextBirthday: 0,
+    });
+    const oneDay = calculateAge('2025-01-31', new Date(2025, 1, 1));
+    expect(oneDay).toMatchObject({
+      years: 0,
+      months: 0,
+      weeks: 0,
+      days: 1,
+      totalDays: 1,
+    });
+    const oldDate = calculateAge('0050-01-15', '2050-01-15');
+    expect(oldDate.years).toBe(2000);
+    expect(oldDate.days).toBe(0);
+
+    expectCode(() => calculateAge('2025-02-29', '2025-03-01'), 'INVALID_INPUT');
+    expectCode(() => calculateAge('2025-02-31', '2025-03-01'), 'INVALID_INPUT');
+    expectCode(() => calculateAge(null as never, '2025-03-01'), 'INVALID_INPUT');
+    expectCode(() => calculateAge('2025-01-01', 123 as never), 'INVALID_INPUT');
+  });
+
+  it('daysUntilNextBirthday and totalDays remain consistent across birthdays and leap years', () => {
+    const beforeLeapBday = calculateAge('2000-02-29', '2004-02-28');
+    expect(beforeLeapBday.years).toBe(3);
+    expect(beforeLeapBday.months).toBe(11);
+    expect(beforeLeapBday.daysUntilNextBirthday).toBe(1);
+
+    const onLeapBday = calculateAge('2000-02-29', '2004-02-29');
+    expect(onLeapBday).toMatchObject({
+      years: 4,
+      months: 0,
+      weeks: 0,
+      days: 0,
+      daysUntilNextBirthday: 0,
+    });
+
+    const dayAfterCommon = calculateAge('2000-02-29', '2001-03-01');
+    expect(dayAfterCommon.daysUntilNextBirthday).toBe(364);
+
+    // Calendar-day totalDays across spring-forward DST (23h day in TZ=America/New_York on 2025-03-09)
+    const dstSpan = calculateAge(new Date(2025, 2, 1), new Date(2025, 2, 10));
+    expect(dstSpan.totalDays).toBe(9);
+    expect(dstSpan.days).toBe(2);
+    expect(dstSpan.weeks).toBe(1);
+    expect(dstSpan.daysUntilNextBirthday).toBe(356);
+  });
+
+  it('date-only strings stay accurate across IDL skipped calendar days (Kiritimati/Apia)', () => {
+    // Pacific/Kiritimati skipped 1994-12-31; Pacific/Apia skipped 2011-12-30.
+    const kiritimati = calculateAge('1994-12-30', '1994-12-31');
+    expect(kiritimati.days).toBe(1);
+    expect(kiritimati.totalDays).toBe(1);
+
+    const apia = calculateAge('2011-12-29', '2011-12-31');
+    expect(apia.days).toBe(2);
+    expect(apia.totalDays).toBe(2);
   });
 });
 
@@ -85,6 +203,50 @@ describe('dates — durationBetween', () => {
 
   it('rejects invalid dates', () => {
     expectCode(() => durationBetween('nope', new Date()), 'INVALID_INPUT');
+    expectCode(() => durationBetween(null as never, new Date()), 'INVALID_INPUT');
+  });
+
+  it('avoids negative days on month-end spans', () => {
+    const d = durationBetween('2025-01-31', '2025-03-01');
+    expect(d.years).toBe(0);
+    expect(d.months).toBe(1);
+    expect(d.days).toBeGreaterThanOrEqual(0);
+    expect(d.days).toBe(1);
+  });
+
+  it('does not inflate days/months at midnight crossings and stays TZ/DST-independent for date-only', () => {
+    const twoSec = durationBetween('2024-01-01T23:59:59Z', '2024-01-02T00:00:01Z');
+    expect(twoSec).toMatchObject({
+      years: 0,
+      months: 0,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 2,
+      totalDays: 0,
+      totalSeconds: 2,
+    });
+
+    const monthBorrow = durationBetween('2024-01-01T23:59:59Z', '2024-02-01T00:00:01Z');
+    expect(monthBorrow).toMatchObject({
+      years: 0,
+      months: 0,
+      days: 30,
+      hours: 0,
+      minutes: 0,
+      seconds: 2,
+    });
+
+    const dstDateOnly = durationBetween('2025-03-09', '2025-03-10');
+    expect(dstDateOnly).toMatchObject({
+      years: 0,
+      months: 0,
+      days: 1,
+      hours: 0,
+      totalDays: 1,
+      totalHours: 24,
+      totalSeconds: 86_400,
+    });
   });
 });
 
@@ -109,6 +271,8 @@ describe('dates — timestamps', () => {
     expectCode(() => fromTimestamp(Number.POSITIVE_INFINITY), 'INVALID_INPUT');
     expectCode(() => fromTimestamp(1, { unit: 'ns' as never }), 'INVALID_INPUT');
     expectCode(() => fromDate('definitely not a date'), 'INVALID_INPUT');
+    expectCode(() => fromTimestamp(null as never), 'INVALID_INPUT');
+    expectCode(() => fromDate(null as never), 'INVALID_INPUT');
   });
 });
 
@@ -137,6 +301,71 @@ describe('dates — timezone', () => {
   it('rejects unknown zones and bad dates', () => {
     expectCode(() => zoneOffsetMs(new Date(), 'Mars/Olympus'), 'INVALID_INPUT');
     expectCode(() => zoneOffsetMs(new Date('nope'), 'UTC'), 'INVALID_INPUT');
+    expectCode(() => zoneOffsetMs(null as never, 'UTC'), 'INVALID_INPUT');
+    expectCode(() => zoneOffsetMs(new Date(), '' as never), 'INVALID_INPUT');
+    expectCode(() => zoneOffsetMs(new Date(), undefined as never), 'INVALID_INPUT');
+    expectCode(() => getZoneInfo(null as never, 'UTC'), 'INVALID_INPUT');
+  });
+
+  it('zoneOffsetMs ignores input milliseconds and formats half/quarter/DST offsets without -0', () => {
+    const withMs = new Date('2026-01-05T12:00:00.500Z');
+    expect(zoneOffsetMs(withMs, 'UTC')).toBe(0);
+    expect(zoneOffsetMs(new Date('2026-01-05T12:00:00.999Z'), 'Asia/Kolkata')).toBe(5.5 * 3600_000);
+    expect(offsetLabel(withMs, 'UTC')).toBe('GMT+0');
+    expect(offsetLabel(withMs, 'Asia/Kathmandu')).toBe('GMT+5:45');
+    expect(offsetLabel(withMs, 'America/St_Johns')).toBe('GMT-3:30');
+    expect(offsetLabel(new Date('2026-07-05T12:00:00.500Z'), 'America/St_Johns')).toBe('GMT-2:30');
+    expect(offsetLabel(withMs, 'Pacific/Chatham')).toBe('GMT+13:45');
+    expect(offsetLabel(new Date('2026-07-05T12:00:00.500Z'), 'Pacific/Chatham')).toBe('GMT+12:45');
+
+    const utcInfo = getZoneInfo(withMs, 'UTC');
+    expect(Object.is(utcInfo.offsetMinutes, 0)).toBe(true);
+    expect(utcInfo.offset).toBe('GMT+0');
+
+    const stJohns = getZoneInfo(withMs, 'America/St_Johns');
+    expect(stJohns.offsetMinutes).toBe(-210);
+    expect(stJohns.offset).toBe('GMT-3:30');
+    expect(stJohns.city).toBe('St Johns');
+
+    const early = new Date('0050-01-01T12:00:00.250Z');
+    expect(zoneOffsetMs(early, 'UTC')).toBe(0);
+
+    // Near ±8.64e15 Date bounds: must not overflow to NaN / GMT+0.
+    const maxDate = new Date(8.64e15);
+    expect(zoneOffsetMs(maxDate, 'Asia/Tokyo')).toBe(9 * 3600_000);
+    expect(offsetLabel(maxDate, 'Asia/Tokyo')).toBe('GMT+9');
+    expect(getZoneInfo(maxDate, 'Asia/Tokyo').offsetMinutes).toBe(540);
+
+    const minDate = new Date(-8.64e15);
+    const minOff = zoneOffsetMs(minDate, 'America/New_York');
+    expect(Number.isFinite(minOff)).toBe(true);
+    expect(minOff).not.toBe(0);
+    expect(offsetLabel(minDate, 'America/New_York')).not.toBe('GMT+0');
+  });
+
+  it('wallToInstant validates Gregorian dates and handles DST gaps/folds deterministically', () => {
+    expectCode(() => wallToInstant(2025, 2, 31, 12, 0, 'UTC'), 'INVALID_INPUT');
+    expectCode(() => wallToInstant(2025, 2, 29, 12, 0, 'UTC'), 'INVALID_INPUT');
+    expectCode(() => wallToInstant(2025, 4, 31, 12, 0, 'UTC'), 'INVALID_INPUT');
+    expectCode(() => wallToInstant(2024.5, 1, 1, 0, 0, 'UTC'), 'INVALID_INPUT');
+    expectCode(() => wallToInstant(2024, 2, 29, 12, 0, ''), 'INVALID_INPUT');
+
+    // Leap day valid
+    expect(wallToInstant(2024, 2, 29, 12, 0, 'UTC').toISOString()).toBe('2024-02-29T12:00:00.000Z');
+    // Half-hour and quarter-hour zones
+    expect(wallToInstant(2026, 1, 5, 18, 15, 'Asia/Kathmandu').toISOString()).toBe(
+      '2026-01-05T12:30:00.000Z',
+    );
+    // Spring-forward nonexistent time in America/New_York (2025-03-09 02:30)
+    expectCode(() => wallToInstant(2025, 3, 9, 2, 30, 'America/New_York'), 'INVALID_INPUT');
+    // Fall-back ambiguous time chooses the earlier occurrence consistently across +/- zones
+    const nyFold = wallToInstant(2025, 11, 2, 1, 30, 'America/New_York');
+    expect(nyFold.toISOString()).toBe('2025-11-02T05:30:00.000Z'); // EDT (-4)
+    expect(offsetLabel(nyFold, 'America/New_York')).toBe('GMT-4');
+
+    const nzFold = wallToInstant(2025, 4, 6, 2, 30, 'Pacific/Auckland');
+    expect(nzFold.toISOString()).toBe('2025-04-05T13:30:00.000Z'); // NZDT (+13)
+    expect(offsetLabel(nzFold, 'Pacific/Auckland')).toBe('GMT+13');
   });
 
   it('findMeetingSlots finds an overlap inside both zones business hours', () => {
@@ -173,9 +402,114 @@ describe('dates — timezone', () => {
     });
     expect(slots).toEqual([]);
   });
+
+  it('findMeetingSlots never returns instants before from and searches full 24h despite small maxSlots', () => {
+    const offGridFrom = new Date('2024-01-15T09:07:30.500Z');
+    const slots = findMeetingSlots({
+      zones: ['Europe/London', 'UTC'],
+      durationMinutes: 30,
+      stepMinutes: 30,
+      from: offGridFrom,
+    });
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots[0]?.instant.toISOString()).toBe('2024-01-15T09:30:00.000Z');
+    for (const s of slots) {
+      expect(s.instant.getTime()).toBeGreaterThanOrEqual(offGridFrom.getTime());
+    }
+
+    const withSmallCap = findMeetingSlots({
+      zones: ['Asia/Riyadh', 'Europe/London'],
+      from: '2024-01-15T00:00:00Z',
+      maxSlots: 3,
+    });
+    expect(withSmallCap).toHaveLength(3);
+    // Riyadh 09–17 (+3) = 06–14Z, London 09–17 (+0) = 09–17Z → overlap starts at 09:00Z
+    expect(withSmallCap[0]?.instant.toISOString()).toBe('2024-01-15T09:00:00.000Z');
+    expect(withSmallCap[0]?.localStarts['Asia/Riyadh']).toBe('12:00');
+    expect(withSmallCap[0]?.localStarts['Europe/London']).toBe('09:00');
+
+    // DST transition day (2025-03-09 spring-forward in America/New_York, now EDT -4 while London is +0)
+    const dstSlots = findMeetingSlots({
+      zones: ['America/New_York', 'Europe/London'],
+      from: '2025-03-09T12:00:00Z',
+      maxSlots: 2,
+    });
+    expect(dstSlots).toHaveLength(2);
+    expect(dstSlots[0]?.instant.toISOString()).toBe('2025-03-09T13:00:00.000Z');
+    expect(dstSlots[0]?.localStarts['America/New_York']).toBe('09:00');
+    expect(dstSlots[0]?.localStarts['Europe/London']).toBe('13:00');
+
+    // Exact 23:00 start with 60-minute duration fits before 24:00 when endHour=23
+    const midnightEdge = findMeetingSlots({
+      zones: ['UTC', 'Europe/London'],
+      startHour: 23,
+      endHour: 23,
+      durationMinutes: 60,
+      stepMinutes: 30,
+      from: '2024-01-15T23:00:00Z',
+    });
+    expect(midnightEdge).toHaveLength(1);
+    expect(midnightEdge[0]?.localStarts.UTC).toBe('23:00');
+  });
+
+  it('findMeetingSlots validates options, maxSlots, zones and from types', () => {
+    expectCode(
+      () => findMeetingSlots({ zones: ['UTC', 'Europe/London'], maxSlots: 0 }),
+      'INVALID_INPUT',
+    );
+    expectCode(
+      () => findMeetingSlots({ zones: ['UTC', 'Europe/London'], maxSlots: -2 }),
+      'INVALID_INPUT',
+    );
+    expectCode(
+      () => findMeetingSlots({ zones: ['UTC', 'Europe/London'], maxSlots: 1.5 }),
+      'INVALID_INPUT',
+    );
+    expectCode(
+      () => findMeetingSlots({ zones: ['UTC', 'Europe/London'], maxSlots: Number.NaN }),
+      'INVALID_INPUT',
+    );
+    expectCode(() => findMeetingSlots({ zones: ['UTC', 'Invalid/Zone'] }), 'INVALID_INPUT');
+    expectCode(() => findMeetingSlots({ zones: ['UTC', ''] }), 'INVALID_INPUT');
+    expectCode(
+      () => findMeetingSlots({ zones: ['UTC', 'Europe/London'], from: null as never }),
+      'INVALID_INPUT',
+    );
+
+    // Duplicate zones are handled safely
+    const dup = findMeetingSlots({
+      zones: ['Asia/Riyadh', 'Asia/Riyadh', 'Europe/London'],
+      from: '2024-01-15T00:00:00Z',
+      maxSlots: 2,
+    });
+    expect(dup).toHaveLength(2);
+    expect(dup[0]?.localStarts['Asia/Riyadh']).toBe('12:00');
+    expect(dup[0]?.localStarts['Europe/London']).toBe('09:00');
+
+    // Mid-meeting DST spring-forward: 01:30 EST + 60 min ends at 03:30 EDT (> 03:00),
+    // so only 01:00 EST (ending 03:00 EDT) fits on 2025-03-09.
+    const dstMid = findMeetingSlots({
+      zones: ['America/New_York', 'America/Toronto'],
+      startHour: 1,
+      endHour: 2,
+      durationMinutes: 60,
+      from: '2025-03-09T06:00:00Z',
+    });
+    expect(dstMid.map((s) => s.instant.toISOString())).not.toContain('2025-03-09T06:30:00.000Z');
+    expect(dstMid.map((s) => s.instant.toISOString())).toContain('2025-03-09T06:00:00.000Z');
+
+    expectCode(() => findMeetingSlots(null as never), 'INVALID_INPUT');
+    expectCode(() => findMeetingSlots([] as never), 'INVALID_INPUT');
+    expectCode(() => fromTimestamp(1, null as never), 'INVALID_INPUT');
+  });
 });
 
 describe('dates — Hijri (Umm al-Qura)', () => {
+  it('preserves negative years for pre-Hijri dates', () => {
+    const pre = gregorianToHijri('0600-01-01T00:00:00Z');
+    expect(pre.year).toBeLessThan(0);
+    expect(pre.year).toBe(-23);
+  });
   it('round-trips a recent date within ±1 day (ICU caveat)', () => {
     const g = new Date('2025-06-15T12:00:00Z');
     const h = gregorianToHijri(g);
@@ -191,6 +525,8 @@ describe('dates — Hijri (Umm al-Qura)', () => {
     expectCode(() => hijriToGregorian({ year: 1446, month: 13, day: 1 }), 'INVALID_INPUT');
     expectCode(() => hijriToGregorian({ year: 1446, month: 1, day: 31 }), 'INVALID_INPUT');
     expectCode(() => gregorianToHijri('nonsense'), 'INVALID_INPUT');
+    expectCode(() => gregorianToHijri(null as never), 'INVALID_INPUT');
+    expectCode(() => hijriToGregorian(null as never), 'INVALID_INPUT');
   });
 });
 
@@ -252,11 +588,15 @@ describe('dates — cron', () => {
       '0 0 L * *',
       'MON * * * *',
       '*/0 * * * *',
+      '*/2/3 * * * *',
       '5-1 * * * *',
     ]) {
       expectCode(() => parseCron(bad), 'INVALID_INPUT');
     }
     expectCode(() => cronNextRun('* * * * *', new Date('nope')), 'INVALID_INPUT');
+    expectCode(() => cronNextRun('* * * * *', null as never), 'INVALID_INPUT');
     expectCode(() => cronNextRun('* * * * *', base, { searchCapMinutes: 0 }), 'INVALID_INPUT');
+    expectCode(() => cronNextRun('* * * * *', base, { searchCapMinutes: 1.5 }), 'INVALID_INPUT');
+    expectCode(() => cronNextRun('* * * * *', base, null as never), 'INVALID_INPUT');
   });
 });

@@ -13,6 +13,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export interface HijriDate {
   year: number;
@@ -39,19 +40,29 @@ function umalquraFormatter(): Intl.DateTimeFormat {
   }
 }
 
-/** Gregorian Date (UTC) → Hijri parts. Ported. */
+/** Gregorian Date (UTC) → Hijri parts. */
 export function gregorianToHijri(date: Date | string): HijriDate {
-  const d = date instanceof Date ? date : new Date(date);
+  let d: Date;
+  if (date instanceof Date) {
+    d = date;
+  } else if (typeof date === 'string' && date.trim() !== '') {
+    d = new Date(date);
+  } else {
+    throw new ToolkitError('INVALID_INPUT', `gregorianToHijri: invalid date ${String(date)}.`);
+  }
   if (Number.isNaN(d.getTime())) {
     throw new ToolkitError('INVALID_INPUT', `gregorianToHijri: invalid date ${String(date)}.`);
   }
   const fmt = umalquraFormatter();
   const p: Record<string, number> = {};
   for (const part of fmt.formatToParts(d)) {
-    if (part.type !== 'literal') {
-      // umalqura years may render with an AH suffix in some locales; digits only.
-      const n = parseInt(part.value.replace(/[^\d]/g, ''), 10);
-      if (!Number.isNaN(n)) p[part.type] = n;
+    if (part.type === 'year' || part.type === 'month' || part.type === 'day') {
+      // umalqura years may render with an AH suffix or a leading minus sign for pre-Hijri dates.
+      const match = /-?\d+/.exec(part.value);
+      if (match) {
+        const n = Number(match[0]);
+        if (!Number.isNaN(n)) p[part.type] = n === 0 ? 0 : n;
+      }
     }
   }
   if (typeof p.year !== 'number' || typeof p.month !== 'number' || typeof p.day !== 'number') {
@@ -64,11 +75,12 @@ export function gregorianToHijri(date: Date | string): HijriDate {
 }
 
 /**
- * Hijri parts → Gregorian Date (UTC midnight). Ported estimate-and-search:
+ * Hijri parts → Gregorian Date (UTC midnight). Estimate-and-search:
  * start from `hy * 0.970229 + 621.5643`, then step day by day toward a match.
  * Non-convergence is `LIMIT_EXCEEDED`, never a silent wrong answer.
  */
 export function hijriToGregorian(hijri: HijriDate): Date {
+  assertOptionsObject(hijri, 'hijriToGregorian', true);
   const { year: hy, month: hm, day: hd } = hijri;
   if (!Number.isInteger(hy) || hy < 1 || hy > 2000) {
     throw new ToolkitError(

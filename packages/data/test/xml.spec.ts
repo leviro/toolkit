@@ -195,8 +195,24 @@ describe('parseXml — bounded entity expansion (the billion-laughs defense)', (
     expect(parseXml('<r>&nope;</r>')).toEqual({ r: '&nope;' });
   });
 
-  it('leaves bare ampersands and semicolon-less references literal', () => {
+  it('leaves bare ampersands and semicolon-less references literal without swallowing later entities', () => {
     expect(parseXml('<r>a & b &amp c</r>')).toEqual({ r: 'a & b &amp c' });
+    expect(parseXml('<r>a & b &amp; c</r>')).toEqual({ r: 'a & b & c' });
+    expect(parseXml('<r>a &b &amp; c</r>')).toEqual({ r: 'a &b & c' });
+    expect(parseXml('<r>a &b&amp; c</r>')).toEqual({ r: 'a &b& c' });
+  });
+
+  it('leaves malformed numeric character references literal instead of partial-parsing', () => {
+    expect(parseXml('<r>&#65abc;&#x42xyz;&#;&#x;&#+65;</r>')).toEqual({
+      r: '&#65abc;&#x42xyz;&#;&#x;&#+65;',
+    });
+  });
+
+  it('handles closing brackets inside quoted DOCTYPE entity values', () => {
+    expect(
+      parseXml('<!DOCTYPE r [<!ENTITY a "hello ] world"><!ENTITY b "ok">]><r>&a; &b;</r>'),
+    ).toEqual({ r: 'hello ] world ok' });
+    expect(parseXml("<!DOCTYPE r [<!ENTITY a 'x]y'>]><r>&a;</r>")).toEqual({ r: 'x]y' });
   });
 
   it('handles a bare DOCTYPE without a subset', () => {
@@ -278,5 +294,52 @@ describe('serializeXml — build', () => {
     expect(() => serializeXml({ r: 'x'.repeat(500) }, { limits: { maxOutputChars: 100 } })).toThrow(
       /output/,
     );
+  });
+
+  it('rejects invalid BigInt or hostile rootName and tag-injection names with INVALID_INPUT', () => {
+    expect(() => serializeXml({ a: 1 }, { rootName: 1n as unknown as string })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    for (const bad of [
+      '',
+      'x><injected',
+      'a b',
+      '1root',
+      '-root',
+      'a/b',
+      'a&b',
+      'a"b',
+      "a'b",
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+    ]) {
+      expect(() => serializeXml({ a: 1 }, { rootName: bad as unknown as string })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+    expect(serializeXml({ a: 1 }, { rootName: 'ns:my_root-1.0', format: false })).toBe(
+      '<ns:my_root-1.0><a>1</a></ns:my_root-1.0>',
+    );
+  });
+
+  it('enforces maxNodes on shared DAGs before building exponential XML output', () => {
+    let dag: Record<string, unknown> = { v: 1 };
+    for (let i = 0; i < 12; i++) {
+      dag = { l: dag, r: dag };
+    }
+    expect(() => serializeXml(dag, { limits: { maxNodes: 10 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
+
+  it('wraps throwing property getters in serialized objects as typed ToolkitError', () => {
+    const hostile: Record<string, unknown> = {};
+    Object.defineProperty(hostile, 'a', {
+      enumerable: true,
+      get() {
+        throw Object.create(null);
+      },
+    });
+    expect(() => serializeXml(hostile)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
 });

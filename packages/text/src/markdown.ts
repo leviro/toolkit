@@ -26,7 +26,15 @@
  *   mode, rendered as plain text.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireBooleanOption,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 export interface MarkdownToHtmlOptions {
   /**
@@ -44,15 +52,32 @@ export interface MarkdownToHtmlOptions {
   limits?: LimitsInput;
 }
 
-/** Escape the five characters that can break out of HTML text or a quoted
- * attribute. */
-export function escapeHtml(s: string): string {
+function escapeHtmlRaw(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/** Escape the five characters that can break out of HTML text or a quoted
+ * attribute. */
+export function escapeHtml(s: string, options?: { limits?: LimitsInput }): string {
+  requireString(s, 's');
+  requireOptionsObject(options, 'escapeHtml');
+  const limits = resolveTextLimits(options?.limits);
+  enforceTextChars(s, limits, 'escapeHtml input');
+  let escapedLen = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '&' || ch === "'") escapedLen += 5;
+    else if (ch === '<' || ch === '>') escapedLen += 4;
+    else if (ch === '"') escapedLen += 6;
+    else escapedLen += 1;
+    enforceOutputChars(escapedLen, limits, 'escapeHtml output');
+  }
+  return escapeHtmlRaw(s);
 }
 
 /** `safeUrl`: scheme whitelist over the trimmed URL. */
@@ -82,8 +107,16 @@ export async function markdownToHtml(
   options?: MarkdownToHtmlOptions,
 ): Promise<string> {
   requireString(markdown, 'markdown');
-  const allowRawHtml = options?.allowRawHtml ?? false;
+  requireOptionsObject(options, 'markdownToHtml');
+  const allowRawHtml = requireBooleanOption(options?.allowRawHtml, 'allowRawHtml', false);
+  const gfm = requireBooleanOption(options?.gfm, 'gfm', true);
+  const breaks = requireBooleanOption(options?.breaks, 'breaks', false);
   const sanitize = options?.sanitize;
+  if (sanitize !== undefined && typeof sanitize !== 'function') {
+    throw new ToolkitError('INVALID_INPUT', 'markdownToHtml: sanitize must be a function.', {
+      details: { type: typeof sanitize },
+    });
+  }
   if (allowRawHtml && typeof sanitize !== 'function') {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -124,7 +157,7 @@ export async function markdownToHtml(
       renderer: {
         // Safe mode: every raw HTML token becomes escaped text.
         html({ text }: { text: string }) {
-          return escapeHtml(text);
+          return escapeHtmlRaw(text);
         },
         link(
           this: { parser: { parseInline(tokens: unknown): string } },
@@ -137,8 +170,8 @@ export async function markdownToHtml(
           const label = this.parser.parseInline(token.tokens);
           const safe = safeUrl(token.href);
           if (safe === null) return label; // unsafe href → text only
-          const href = escapeHtml(safe);
-          const title = token.title ? ` title="${escapeHtml(String(token.title))}"` : '';
+          const href = escapeHtmlRaw(safe);
+          const title = token.title ? ` title="${escapeHtmlRaw(String(token.title))}"` : '';
           return `<a href="${href}"${title} target="_blank" rel="noopener noreferrer nofollow">${label}</a>`;
         },
         image(
@@ -146,29 +179,32 @@ export async function markdownToHtml(
           token: { href: string; title?: string | null; text: string },
         ) {
           const safe = safeUrl(token.href);
-          if (safe === null) return escapeHtml(token.text); // dangerous src → alt text
-          const src = escapeHtml(safe);
-          const alt = escapeHtml(token.text);
-          const title = token.title ? ` title="${escapeHtml(String(token.title))}"` : '';
+          if (safe === null) return escapeHtmlRaw(token.text); // dangerous src → alt text
+          const src = escapeHtmlRaw(safe);
+          const alt = escapeHtmlRaw(token.text);
+          const title = token.title ? ` title="${escapeHtmlRaw(String(token.title))}"` : '';
           return `<img src="${src}" alt="${alt}"${title}>`;
         },
       },
     });
   }
 
+  // Note: marked.parse produces the HTML output atomically before maxOutputChars
+  // can be checked on the returned string.
   const parsed = instance.parse(markdown, {
-    gfm: options?.gfm ?? true,
-    breaks: options?.breaks ?? false,
+    gfm,
+    breaks,
     async: false,
   });
   if (typeof parsed !== 'string') {
     throw new ToolkitError('PROCESSING_FAILED', 'marked did not return synchronously.');
   }
   const final = allowRawHtml && sanitize ? sanitize(parsed) : parsed;
-  if (final.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'markdownToHtml output exceeds the output limit.', {
-      details: { chars: final.length, maxOutputChars: limits.maxOutputChars },
+  if (typeof final !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', 'markdownToHtml: sanitize must return a string.', {
+      details: { type: typeof final },
     });
   }
+  enforceOutputChars(final.length, limits, 'markdownToHtml output');
   return final;
 }

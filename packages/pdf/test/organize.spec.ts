@@ -82,6 +82,29 @@ describe('organizePdf', () => {
     });
   });
 
+  it('rejects non-multiple-of-90, non-integer, unsafe, or array rotations with INVALID_INPUT', async () => {
+    const doc = await makeOrderDoc(1);
+    for (const badRotations of [{ 0: 45 }, { 0: 1.5 }, { 0: -45 }, { 0: 1e20 }, [] as never]) {
+      await expect(organizePdf(doc, { order: [0], rotations: badRotations })).rejects.toMatchObject(
+        {
+          code: 'INVALID_INPUT',
+        },
+      );
+    }
+
+    // Source PDF with malformed /Rotate 45 must fail as typed MALFORMED_INPUT when rotated.
+    const { PDFDocument, PDFName, PDFNumber } = await import('pdf-lib');
+    const badDoc = await PDFDocument.create();
+    const page = badDoc.addPage([100, 100]);
+    page.node.set(PDFName.of('Rotate'), PDFNumber.of(45));
+    const badBytes = await badDoc.save();
+    await expect(organizePdf(badBytes, { order: [0], rotations: { 0: 90 } })).rejects.toMatchObject(
+      {
+        code: 'MALFORMED_INPUT',
+      },
+    );
+  });
+
   it('enforces the page budget on the plan', async () => {
     const doc = await makeOrderDoc(3);
     await expect(

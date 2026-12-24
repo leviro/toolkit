@@ -94,4 +94,55 @@ describe('sql — errors and limits', () => {
     expect(() => formatSql(sql)).not.toThrow();
     expect(performance.now() - t).toBeLessThan(2000);
   });
+
+  it('enforces exact maxOutputChars boundaries and rejects invalid option types', () => {
+    expect(formatSql('select 1;', { limits: { maxOutputChars: 9 } })).toBe('SELECT 1;');
+    expect(codeOf(() => formatSql('select 1;', { limits: { maxOutputChars: 8 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // Leading INDENT_AFTER keywords trim their leading indent on the first line.
+    for (const kw of ['and', 'or', 'on', 'when']) {
+      const expected = `${kw.toUpperCase()} x`;
+      expect(formatSql(`${kw} x`, { limits: { maxOutputChars: expected.length } })).toBe(expected);
+      expect(
+        codeOf(() => formatSql(`${kw} x`, { limits: { maxOutputChars: expected.length - 1 } })),
+      ).toBe('LIMIT_EXCEEDED');
+    }
+    // Subsequent lines keep their 2-space indent and semicolon blank line.
+    expect(formatSql('select 1; and x', { limits: { maxOutputChars: 18 } })).toBe(
+      'SELECT 1;\n\n  AND x',
+    );
+    expect(codeOf(() => formatSql('select 1; and x', { limits: { maxOutputChars: 17 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // Long parenthesized line aborts incrementally instead of buffering unboundedly.
+    let parenCaught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      formatSql(`(${'x '.repeat(50_000)})`, { limits: { maxOutputChars: 100 } });
+    } catch (err) {
+      parenCaught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(parenCaught?.code).toBe('LIMIT_EXCEEDED');
+    expect(parenCaught?.details?.outputChars).toBeLessThanOrEqual(105);
+
+    expect(codeOf(() => formatSql(';'.repeat(100), { limits: { maxOutputChars: 50 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(minifySql('select a from t', { limits: { maxOutputChars: 15 } })).toBe(
+      'select a from t',
+    );
+    expect(codeOf(() => minifySql('select a from t', { limits: { maxOutputChars: 14 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // Exact budget when string literals or block comments contain collapsed blank lines.
+    expect(formatSql("'a\n\n\nb'", { limits: { maxOutputChars: 6 } })).toBe("'a\n\nb'");
+    expect(codeOf(() => formatSql("'a\n\n\nb'", { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(formatSql('/*\n\n\n*/', { limits: { maxOutputChars: 6 } })).toBe('/*\n\n*/');
+    expect(codeOf(() => formatSql('upper', { upper: 'true' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => formatSql('select 1', { upper: 'true' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => formatSql('select 1', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => minifySql('select 1', [] as never))).toBe('INVALID_INPUT');
+  });
 });

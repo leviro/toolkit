@@ -51,11 +51,11 @@ describe('prayer-times — real engine (adhan devDep)', () => {
     expect(r.madhab).toBe('Shafi');
   });
 
-  it('Hanafi asr is never earlier than Shafi asr', async () => {
+  it('Hanafi asr is strictly later than Shafi asr', async () => {
     const base = { latitude: 30.0444, longitude: 31.2357, date: new Date('2024-03-21T12:00:00Z') };
     const shafi = await calculatePrayerTimes(base);
     const hanafi = await calculatePrayerTimes({ ...base, madhab: 'Hanafi' });
-    expect(hanafi.asr.getTime()).toBeGreaterThanOrEqual(shafi.asr.getTime());
+    expect(hanafi.asr.getTime()).toBeGreaterThan(shafi.asr.getTime());
     expect(hanafi.madhab).toBe('Hanafi');
   });
 
@@ -95,6 +95,13 @@ describe('prayer-times — validation before engine load', () => {
     expect(
       await codeOf(() =>
         calculatePrayerTimes({ latitude: 0, longitude: 0, date: new Date('nope') }),
+      ),
+    ).toBe('INVALID_INPUT');
+    expect(await codeOf(() => calculatePrayerTimes(null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => calculatePrayerTimes([] as never))).toBe('INVALID_INPUT');
+    expect(
+      await codeOf(() =>
+        calculatePrayerTimes({ latitude: 0, longitude: 0, date: '2024-06-21' as never }),
       ),
     ).toBe('INVALID_INPUT');
   });

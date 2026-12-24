@@ -5,6 +5,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export interface UrlEncodeOptions {
   /**
@@ -16,6 +17,13 @@ export interface UrlEncodeOptions {
 
 /** Percent-encode. `wholeUrl: true` mirrors encodeURI; otherwise encodeURIComponent. */
 export function urlEncode(input: string, options: UrlEncodeOptions = {}): string {
+  assertOptionsObject(options, 'urlEncode');
+  if (typeof input !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `urlEncode: expected a string, got ${input === null ? 'null' : typeof input}.`,
+    );
+  }
   try {
     return options.wholeUrl === true ? encodeURI(input) : encodeURIComponent(input);
   } catch (cause) {
@@ -30,6 +38,13 @@ export function urlEncode(input: string, options: UrlEncodeOptions = {}): string
  * `%2`) throw URIError natively — here they become typed `MALFORMED_INPUT`.
  */
 export function urlDecode(input: string, options: UrlEncodeOptions = {}): string {
+  assertOptionsObject(options, 'urlDecode');
+  if (typeof input !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `urlDecode: expected a string, got ${input === null ? 'null' : typeof input}.`,
+    );
+  }
   try {
     return options.wholeUrl === true ? decodeURI(input) : decodeURIComponent(input);
   } catch (cause) {
@@ -44,6 +59,9 @@ export function urlDecode(input: string, options: UrlEncodeOptions = {}): string
  * (no leading `?`). Values are percent-encoded per URLSearchParams rules.
  */
 export function encodeQueryParams(params: Record<string, string | number | boolean>): string {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) {
+    throw new ToolkitError('INVALID_INPUT', 'encodeQueryParams: expected a params object.');
+  }
   const sp = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) sp.append(key, String(value));
   return sp.toString();
@@ -57,11 +75,20 @@ export function encodeQueryParams(params: Record<string, string | number | boole
  * contract is that they are errors, not data.
  */
 export function decodeQueryParams(query: string): Record<string, string[]> {
+  if (typeof query !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `decodeQueryParams: expected a string, got ${query === null ? 'null' : typeof query}.`,
+    );
+  }
   const raw = query.startsWith('?') ? query.slice(1) : query;
-  if (/%(?![0-9a-fA-F]{2})/.test(raw)) {
+  try {
+    decodeURIComponent(raw);
+  } catch (cause) {
     throw new ToolkitError(
       'MALFORMED_INPUT',
-      'decodeQueryParams: malformed percent-escape in query string.',
+      'decodeQueryParams: malformed percent-escape or invalid UTF-8 in query string.',
+      { cause },
     );
   }
   const sp = new URLSearchParams(raw);

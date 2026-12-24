@@ -50,8 +50,17 @@ describe('codes — Code 128B', () => {
     expect(encodeCode128B('~')).not.toBeNull(); // 126 is the top of range
   });
 
-  it('rejects empty input with a typed error from the SVG entry', () => {
+  it('rejects empty input, null options, and non-string color objects from the SVG entry', () => {
     expectCode(() => code128ToSvg(''), 'INVALID_INPUT');
+    expectCode(() => code128ToSvg('AB', null as never), 'INVALID_INPUT');
+    expectCode(
+      () => code128ToSvg('AB', { color: { toString: () => '#000' } as never }),
+      'INVALID_INPUT',
+    );
+    expectCode(
+      () => code128ToSvg('AB', { background: { toString: () => '#fff' } as never }),
+      'INVALID_INPUT',
+    );
   });
 
   it('checksum matches the Code 128 modulo-103 rule (independent pin)', () => {
@@ -141,6 +150,12 @@ describe('codes — WiFi QR payload', () => {
 
   it('rejects an empty SSID and marks hidden networks', () => {
     expectCode(() => wifiQrPayload({ ssid: '', password: 'x' }), 'INVALID_INPUT');
+    expectCode(() => wifiQrPayload({ ssid: 'Net', password: 123 as never }), 'INVALID_INPUT');
+    expectCode(() => wifiQrPayload(null as never), 'INVALID_INPUT');
+    expectCode(() => wifiQrPayload([] as never), 'INVALID_INPUT');
+    expectCode(() => buildVCard(null as never), 'INVALID_INPUT');
+    expectCode(() => buildVCard([] as never), 'INVALID_INPUT');
+    expect(encodeCode128B(null as never)).toBeNull();
     const hidden = wifiQrPayload({ ssid: 'Ghost', password: 'x', hidden: true });
     expect(hidden).toContain('H:true');
   });

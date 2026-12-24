@@ -8,6 +8,7 @@
  * option rounds the REPORTED value (the default keeps full precision).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { finiteNumber, roundTo } from './number.js';
 
 export const LENGTH_UNITS = ['mm', 'cm', 'm', 'km', 'in', 'ft', 'yd', 'mi'] as const;
@@ -102,7 +103,8 @@ export interface ConvertOptions {
   precision?: number;
 }
 
-function resolvePrecision(options: ConvertOptions | undefined): number {
+function resolvePrecision(options: ConvertOptions | undefined, fnName: string): number {
+  assertOptionsObject(options, fnName);
   const p = options?.precision;
   if (p === undefined) return -1;
   if (!Number.isInteger(p) || p < 0 || p > 15) {
@@ -122,15 +124,15 @@ function linearConvert(
   name: string,
   precision: number,
 ): number {
-  const factorFrom = table[from];
-  const factorTo = table[to];
+  const factorFrom = Object.hasOwn(table, from) ? table[from] : undefined;
+  const factorTo = Object.hasOwn(table, to) ? table[to] : undefined;
   if (factorFrom === undefined) {
-    throw new ToolkitError('INVALID_INPUT', `${name}: unknown source unit "${from}".`, {
+    throw new ToolkitError('INVALID_INPUT', `${name}: unknown source unit "${String(from)}".`, {
       details: { from },
     });
   }
   if (factorTo === undefined) {
-    throw new ToolkitError('INVALID_INPUT', `${name}: unknown target unit "${to}".`, {
+    throw new ToolkitError('INVALID_INPUT', `${name}: unknown target unit "${String(to)}".`, {
       details: { to },
     });
   }
@@ -150,7 +152,7 @@ export function convertLength(
     to,
     LENGTH,
     'convertLength',
-    resolvePrecision(options),
+    resolvePrecision(options, 'convertLength'),
   );
 }
 
@@ -166,7 +168,7 @@ export function convertMass(
     to,
     MASS,
     'convertMass',
-    resolvePrecision(options),
+    resolvePrecision(options, 'convertMass'),
   );
 }
 
@@ -182,7 +184,7 @@ export function convertVolume(
     to,
     VOLUME,
     'convertVolume',
-    resolvePrecision(options),
+    resolvePrecision(options, 'convertVolume'),
   );
 }
 
@@ -198,7 +200,7 @@ export function convertData(
     to,
     DATA,
     'convertData',
-    resolvePrecision(options),
+    resolvePrecision(options, 'convertData'),
   );
 }
 
@@ -214,7 +216,7 @@ export function convertTime(
     to,
     TIME,
     'convertTime',
-    resolvePrecision(options),
+    resolvePrecision(options, 'convertTime'),
   );
 }
 
@@ -225,8 +227,22 @@ export function convertTemperature(
   to: TemperatureUnit,
   options?: ConvertOptions,
 ): number {
+  if (from !== 'c' && from !== 'f' && from !== 'k') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `convertTemperature: unknown source unit "${String(from)}".`,
+      { details: { from } },
+    );
+  }
+  if (to !== 'c' && to !== 'f' && to !== 'k') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `convertTemperature: unknown target unit "${String(to)}".`,
+      { details: { to } },
+    );
+  }
   const c = finiteNumber(value, 'temperature');
-  const precision = resolvePrecision(options);
+  const precision = resolvePrecision(options, 'convertTemperature');
   // Absolute zero is the one physical floor every scale shares.
   if (from === 'k' && c < 0) {
     throw new ToolkitError(
@@ -255,6 +271,7 @@ export function convertTemperature(
       },
     );
   }
+  if (from === to) return precision >= 0 ? roundTo(c, precision) : c;
   const celsius = from === 'c' ? c : from === 'f' ? ((c - 32) * 5) / 9 : c - 273.15;
   let out: number;
   if (to === 'c') out = celsius;

@@ -7,7 +7,13 @@
  * blank-line separated blocks. `readingTimeSec`
  * is documented as an estimate at a caller-configurable rate.
  */
-import { enforceCharLimit } from './markdown-whatsapp.js';
+import { ToolkitError } from '@leviro/toolkit-core';
+import {
+  enforceTextChars,
+  type LimitsInput,
+  requireString,
+  resolveLegacyLimits,
+} from './limits.js';
 
 export interface TextStats {
   words: number;
@@ -22,6 +28,7 @@ export interface CountTextStatsOptions {
   /** Reading speed used for `readingTimeSec`. Default 200 wpm. */
   readingWpm?: number;
   maxChars?: number;
+  limits?: LimitsInput;
 }
 
 /** Default reading speed for the estimate: ~200 wpm, the common print default. */
@@ -35,9 +42,19 @@ export const DEFAULT_READING_WPM = 200;
  * words the way an ASCII-only tokenizer would report.
  */
 export function countTextStats(text: string, options?: CountTextStatsOptions): TextStats {
-  enforceCharLimit(text, options?.maxChars);
-  const wpm =
-    options?.readingWpm && options.readingWpm > 0 ? options.readingWpm : DEFAULT_READING_WPM;
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'countTextStats');
+  enforceTextChars(text, limits, 'countTextStats input');
+  const rawWpm = options?.readingWpm;
+  if (
+    rawWpm !== undefined &&
+    (typeof rawWpm !== 'number' || !Number.isFinite(rawWpm) || rawWpm <= 0)
+  ) {
+    throw new ToolkitError('INVALID_INPUT', 'readingWpm must be a positive finite number.', {
+      details: { readingWpm: rawWpm },
+    });
+  }
+  const wpm = rawWpm === undefined ? DEFAULT_READING_WPM : rawWpm;
 
   const characters = text.length;
   const words = text

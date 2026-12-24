@@ -16,6 +16,8 @@
  * - No band is called "unbreakable". The top band is `excellent`.
  */
 
+import { ToolkitError } from '@leviro/toolkit-core';
+
 /**
  * Entropy of a UUID v4 — **122 bits, not 128.**
  *
@@ -36,6 +38,12 @@ export const UUID_V4_ENTROPY_BITS = 122;
  * `randomIndex` in `random.ts`.
  */
 export function uniformPickEntropyBits(picks: number, alphabetSize: number): number {
+  if (!Number.isFinite(picks) || !Number.isFinite(alphabetSize)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      'uniformPickEntropyBits: picks and alphabetSize must be finite numbers.',
+    );
+  }
   if (picks <= 0 || alphabetSize <= 1) return 0;
   return picks * Math.log2(alphabetSize);
 }
@@ -54,6 +62,12 @@ export function encodedEntropyBits(
   alphabetSize: number,
   sourceBytes: number,
 ): number {
+  if (typeof sourceBytes !== 'number' || !Number.isFinite(sourceBytes) || sourceBytes < 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `encodedEntropyBits: sourceBytes must be a non-negative finite number, got ${String(sourceBytes)}.`,
+    );
+  }
   return Math.min(sourceBytes * 8, uniformPickEntropyBits(characters, alphabetSize));
 }
 

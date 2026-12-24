@@ -21,9 +21,10 @@ export { findReplace } from './find-replace.js';
 export type { FrancoOptions } from './franco.js';
 export { arabicToFranco, francoToArabic } from './franco.js';
 // --- 0.2.0 root-entry operations ---
-export type { LimitsInput, TextLimits } from './limits.js';
+export type { LegacyLimitOptions, LimitsInput, TextLimits } from './limits.js';
 export {
   DEFAULT_TEXT_LIMITS,
+  enforceOutputChars,
   enforceTextChars,
   requireString,
   resolveTextLimits,

@@ -114,9 +114,13 @@ export async function loadPdf(
   return { doc, byteSize: input.byteLength, version };
 }
 
-/** Normalize binary input with the per-file byte cap. */
-export async function normalizeInput(input: unknown, limits: PdfLimits): Promise<Uint8Array> {
-  return toUint8Array(input as never, { maxBytes: limits.maxFileBytes });
+/** Normalize binary input with the per-file byte cap and optional abort signal. */
+export async function normalizeInput(
+  input: unknown,
+  limits: PdfLimits,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  return toUint8Array(input as never, { maxBytes: limits.maxFileBytes, signal });
 }
 
 /** Save and enforce the output byte budget (post-allocation — see limits.ts). */

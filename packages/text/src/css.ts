@@ -22,8 +22,14 @@
  * `result.replace(/\s+$/, '')`-per-character (quadratic on large stylesheets)
  * to an incremental chunk pop — output is identical, cost is linear.
  */
-import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 export interface CssOptions {
   limits?: LimitsInput;
@@ -64,6 +70,7 @@ function stripCssComments(css: string): string {
  */
 export function minifyCss(css: string, options?: CssOptions): string {
   requireString(css, 'css');
+  requireOptionsObject(options, 'minifyCss');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(css, limits, 'minifyCss input');
   const out = stripCssComments(css)
@@ -71,38 +78,58 @@ export function minifyCss(css: string, options?: CssOptions): string {
     .replace(/\s*([:;{},])\s*/g, '$1')
     .replace(/;}/g, '}')
     .trim();
-  if (out.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'minifyCss output exceeds the output limit.', {
-      details: { chars: out.length, maxOutputChars: limits.maxOutputChars },
-    });
-  }
+  enforceOutputChars(out.length, limits, 'minifyCss output');
   return out;
 }
 
 /**
  * Beautify CSS: two-space indent per brace level, one declaration per line,
- * blank line between top-level blocks (component behaviour, verbatim).
+ * blank line between top-level blocks.
  */
 export function beautifyCss(css: string, options?: CssOptions): string {
   requireString(css, 'css');
+  requireOptionsObject(options, 'beautifyCss');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(css, limits, 'beautifyCss input');
 
-  // Incremental equivalent of the component's `result.replace(/\s+$/, '')`
-  // (which rescanned the whole accumulated string at every brace/semicolon —
-  // quadratic). Chunks make the trailing trim amortised O(1) per character
-  // with identical output.
+  // Incremental trailing-trim buffer with deferred indent materialisation so
+  // repeated braces/whitespace do not allocate O(n²) spaces before trimming,
+  // and output length is checked before allocating indentation.
   const chunks: string[] = [];
-  const pushChar = (c: string) => {
-    chunks.push(c);
+  let totalLen = 0;
+  let lastNonWsLen = 0;
+  let pendingNewlines = 0;
+  let pendingIndent = 0;
+  let pendingSpaces = 0;
+  const pushChunk = (s: string) => {
+    chunks.push(s);
+    totalLen += s.length;
+  };
+  const clearPendingWs = () => {
+    pendingNewlines = 0;
+    pendingIndent = 0;
+    pendingSpaces = 0;
+  };
+  const flushPendingWs = () => {
+    if (pendingNewlines > 0) {
+      pushChunk('\n'.repeat(pendingNewlines));
+      pendingNewlines = 0;
+    }
+    if (pendingIndent > 0) {
+      pushChunk('  '.repeat(pendingIndent));
+      pendingIndent = 0;
+    }
+    if (pendingSpaces > 0) {
+      pushChunk(' '.repeat(pendingSpaces));
+      pendingSpaces = 0;
+    }
   };
   const trimTrailing = () => {
+    clearPendingWs();
     while (chunks.length > 0) {
       const last = chunks[chunks.length - 1] as string;
-      // trimEnd, not /\s+$/ — the regex form is flagged as slow on long
-      // whitespace runs (re-scan from every position); trimEnd is a single
-      // scan with the same semantics on the whitespace set \s defines.
       const trimmed = last.trimEnd();
+      totalLen -= last.length - trimmed.length;
       if (trimmed === '') chunks.pop();
       else {
         chunks[chunks.length - 1] = trimmed;
@@ -111,31 +138,48 @@ export function beautifyCss(css: string, options?: CssOptions): string {
     }
   };
   let indent = 0;
-  const t = (n: number): string => '  '.repeat(n);
 
   const compact = css.replace(/\s+/g, ' ').trim();
+  const leadingWsLen = compact.startsWith('{') || compact.startsWith('}') ? 1 : 0;
   for (let i = 0; i < compact.length; i++) {
     const c = compact[i] as string;
     if (c === '{') {
       trimTrailing();
-      chunks.push(' {\n', t(indent + 1));
+      pushChunk(' {');
+      lastNonWsLen = totalLen - leadingWsLen;
+      enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
       indent++;
+      pendingNewlines = 1;
+      pendingIndent = indent;
     } else if (c === '}') {
       indent = Math.max(0, indent - 1);
       trimTrailing();
-      chunks.push(`\n${t(indent)}}\n${indent === 0 ? '\n' : t(indent)}`);
+      const closeLen = 1 + indent * 2 + 1;
+      lastNonWsLen = totalLen + closeLen - leadingWsLen;
+      enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
+      pushChunk(`\n${'  '.repeat(indent)}}`);
+      pendingNewlines = indent === 0 ? 2 : 1;
+      pendingIndent = indent === 0 ? 0 : indent;
     } else if (c === ';') {
-      chunks.push(';\n', t(indent));
+      const wsLen = pendingNewlines + pendingIndent * 2 + pendingSpaces;
+      lastNonWsLen = totalLen + wsLen + 1 - leadingWsLen;
+      enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
+      flushPendingWs();
+      pushChunk(';');
+      pendingNewlines = 1;
+      pendingIndent = indent;
+    } else if (c === ' ') {
+      pendingSpaces++;
     } else {
-      pushChar(c);
+      const wsLen = pendingNewlines + pendingIndent * 2 + pendingSpaces;
+      lastNonWsLen = totalLen + wsLen + 1 - leadingWsLen;
+      enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
+      flushPendingWs();
+      pushChunk(c);
     }
   }
 
   const out = chunks.join('').trim();
-  if (out.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'beautifyCss output exceeds the output limit.', {
-      details: { chars: out.length, maxOutputChars: limits.maxOutputChars },
-    });
-  }
+  enforceOutputChars(out.length, limits, 'beautifyCss output');
   return out;
 }

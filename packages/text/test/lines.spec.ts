@@ -58,17 +58,33 @@ describe('transformLines — pipeline', () => {
 });
 
 describe('transformLines — errors and limits', () => {
-  it('rejects unknown sort/case modes with INVALID_INPUT', () => {
+  it('rejects unknown, null, or hostile sort/case modes with INVALID_INPUT', () => {
     expect(codeOf(() => transformLines('x', { sort: 'random' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('x', { sort: null as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { case: 'Title' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('x', { case: null as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('x', { sort: Object.create(null) as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(
+      codeOf(() =>
+        transformLines('x', { case: JSON.parse('{"toString":{},"valueOf":{}}') as never }),
+      ),
+    ).toBe('INVALID_INPUT');
   });
 
-  it('rejects negative/NaN numberLines.start and non-string suffix', () => {
+  it('rejects negative/NaN/null numberLines.start and non-string/null suffix', () => {
     expect(codeOf(() => transformLines('x', { numberLines: { start: -1 } }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { numberLines: { start: 1.5 } }))).toBe(
       'INVALID_INPUT',
     );
+    expect(codeOf(() => transformLines('x', { numberLines: { start: null as never } }))).toBe(
+      'INVALID_INPUT',
+    );
     expect(codeOf(() => transformLines('x', { numberLines: { suffix: 5 as never } }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(() => transformLines('x', { numberLines: { suffix: null as never } }))).toBe(
       'INVALID_INPUT',
     );
   });
@@ -87,7 +103,55 @@ describe('transformLines — errors and limits', () => {
     ).toBe('LIMIT_EXCEEDED');
   });
 
+  it('rejects line-numbering overflow past Number.MAX_SAFE_INTEGER while allowing exact safe boundary', () => {
+    expect(
+      transformLines('a', {
+        dedupe: false,
+        numberLines: { start: Number.MAX_SAFE_INTEGER },
+      }),
+    ).toBe(`${Number.MAX_SAFE_INTEGER}. a`);
+    expect(
+      transformLines('a\nb', {
+        dedupe: false,
+        numberLines: { start: Number.MAX_SAFE_INTEGER - 1 },
+      }),
+    ).toBe(`${Number.MAX_SAFE_INTEGER - 1}. a\n${Number.MAX_SAFE_INTEGER}. b`);
+    expect(
+      codeOf(() =>
+        transformLines('a\nb\nc', {
+          dedupe: false,
+          numberLines: { start: Number.MAX_SAFE_INTEGER },
+        }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+  });
+
   it('rejects non-string input', () => {
     expect(codeOf(() => transformLines(7 as never))).toBe('INVALID_INPUT');
+  });
+
+  it('enforces exact maxOutputChars boundary, suffix input limit, and option types', () => {
+    expect(
+      transformLines('a\nb', { dedupe: false, numberLines: true, limits: { maxOutputChars: 9 } }),
+    ).toBe('1. a\n2. b');
+    expect(
+      codeOf(() =>
+        transformLines('a\nb', { dedupe: false, numberLines: true, limits: { maxOutputChars: 8 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(
+      codeOf(() =>
+        transformLines('a', {
+          numberLines: { suffix: '.'.repeat(20) },
+          limits: { maxInputChars: 10 },
+        }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(codeOf(() => transformLines('a', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { trim: 'no' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { removeEmpty: 0 as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { dedupe: 'yes' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { numberLines: null as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { numberLines: 123 as never }))).toBe('INVALID_INPUT');
   });
 });

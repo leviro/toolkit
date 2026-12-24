@@ -6,6 +6,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { UUID_V4_ENTROPY_BITS } from './entropy.js';
 import { getCrypto } from './random.js';
 
@@ -64,6 +65,7 @@ function format(id: string, opts: UuidFormatOptions): string {
 
 /** A single formatted UUID v4 string. */
 export function generateUuid(options: UuidFormatOptions = {}): string {
+  assertOptionsObject(options, 'generateUuid');
   return format(rawUuid(), options);
 }
 
@@ -72,6 +74,7 @@ export function generateUuid(options: UuidFormatOptions = {}): string {
  * Each carries exactly ${UUID_V4_ENTROPY_BITS} bits of entropy — 122, not 128.
  */
 export function generateUuids(options: UuidFormatOptions & { count?: number } = {}): string[] {
+  assertOptionsObject(options, 'generateUuids');
   const count = resolveCount(options.count ?? 1);
   const out: string[] = [];
   for (let i = 0; i < count; i++) out.push(format(rawUuid(), options));

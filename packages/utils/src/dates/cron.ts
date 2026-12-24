@@ -17,6 +17,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export interface CronNextRunOptions {
   /**
@@ -48,6 +49,12 @@ function parseField(field: string, spec: { name: string; min: number; max: numbe
       );
     }
     const slash = part.split('/');
+    if (slash.length > 2) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `cron: bad step expression "${part}" in "${field}" (${spec.name}).`,
+      );
+    }
     const rangePart = slash[0] ?? '';
     const stepPart = slash.length > 1 ? slash[1] : undefined;
     let step = 1;
@@ -148,14 +155,15 @@ export function cronNextRun(
   from: Date = new Date(),
   options: CronNextRunOptions = {},
 ): Date {
+  assertOptionsObject(options, 'cronNextRun');
   const cap = options.searchCapMinutes ?? 2_103_840; // ~4 years of minutes
-  if (!Number.isInteger(cap) || cap < 1) {
+  if (!Number.isSafeInteger(cap) || cap < 1) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `cronNextRun: searchCapMinutes must be a positive integer, got ${String(cap)}.`,
+      `cronNextRun: searchCapMinutes must be a positive safe integer, got ${String(cap)}.`,
     );
   }
-  if (Number.isNaN(from?.getTime?.())) {
+  if (!(from instanceof Date) || Number.isNaN(from.getTime())) {
     throw new ToolkitError('INVALID_INPUT', `cronNextRun: invalid "from" date ${String(from)}.`);
   }
   const cron = parseCron(expression);
@@ -169,6 +177,7 @@ export function cronNextRun(
   t.setUTCSeconds(0, 0);
   t.setUTCMinutes(t.getUTCMinutes() + 1); // strictly after
   for (let i = 0; i < cap; i++) {
+    if (Number.isNaN(t.getTime())) break;
     if (
       cron.minutes.has(t.getUTCMinutes()) &&
       cron.hours.has(t.getUTCHours()) &&
