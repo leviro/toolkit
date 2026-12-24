@@ -44,11 +44,11 @@ export interface FfmpegRunOptions {
 /**
  * Executes one plan and returns the produced media bytes.
  *
- * Honesty contract: cancelling is the
- * ONLY reliable way to interrupt an in-flight transcode — a timeout alone
- * does not stop the engine. Node runners kill the child process (SIGTERM,
- * then SIGKILL after a grace period); browser runners terminate the worker,
- * which destroys the engine instance (a terminated instance is not reusable).
+ * Honesty contract: cancelling is the ONLY reliable way to interrupt an
+ * in-flight transcode — a timeout alone does not stop the engine. Node runners
+ * kill the child process (SIGTERM, then SIGKILL after a grace period); browser
+ * runners terminate the worker and reset loaded state so the next run reloads
+ * the engine instance cleanly.
  */
 export interface FfmpegRunner {
   run(options: FfmpegRunOptions): Promise<Uint8Array>;

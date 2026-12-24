@@ -3,55 +3,82 @@
  * instance (optional peer, never imported or bundled by this package).
  *
  * The caller owns the engine setup: they install `@ffmpeg/ffmpeg`, create the
- * instance, and point it at SELF-HOSTED core URLs (no CDN — the zero-CDN
- * rule; the core is GPL-2.0, so the caller satisfies those
- * obligations, not this MIT package). The single-threaded core needs no
- * SharedArrayBuffer, so no COOP/COEP headers are required.
+ * instance, and point it at self-hosted core URLs (never a third-party CDN;
+ * the caller satisfies any obligations of the core they host, not this MIT
+ * package). The single-threaded core needs no SharedArrayBuffer, so no
+ * COOP/COEP headers are required.
  *
- * What the wrapper adds:
- * - the token/extension validation and runner-generated file names the node
- *   runner uses (no caller string reaches the engine's virtual FS names);
- * - input/output byte caps checked BEFORE the work / BEFORE the read — the
- *   tier guidance in `mediaTier`/`maxInputBytes` exists because exceeding a
- *   WASM heap does not fail gracefully, it kills the tab;
- * - cancellation by `terminate()`, which is the ONLY way to interrupt a
- *   transcode already inside the WASM core. A terminated instance is not
- *   reusable — the next run pays the load cost again. That is the correct
- *   trade when the user pressed cancel.
+ * Concurrency & lifecycle model:
+ * - Operations are explicitly serialized per runner instance (FIFO queue): at
+ *   most one run uses the shared `ffmpeg` engine at a time so concurrent runs
+ *   cannot overwrite, delete, or terminate each other's virtual files or
+ *   worker. Distinct runner instances remain independent.
+ * - Queued runs honor their own `AbortSignal` and `timeoutMs`: aborting or
+ *   timing out while queued rejects immediately with `ABORTED` / `TIMEOUT`
+ *   without disturbing the active run.
+ * - Failed initialization (`load()`) is not cached, so a subsequent run retries
+ *   `load()`.
+ * - Active cancellation or timeout calls `terminate()` to interrupt the WASM
+ *   worker, resets loaded state, and invalidates stale load generations so the
+ *   next run calls `load()` again rather than writing to a dead worker.
  *
- * Honesty: this wrapper is contract-verified against a structural fake in the
- * test suite; the real WASM engine is verified in a real browser by the
- * consumer (see README "Limitations").
+ * Output limits & progress:
+ * - Injects `-fs <maxOutputBytes>` before the output path so FFmpeg stops
+ *   writing early where supported, and checks `bytes.byteLength` before
+ *   returning. Note: `ffmpeg.readFile()` may still allocate the output buffer
+ *   in browser memory before the post-read size check runs.
+ * - Emits progress when the peer exposes `on('progress', ...)` / `off(...)`;
+ *   listener cleanup always runs in `finally` and callback exceptions are
+ *   ignored.
  */
 import {
   type BinaryInput,
   createAbortContext,
+  isToolkitError,
+  type ProgressEvent,
   ToolkitError,
-  throwIfAborted,
   throwIfAbortedWithContext,
   toUint8Array,
 } from '@leviro/toolkit-core';
+import {
+  assertPlainObject,
+  errorDetail,
+  substitutePlanArgs,
+  validateAndPrepareRun,
+  validateRunnerDefaults,
+} from './runner-utils.js';
 import { type DeviceHints, maxInputBytes as tierMaxInputBytes } from './tiers.js';
 
+export interface FfmpegProgressEvent {
+  progress: number;
+  time: number;
+}
+
 /**
- * Structural view of `@ffmpeg/ffmpeg`'s `FFmpeg` class — the subset this
+ * Structural view of `@ffmpeg/ffmpeg` 0.12's `FFmpeg` class — the subset this
  * wrapper uses. Declaring it here (instead of importing the peer's types)
  * keeps the package installable without the peer and keeps the wrapper
  * testable against a fake.
  */
 export interface FfmpegInstanceLike {
-  load(config?: unknown): Promise<void>;
-  writeFile(name: string, data: Uint8Array): Promise<void>;
+  readonly loaded?: boolean;
+  // biome-ignore lint/suspicious/noConfusingVoidType: structural peer accepts both Promise<boolean> (@ffmpeg/ffmpeg 0.12) and Promise<void> fakes
+  load(config?: unknown): Promise<boolean | void>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: structural peer accepts both Promise<boolean> (@ffmpeg/ffmpeg 0.12) and Promise<void> fakes
+  writeFile(name: string, data: Uint8Array): Promise<boolean | void>;
   exec(args: string[]): Promise<number>;
-  readFile(name: string): Promise<Uint8Array | string>;
-  deleteFile?(name: string): void;
+  readFile(name: string): Promise<Uint8Array | ArrayBufferView | ArrayBuffer | string>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: structural peer accepts sync/async void fakes and @ffmpeg/ffmpeg Promise<boolean>
+  deleteFile?(name: string): Promise<boolean | void> | boolean | void;
   terminate?(): void;
+  on?(event: 'progress', callback: (event: FfmpegProgressEvent) => void): void;
+  off?(event: 'progress', callback: (event: FfmpegProgressEvent) => void): void;
 }
 
 export interface BrowserFfmpegRunnerOptions {
   /** The caller-constructed `@ffmpeg/ffmpeg` instance. */
   ffmpeg: FfmpegInstanceLike;
-  /** Config passed to `ffmpeg.load()` on first use (self-hosted coreURL/wasmURL/workerURL). */
+  /** Config passed to `ffmpeg.load()` on first use (and after termination/failed init). */
   loadConfig?: unknown;
   defaults?: {
     maxInputBytes?: number;
@@ -67,16 +94,10 @@ export interface FfmpegRunOptions {
   outputExt?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
-  onProgress?: (event: {
-    phase: string;
-    ratio?: number;
-    completed?: number;
-    total?: number;
-  }) => void;
+  onProgress?: (event: ProgressEvent) => void;
   limits?: { maxInputBytes?: number; maxOutputBytes?: number };
 }
 
-const EXT_PATTERN = /^[A-Za-z0-9]{1,5}$/;
 /**
  * Default caps: the reduced tier unless the caller overrides. Conservative on
  * purpose — see the tier comment in `tiers.ts`. Callers that read device
@@ -85,19 +106,8 @@ const EXT_PATTERN = /^[A-Za-z0-9]{1,5}$/;
 const DEFAULT_MAX_INPUT_BYTES = tierMaxInputBytes({ hasWasm: true });
 const DEFAULT_MAX_OUTPUT_BYTES = 250 * 1024 * 1024;
 
-function validateExt(ext: unknown, label: string): string {
-  if (typeof ext !== 'string' || !EXT_PATTERN.test(ext)) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `${label} must match /^[A-Za-z0-9]{1,5}$/, got ${JSON.stringify(String(ext))}.`,
-      { details: { label } },
-    );
-  }
-  return ext.toLowerCase();
-}
-
 function randomName(prefix: string, ext: string): string {
-  // 8 random bytes: collisions inside one engine instance are irrelevant, and
+  // 8 random bytes: collisions inside one engine instance are negligible, and
   // the name carries no caller input either way.
   const bytes = new Uint8Array(8);
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -108,103 +118,383 @@ function randomName(prefix: string, ext: string): string {
   return `${prefix}-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}.${ext}`;
 }
 
+async function deleteVirtualFile(
+  ffmpeg: FfmpegInstanceLike,
+  name: string,
+  signal: AbortSignal,
+  rethrowAbort: boolean,
+): Promise<void> {
+  if (typeof ffmpeg.deleteFile !== 'function') return;
+  try {
+    await raceWithAbort(
+      Promise.resolve().then(() => ffmpeg.deleteFile?.(name)),
+      signal,
+    );
+  } catch (error) {
+    if (rethrowAbort && signal.aborted) {
+      throwIfAbortedWithContext(signal);
+      throw error;
+    }
+    // Best-effort cleanup; a missing file or dead engine must not mask the result.
+  }
+}
+
+function abortErrorFromSignal(signal: AbortSignal): never {
+  throwIfAbortedWithContext(signal);
+  throw new ToolkitError('ABORTED', 'Operation was aborted.');
+}
+
+async function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  throwIfAbortedWithContext(signal);
+  // Prevent unhandled rejection if abort wins the race and the engine rejects later.
+  promise.catch(() => {});
+  return await new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      try {
+        abortErrorFromSignal(signal);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+function normalizeReadOutput(data: unknown, maxOutputBytes: number): Uint8Array {
+  if (typeof data === 'string') {
+    if (data.length === 0) {
+      throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
+    }
+    // UTF-8 byte length is always >= UTF-16 code unit count; reject oversized
+    // strings before TextEncoder allocates a full buffer.
+    if (data.length > maxOutputBytes) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Output of at least ${data.length} bytes exceeds the limit of ${maxOutputBytes} bytes.`,
+        { details: { size: data.length, maxOutputBytes } },
+      );
+    }
+    return new TextEncoder().encode(data);
+  }
+  if (data instanceof Uint8Array) {
+    return data;
+  }
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (
+    data instanceof ArrayBuffer ||
+    (typeof SharedArrayBuffer !== 'undefined' && data instanceof SharedArrayBuffer)
+  ) {
+    return new Uint8Array(data);
+  }
+  throw new ToolkitError(
+    'PROCESSING_FAILED',
+    `FFmpeg readFile returned an invalid value (${data === null ? 'null' : typeof data}).`,
+  );
+}
+
 export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): {
   run(runOptions: FfmpegRunOptions): Promise<Uint8Array>;
 } {
-  if (options === null || typeof options !== 'object' || options.ffmpeg == null) {
-    throw new ToolkitError('INVALID_INPUT', 'createBrowserFfmpegRunner expects { ffmpeg }.');
-  }
+  assertPlainObject(options, 'createBrowserFfmpegRunner options');
   const { ffmpeg } = options;
-  const defaults = options.defaults ?? {};
-  let loadPromise: Promise<void> | undefined;
+  if (
+    ffmpeg === null ||
+    typeof ffmpeg !== 'object' ||
+    typeof ffmpeg.load !== 'function' ||
+    typeof ffmpeg.writeFile !== 'function' ||
+    typeof ffmpeg.exec !== 'function' ||
+    typeof ffmpeg.readFile !== 'function'
+  ) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      'createBrowserFfmpegRunner expects { ffmpeg } with load, writeFile, exec, and readFile.',
+    );
+  }
+  const defaults = validateRunnerDefaults(options.defaults);
+
+  let tail: Promise<void> = Promise.resolve();
+  let loaded = ffmpeg.loaded === true;
+  let loadGeneration = 0;
+
+  async function acquireTurn(signal: AbortSignal): Promise<() => void> {
+    throwIfAbortedWithContext(signal);
+    let release!: () => void;
+    const nextTurn = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const prevTurn = tail;
+    tail = nextTurn;
+
+    let acquired = false;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = (): void => {
+          try {
+            abortErrorFromSignal(signal);
+          } catch (error) {
+            reject(error);
+          }
+        };
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+        prevTurn.then(() => {
+          signal.removeEventListener('abort', onAbort);
+          if (signal.aborted) {
+            onAbort();
+          } else {
+            acquired = true;
+            resolve();
+          }
+        });
+      });
+      return release;
+    } catch (error) {
+      // Wait for the previous holder before advancing the chain so subsequent
+      // queued runs never overlap with the still-active run.
+      if (!acquired) {
+        prevTurn.then(release);
+      }
+      throw error;
+    }
+  }
+
+  function invalidateAndTerminate(): void {
+    loaded = false;
+    loadGeneration++;
+    try {
+      ffmpeg.terminate?.();
+    } catch {
+      // Already gone.
+    }
+  }
 
   return {
     async run(runOptions: FfmpegRunOptions): Promise<Uint8Array> {
-      throwIfAborted(runOptions.signal);
-      const inputExt = validateExt(runOptions.inputExt, 'inputExt');
-      const outputExt = validateExt(
-        runOptions.plan.outputExt ?? runOptions.outputExt ?? inputExt,
-        'outputExt',
+      const prepared = validateAndPrepareRun(
+        runOptions,
+        defaults,
+        DEFAULT_MAX_INPUT_BYTES,
+        DEFAULT_MAX_OUTPUT_BYTES,
       );
-
-      const maxInputBytes =
-        runOptions.limits?.maxInputBytes ?? defaults.maxInputBytes ?? DEFAULT_MAX_INPUT_BYTES;
-      const maxOutputBytes =
-        runOptions.limits?.maxOutputBytes ?? defaults.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
-      const timeoutMs = runOptions.timeoutMs ?? defaults.timeoutMs;
+      const { inputExt, outputExt, maxInputBytes, maxOutputBytes, timeoutMs, planArgs } = prepared;
 
       const ctx = createAbortContext({ signal: runOptions.signal, timeoutMs });
-      const input = await toUint8Array(runOptions.input, {
-        maxBytes: maxInputBytes,
-        signal: ctx.signal,
-      });
-
-      const inputName = randomName('input', inputExt);
-      const outputName = randomName('output', outputExt);
-
-      const onAbort = (): void => {
-        // terminate() is the only reliable interrupt for an in-flight WASM
-        // transcode; it rejects the exec and destroys the instance.
-        try {
-          ffmpeg.terminate?.();
-        } catch {
-          // Already gone.
-        }
-      };
-      ctx.signal.addEventListener('abort', onAbort, { once: true });
-
       try {
-        throwIfAbortedWithContext(ctx.signal);
-        loadPromise ??= ffmpeg.load(options.loadConfig);
-        await loadPromise;
-        throwIfAbortedWithContext(ctx.signal);
+        const input = await toUint8Array(runOptions.input, {
+          maxBytes: maxInputBytes,
+          signal: ctx.signal,
+        });
 
-        await ffmpeg.writeFile(inputName, input);
-        throwIfAbortedWithContext(ctx.signal);
+        const release = await acquireTurn(ctx.signal);
+        const inputName = randomName('input', inputExt);
+        let outputName = randomName('output', outputExt);
+        if (outputName === inputName) {
+          outputName = randomName('output2', outputExt);
+        }
 
-        const args = runOptions.plan.args.map((arg) =>
-          arg === '%input%' ? inputName : arg === '%output%' ? outputName : arg,
-        );
-        let execError: unknown;
+        let progressActive = false;
+        let progressListener: ((event: FfmpegProgressEvent) => void) | undefined;
+        let terminatedInRun = false;
+
+        const onAbort = (): void => {
+          // terminate() is the only reliable interrupt for an in-flight WASM
+          // transcode; reset load state so the next run reloads cleanly.
+          terminatedInRun = true;
+          invalidateAndTerminate();
+        };
+        ctx.signal.addEventListener('abort', onAbort, { once: true });
+
         try {
-          await ffmpeg.exec(args);
-        } catch (error) {
-          execError = error;
-        }
-        throwIfAbortedWithContext(ctx.signal);
-        if (execError !== undefined) {
-          throw new ToolkitError('PROCESSING_FAILED', `FFmpeg exec failed: ${String(execError)}.`, {
-            cause: execError,
-          });
-        }
+          throwIfAbortedWithContext(ctx.signal);
 
-        const data = await ffmpeg.readFile(outputName);
-        const bytes =
-          typeof data === 'string'
-            ? new TextEncoder().encode(data)
-            : data instanceof Uint8Array
-              ? data
-              : new Uint8Array(data as ArrayBufferLike);
-        if (bytes.byteLength > maxOutputBytes) {
-          throw new ToolkitError(
-            'LIMIT_EXCEEDED',
-            `Output of ${bytes.byteLength} bytes exceeds the limit of ${maxOutputBytes} bytes.`,
-            { details: { size: bytes.byteLength, maxOutputBytes } },
-          );
-        }
-        throwIfAbortedWithContext(ctx.signal);
-        return bytes;
-      } finally {
-        ctx.signal.removeEventListener('abort', onAbort);
-        ctx.cleanup();
-        // Best-effort cleanup of the engine's virtual FS.
-        for (const name of [inputName, outputName]) {
+          if (!loaded || ffmpeg.loaded === false) {
+            const gen = loadGeneration;
+            let loadErr: unknown;
+            try {
+              await raceWithAbort(
+                Promise.resolve().then(() => ffmpeg.load(options.loadConfig)),
+                ctx.signal,
+              );
+            } catch (error) {
+              loadErr = error;
+            }
+            throwIfAbortedWithContext(ctx.signal);
+            if (loadErr !== undefined) {
+              loaded = false;
+              throw new ToolkitError(
+                'PROCESSING_FAILED',
+                `FFmpeg load failed: ${errorDetail(loadErr)}.`,
+                { cause: loadErr },
+              );
+            }
+            if (gen === loadGeneration) {
+              loaded = ffmpeg.loaded !== false;
+            }
+          }
+
+          await deleteVirtualFile(ffmpeg, inputName, ctx.signal, true);
+          await deleteVirtualFile(ffmpeg, outputName, ctx.signal, true);
+          throwIfAbortedWithContext(ctx.signal);
+
+          let writeErr: unknown;
           try {
-            ffmpeg.deleteFile?.(name);
-          } catch {
-            // A dead engine cannot clean up; nothing to do.
+            await raceWithAbort(
+              Promise.resolve().then(() => ffmpeg.writeFile(inputName, input)),
+              ctx.signal,
+            );
+          } catch (error) {
+            writeErr = error;
+          }
+          throwIfAbortedWithContext(ctx.signal);
+          if (writeErr !== undefined) {
+            throw new ToolkitError(
+              'PROCESSING_FAILED',
+              `FFmpeg writeFile failed: ${errorDetail(writeErr)}.`,
+              { cause: writeErr },
+            );
+          }
+
+          // Delete outputName right before exec so an exec returning 0 without
+          // writing cannot surface stale bytes.
+          await deleteVirtualFile(ffmpeg, outputName, ctx.signal, true);
+          throwIfAbortedWithContext(ctx.signal);
+
+          if (runOptions.onProgress !== undefined && typeof ffmpeg.on === 'function') {
+            const onProgress = runOptions.onProgress;
+            progressActive = true;
+            progressListener = (event: FfmpegProgressEvent): void => {
+              if (!progressActive || event === null || typeof event !== 'object') return;
+              const ratio =
+                typeof event.progress === 'number' && Number.isFinite(event.progress)
+                  ? Math.min(1, Math.max(0, event.progress))
+                  : undefined;
+              const completed =
+                typeof event.time === 'number' && Number.isFinite(event.time) && event.time >= 0
+                  ? event.time / 1_000_000
+                  : undefined;
+              if (ratio === undefined && completed === undefined) return;
+              try {
+                onProgress({
+                  phase: 'process',
+                  ...(ratio !== undefined ? { ratio } : {}),
+                  ...(completed !== undefined ? { completed } : {}),
+                });
+              } catch {
+                // Progress is advisory.
+              }
+            };
+            try {
+              ffmpeg.on('progress', progressListener);
+            } catch {
+              progressActive = false;
+              progressListener = undefined;
+            }
+          }
+
+          const args = substitutePlanArgs(planArgs, inputName, outputName, maxOutputBytes);
+          let exitCode: unknown;
+          let execErr: unknown;
+          try {
+            exitCode = await raceWithAbort(
+              Promise.resolve().then(() => ffmpeg.exec(args)),
+              ctx.signal,
+            );
+          } catch (error) {
+            execErr = error;
+          }
+          throwIfAbortedWithContext(ctx.signal);
+          if (execErr !== undefined) {
+            if (isToolkitError(execErr)) throw execErr;
+            throw new ToolkitError(
+              'PROCESSING_FAILED',
+              `FFmpeg exec failed: ${errorDetail(execErr)}.`,
+              { cause: execErr },
+            );
+          }
+          if (typeof exitCode !== 'number' || !Number.isInteger(exitCode) || exitCode !== 0) {
+            throw new ToolkitError(
+              'PROCESSING_FAILED',
+              `FFmpeg exited with code ${String(exitCode)}.`,
+              { details: { exitCode } },
+            );
+          }
+
+          let rawOutput: unknown;
+          let readErr: unknown;
+          try {
+            rawOutput = await raceWithAbort(
+              Promise.resolve().then(() => ffmpeg.readFile(outputName)),
+              ctx.signal,
+            );
+          } catch (error) {
+            readErr = error;
+          }
+          throwIfAbortedWithContext(ctx.signal);
+          if (readErr !== undefined) {
+            if (isToolkitError(readErr)) throw readErr;
+            throw new ToolkitError(
+              'PROCESSING_FAILED',
+              `FFmpeg readFile failed: ${errorDetail(readErr)}.`,
+              { cause: readErr },
+            );
+          }
+
+          const bytes = normalizeReadOutput(rawOutput, maxOutputBytes);
+          if (bytes.byteLength === 0) {
+            throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
+          }
+          if (bytes.byteLength > maxOutputBytes) {
+            throw new ToolkitError(
+              'LIMIT_EXCEEDED',
+              `Output of ${bytes.byteLength} bytes exceeds the limit of ${maxOutputBytes} bytes.`,
+              { details: { size: bytes.byteLength, maxOutputBytes } },
+            );
+          }
+          throwIfAbortedWithContext(ctx.signal);
+          return bytes;
+        } finally {
+          try {
+            progressActive = false;
+            if (progressListener !== undefined) {
+              try {
+                ffmpeg.off?.('progress', progressListener);
+              } catch {
+                // Ignore listener cleanup errors on a terminated engine.
+              }
+            }
+            if (!terminatedInRun && loaded && ffmpeg.loaded !== false && !ctx.signal.aborted) {
+              await deleteVirtualFile(ffmpeg, inputName, ctx.signal, false);
+              await deleteVirtualFile(ffmpeg, outputName, ctx.signal, false);
+            }
+            ctx.signal.removeEventListener('abort', onAbort);
+          } finally {
+            release();
           }
         }
+      } finally {
+        ctx.cleanup();
       }
     },
   };
