@@ -171,6 +171,32 @@ describe('slugify — errors and limits', () => {
       ),
     ).toBe('LIMIT_EXCEEDED');
 
+    // Separators mixing allowed and disallowed characters still trim and
+    // enforce exact output limits across separator boundaries.
+    expect(slugify('a a', { separator: 'a-a', limits: { maxOutputChars: 5 } })).toBe('aa-aa');
+    expect(codeOf(() => slugify('a a', { separator: 'a-a', limits: { maxOutputChars: 4 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(slugify('a!b', { separator: 'a-', limits: { maxOutputChars: 4 } })).toBe('aa-b');
+    expect(slugify('a ', { separator: '-a', limits: { maxOutputChars: 1 } })).toBe('a');
+    expect(slugify('ab!ab!', { separator: 'ab-ab', limits: { maxOutputChars: 9 } })).toBe(
+      'abab-abab',
+    );
+
+    // Long periodic separators must not cause quadratic scanning; these stay
+    // linear and return exact trimmed outputs with tight output budgets.
+    const longCases: Array<[string, string, string]> = [
+      [`b${'a!'.repeat(20_000)}`, 'a'.repeat(20_000), 'b'],
+      [`x${'ab!'.repeat(10_000)}`, 'ab'.repeat(10_000), 'x'],
+      ['a'.repeat(50_000), 'a'.repeat(50_000), ''],
+      ['a!'.repeat(20_000), 'a'.repeat(20_000), ''],
+    ];
+    for (const [text, separator, expected] of longCases) {
+      const start = performance.now();
+      expect(slugify(text, { separator, limits: { maxOutputChars: 10 } })).toBe(expected);
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+
     // High-expansion NFKD runs (ligatures like U+FDFA / U+FB03) chunk cleanly and abort near limit.
     let caughtNfkd: { code?: string; details?: Record<string, unknown> } | undefined;
     try {

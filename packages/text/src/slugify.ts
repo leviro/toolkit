@@ -161,13 +161,17 @@ function buildRotationStates(pattern: string, prefix: Int32Array): Int32Array {
   return states;
 }
 
-function isPatternPeriod(pattern: string, period: number): boolean {
-  if (period === 0) return true;
+function buildBorderFlags(pattern: string, prefix: Int32Array): Uint8Array {
   const m = pattern.length;
-  for (let i = 0; i < m; i++) {
-    if (pattern.charAt(i) !== pattern.charAt((i + period) % m)) return false;
+  const flags = new Uint8Array(m + 1);
+  flags[0] = 1;
+  flags[m] = 1;
+  let border = prefix[m - 1] ?? 0;
+  while (border > 0) {
+    flags[border] = 1;
+    border = prefix[border - 1] ?? 0;
   }
-  return true;
+  return flags;
 }
 
 export function slugify(text: string, options?: SlugifyOptions): string {
@@ -193,6 +197,9 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   const rotationState = sepHasAllowed
     ? buildRotationStates(separator, prefixTable)
     : new Int32Array(0);
+  const borderFlags = sepHasAllowed ? buildBorderFlags(separator, prefixTable) : new Uint8Array(0);
+  const rawPeriod = sepLen - (prefixTable[sepLen - 1] ?? 0);
+  const minPeriod = sepHasAllowed && sepLen % rawPeriod === 0 ? rawPeriod : sepLen;
   const chunks: string[] = [];
   let outChars = 0;
   let inRun = false;
@@ -201,14 +208,14 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   // State for `sepHasAllowed`: leading separator runs are trimmed
   // incrementally before any output is charged. Once the leading trim has
   // diverged, the body keeps the longest suffix of the raw output that is a
-  // prefix of `separator` repeated (compressed as a copy count + proper
-  // prefix) so final trailing trimming can remove exact `separator` repeats,
+  // prefix of `separator` repeated (compressed as a copy count + prefix
+  // length) so final trailing trimming can remove exact `separator` repeats,
   // including periodic overlaps, without ever committing a suffix that may
   // still be trimmed. Unbounded amplification still aborts before allocation.
   let startedBody = false;
-  let leadingBuf = '';
+  let leadingLen = 0;
   let heldCopies = 0;
-  let heldTail = '';
+  let heldTailLen = 0;
 
   const commitStr = (str: string): void => {
     if (str.length === 0) return;
@@ -246,28 +253,27 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   };
 
   const pushBodyUnit = (ch: string): void => {
-    const tailLen = heldTail.length;
-    if (ch === separator.charAt(tailLen)) {
-      if (tailLen === sepLen - 1) {
+    if (ch === separator.charAt(heldTailLen)) {
+      if (heldTailLen === sepLen - 1) {
         heldCopies++;
-        heldTail = '';
+        heldTailLen = 0;
       } else {
-        heldTail += ch;
+        heldTailLen++;
       }
       return;
     }
 
-    const heldLength = heldCopies * sepLen + tailLen;
+    const heldLength = heldCopies * sepLen + heldTailLen;
     let matched = 0;
     if (heldCopies === 0) {
-      let state = tailLen;
+      let state = heldTailLen;
       while (state > 0 && separator.charAt(state) !== ch) {
         state = prefixTable[state - 1] ?? 0;
       }
       if (separator.charAt(state) === ch) state++;
       matched = state;
     } else {
-      let state = rotationState[tailLen] ?? 0;
+      let state = rotationState[heldTailLen] ?? 0;
       if (state === sepLen) state = prefixTable[sepLen - 1] ?? 0;
       while (state > 0 && separator.charAt(state) !== ch) {
         state = prefixTable[state - 1] ?? 0;
@@ -279,7 +285,7 @@ export function slugify(text: string, options?: SlugifyOptions): string {
     if (matched === 0) {
       commitHeldPrefix(heldLength);
       heldCopies = 0;
-      heldTail = '';
+      heldTailLen = 0;
       commitStr(ch);
       return;
     }
@@ -287,41 +293,54 @@ export function slugify(text: string, options?: SlugifyOptions): string {
     commitHeldPrefix(heldLength - retained);
     if (matched === sepLen) {
       heldCopies = 1;
-      heldTail = '';
+      heldTailLen = 0;
     } else {
       heldCopies = 0;
-      heldTail = separator.slice(0, matched);
+      heldTailLen = matched;
     }
   };
 
-  const pushLeadingPiece = (piece: string): void => {
-    leadingBuf += piece;
-    while (leadingBuf.startsWith(separator)) {
-      leadingBuf = leadingBuf.slice(sepLen);
-    }
-    if (leadingBuf.length > 0 && !separator.startsWith(leadingBuf)) {
-      const committedLeading = leadingBuf;
-      leadingBuf = '';
-      startedBody = true;
-      for (let j = 0; j < committedLeading.length; j++) {
-        pushBodyUnit(committedLeading.charAt(j));
+  const pushLeadingUnit = (ch: string): void => {
+    if (!startedBody) {
+      if (ch === separator.charAt(leadingLen)) {
+        leadingLen++;
+        if (leadingLen === sepLen) leadingLen = 0;
+        return;
       }
+      startedBody = true;
+      heldCopies = 0;
+      heldTailLen = leadingLen;
+      leadingLen = 0;
+      pushBodyUnit(ch);
+      return;
     }
+    pushBodyUnit(ch);
   };
 
   const pushAllowedPiece = (piece: string): void => {
-    if (!startedBody) {
-      pushLeadingPiece(piece);
-      return;
-    }
     for (let j = 0; j < piece.length; j++) {
-      pushBodyUnit(piece.charAt(j));
+      pushLeadingUnit(piece.charAt(j));
     }
   };
 
   const emitAllowedSeparator = (): void => {
     if (!startedBody) {
-      if (leadingBuf.length > 0) pushLeadingPiece(separator);
+      // Feeding a full separator from a pending leading prefix keeps the
+      // leading state unchanged without divergence when both the pending
+      // prefix and its complement are borders of the separator.
+      if (
+        leadingLen === 0 ||
+        (borderFlags[leadingLen] === 1 && borderFlags[sepLen - leadingLen] === 1)
+      ) {
+        return;
+      }
+      for (let j = 0; j < sepLen; j++) {
+        pushLeadingUnit(separator.charAt(j));
+      }
+      return;
+    }
+    if (heldTailLen % minPeriod === 0) {
+      heldCopies++;
       return;
     }
     for (let j = 0; j < sepLen; j++) {
@@ -372,14 +391,12 @@ export function slugify(text: string, options?: SlugifyOptions): string {
 
   if (sepHasAllowed) {
     if (!startedBody) {
-      if (leadingBuf.length > 0) commitStr(leadingBuf);
+      if (leadingLen > 0) commitStr(separator.slice(0, leadingLen));
     } else {
-      const heldLength = heldCopies * sepLen + heldTail.length;
+      const heldLength = heldCopies * sepLen + heldTailLen;
       if (heldLength > 0) {
-        const remainder = heldTail.length;
-        if (remainder === 0 || isPatternPeriod(separator, remainder)) {
-          const removable = Math.floor(heldLength / sepLen);
-          commitHeldPrefix(heldLength - removable * sepLen);
+        if (heldTailLen % minPeriod === 0) {
+          commitHeldPrefix(heldTailLen);
         } else {
           commitHeldPrefix(heldLength);
         }

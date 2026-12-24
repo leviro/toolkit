@@ -7,7 +7,9 @@
  *   is 1 month 0 days; Jan 31 → Mar 1 is 1 month 1 day; Mar 31 → Apr 30 is 1
  *   month 0 days; Feb 29 → Feb 28 in a common year is 1 year 0 days).
  * - Date-only `YYYY-MM-DD` strings are validated as Gregorian dates and
- *   parsed in the local calendar (never shifted by UTC midnight).
+ *   parsed as pure calendar tuples (never through local wall-clock midnight),
+ *   so host timezone, DST, and skipped-calendar-day transitions cannot shift
+ *   them.
  * - `totalDays` and `daysUntilNextBirthday` count whole calendar days, so
  *   23h/25h DST transitions never introduce off-by-one errors.
  */
