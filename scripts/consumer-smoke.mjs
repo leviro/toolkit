@@ -801,7 +801,7 @@ export async function runBrowserChecks(pngBytes) {
   if (parseCsv('a\\n1')[0].a !== '1' || parseYaml('a: 1').a !== 1 || parseXml('<r>1</r>').r !== 1) throw new Error('data subpaths failed');
   if (!(await imageToDataUri(pngBytes)).startsWith('data:image/png;base64,')) throw new Error('dataUri failed');
   if (computeResize({ width: 100, height: 50 }, { width: 50, mode: 'fit' }).width !== 50) throw new Error('computeResize failed');
-  const mockDom = makeBrowserImageDom(4, 3);
+  const mockDom = makeBrowserImageDom(8, 6);
   if (!((await resizeImage(pngBytes, { width: 2 }, { dom: mockDom.dom })) instanceof Uint8Array)) throw new Error('resizeImage failed');
   const outPdf = await imagesToPdf([pngBytes]);
   if ((await inspectPdf(outPdf)).pageCount !== 1) throw new Error('imagesToPdf failed');

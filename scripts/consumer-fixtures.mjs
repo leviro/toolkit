@@ -215,7 +215,7 @@ export function loadRepoFixtures(rootDir) {
  * without requiring a browser DOM or WASM binary.
  */
 export const CONSUMER_MOCK_HELPERS = `
-function makeBrowserImageDom(width = 8, height = 6, encodedBytes = new Uint8Array([9, 8, 7, 6, 5])) {
+function makeBrowserImageDom(width = 8, height = 6, encodedBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
   const canvases = [];
   return {
     canvases,
@@ -240,7 +240,12 @@ function makeBrowserImageDom(width = 8, height = 6, encodedBytes = new Uint8Arra
           getContext: () => ctx,
           toBlob(cb, type, quality) {
             rec.blobArgs = [type, quality];
-            cb(new Blob([encodedBytes]));
+            const body = type === 'image/jpeg'
+              ? new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0])
+              : type === 'image/webp'
+                ? new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+                : encodedBytes;
+            cb(new Blob([body], { type: type || 'image/png' }));
           },
         };
       },

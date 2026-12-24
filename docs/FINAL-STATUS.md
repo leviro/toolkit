@@ -128,7 +128,7 @@ pnpm install --frozen-lockfile
 pnpm build && pnpm typecheck
 pnpm test:report
 pnpm lint
-pnpm licenses && node --test scripts/license-check.test.mjs
+node scripts/license-check.mjs && node --test scripts/license-check.test.mjs
 pnpm test:manifest && pnpm sbom:check
 pnpm test:consumer && pnpm test:browser && pnpm test:pack
 pnpm test:compliance && pnpm test:sea && pnpm test:rehearsal
