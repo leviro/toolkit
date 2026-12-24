@@ -1,34 +1,34 @@
 # Final status — Leviro Toolkit
 
 Snapshot of what exists, what was verified, and what is deliberately not
-claimed. Every number below was measured on `main` at merge commit
-`3563d30` (2026-12-23); re-run the named commands to reproduce.
+claimed. Every number below was measured on the `feat/pdf-0.2.0` branch
+(PR #11, 2026-12-24, based on `main` at `e97b8e4`); re-run the named commands
+to reproduce.
 
 ## Packages on main
 
 9 publishable packages, workspace `@leviro/*`, dual ESM+CJS + `.d.ts`,
 granular subpath exports:
 
-| Package             | Version | Tests (pass/skip) | Runtime deps                   | Optional peers        |
-| ------------------- | ------- | ----------------- | ------------------------------ | --------------------- |
-| `toolkit-core`      | 0.1.0   | 91                | **none**                       | —                     |
-| `toolkit-text`      | 0.2.0   | 282               | core                           | markdown/html peers   |
-| `toolkit-data`      | 0.1.0   | 166               | core, js-yaml, fast-xml-parser | —                     |
-| `toolkit-pdf`       | 0.1.0   | 84                | core (pdf-lib inlined)         | `pdfjs-dist` (0.2.0*) |
-| `toolkit-documents` | 0.1.0   | 26                | core (fflate, pdf-lib)         | —                     |
-| `toolkit-audio`     | 0.1.0   | 21                | core                           | —                     |
-| `toolkit-video`     | 0.1.0   | 40                | core                           | `@ffmpeg/ffmpeg`      |
-| `toolkit-utils`     | 0.1.0   | 159               | core                           | `qrcode`, `adhan`     |
-| `toolkit-image`     | 0.1.0   | 123 + 1 skipped   | core                           | `sharp` (Node only)   |
-| **Total**           |         | **992 + 1 skip**  |                                |                       |
-
-\* pdf 0.2.0 (`/browser-render`, `/text-extract`, bounded images-to-PDF) is
-in progress on its own branch; not yet on main.
+| Package             | Version | Tests (pass/skip) | Runtime deps                   | Optional peers      |
+| ------------------- | ------- | ----------------- | ------------------------------ | ------------------- |
+| `toolkit-core`      | 0.1.0   | 91                | **none**                       | —                   |
+| `toolkit-text`      | 0.2.0   | 282               | core                           | markdown/html peers |
+| `toolkit-data`      | 0.1.0   | 166               | core, js-yaml, fast-xml-parser | —                   |
+| `toolkit-pdf`       | 0.2.0   | 188               | core, image (pdf-lib inlined)  | `pdfjs-dist`        |
+| `toolkit-documents` | 0.1.0   | 26                | core (fflate, pdf-lib)         | —                   |
+| `toolkit-audio`     | 0.1.0   | 21                | core                           | —                   |
+| `toolkit-video`     | 0.1.0   | 40                | core                           | `@ffmpeg/ffmpeg`    |
+| `toolkit-utils`     | 0.1.0   | 159               | core                           | `qrcode`, `adhan`   |
+| `toolkit-image`     | 0.1.0   | 123 + 1 skipped   | core                           | `sharp` (Node only) |
+| **Total**           |         | **1096 + 1 skip** |                                |                     |
 
 Merged in order (PR → merge commit): #1 `8f48eaf` core hardening ·
 #2 `edfa519` data + compliance · #3 `82b5c06` pdf · #4 `e184c0c` documents ·
 #5 `849ab66` audio+video · #6 `004111f` text 0.2.0 · #7 `23b9164` image ·
-#8 `e6ab790` utils · #9 `3563d30` neutral provenance narrative.
+#8 `e6ab790` utils · #9 `3563d30` neutral provenance narrative · #10 `e97b8e4`
+docs/status; PR #11 adds `toolkit-pdf` 0.2.0 (bounded images-to-PDF, optional
+`pdfjs-dist` peer subpaths `/browser-render` + `/text-extract`, `/manifest`).
 
 ## Verification state at that commit
 
@@ -36,15 +36,18 @@ All gates green locally and in CI (`.github/workflows/ci.yml`, Node 20/22/24
 matrix legs, plus CodeQL `javascript-typescript` and `actions`):
 
 - `pnpm build` + `pnpm typecheck` — clean.
-- Unit + adversarial suites: **992 passed, 1 skipped** (see "Skipped" below).
+- Unit + adversarial suites: **1096 passed, 1 skipped** (see "Skipped" below).
 - `pnpm lint` — 0 errors, 0 warnings (repo baseline: informational only).
-- Size budgets (`size-limit`) — enforced per entry; pdf root ≤ 185 kB,
-  core ≤ 5 kB, documents root ≤ 535 kB, etc.
-- License gate — PASS: 206 packages audited, coverage verified for all 10
+- Size budgets (`size-limit`) — enforced per entry; pdf root ≤ 190 kB
+  (measured 188.9 kB; raised from 185 kB for 0.2.0 image/assembly code),
+  `/browser-render` ≤ 8 kB (4.66 kB), `/text-extract` ≤ 8 kB (3.82 kB),
+  `/manifest` ≤ 4 kB (1.35 kB), core ≤ 5 kB, documents root ≤ 535 kB, etc.
+- License gate — PASS: 209 packages audited, coverage verified for all 10
   workspace importers. No LGPL/AGPL/copyleft runtime material in any default
   entry; `sharp` stays optional-peer-only (its LGPL libvips closure fails the
-  gate, and the gate was not weakened).
-- SBOM — `node scripts/sbom.mjs --check`: 220 components match the lockfile.
+  gate, and the gate was not weakened); `pdfjs-dist` (Apache-2.0) is an
+  optional peer + devDependency, never bundled or installed by default.
+- SBOM — `node scripts/sbom.mjs --check`: 223 components match the lockfile.
 - Consumer smoke — packed tarballs installed into isolated projects: Node
   ESM, Node CJS, esbuild single-file CJS (SEA simulation): PASS.
 - Browser smoke — core suite in headless Chromium: 19 checks PASS.
@@ -85,8 +88,15 @@ matrix in parallel and has been green on every merge.
 
 ## Known limitations (honest list)
 
-- `toolkit-pdf` 0.1.0 has no rendering or text extraction (page geometry and
-  metadata only); 0.2.0 adds both behind optional `pdfjs-dist` peers.
+- `toolkit-pdf` 0.2.0 adds `/browser-render` and `/text-extract` only behind
+  the optional `pdfjs-dist` peer (lazy-loaded, never bundled; missing peer →
+  typed `ENGINE_MISSING`). Rendering needs a caller-supplied canvas (DOM-free
+  root entry); text extraction is content-stream order, not layout reading
+  order, and is not OCR. PDF.js may process owner-password-only encrypted PDFs
+  (empty user password); password-protected inputs map to `ENCRYPTED_INPUT`.
+  `jpegForPdf` / conversion paths need an injected engine or optional `sharp`
+  peer for non-JPEG / transformed inputs; PNG fast paths do not strip metadata.
+  Package root size budget was genuinely raised 185 → 190 kB for 0.2.0.
 - `toolkit-documents` ships **no font assets** — Unicode PDFs require
   caller-provided TTF bytes; standard-WinAnsi documents stay Helvetica.
 - `toolkit-audio`/`video` ship argument builders only; execution engines are

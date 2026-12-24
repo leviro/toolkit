@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T21:29:27.443Z",
+    "timestamp": "2026-12-23T23:17:42.669Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "e6e67eaef7a1b84fa00c118e140217d3d311a6f60e483251f2e9374555e858e5"
+        "value": "0671d29dc4a65f43f96cc684e443b7d6b2b6ccedf193803b02fd7cd8fa88c777"
       },
       {
         "name": "leviro:workspace",
@@ -801,6 +801,54 @@
         {
           "license": {
             "id": "(BSD-2-Clause AND MIT)"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@napi-rs/canvas@1.2.1",
+      "name": "@napi-rs/canvas",
+      "version": "1.2.1",
+      "purl": "pkg:npm/@napi-rs/canvas@1.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@napi-rs/canvas-linux-x64-gnu@1.2.1",
+      "name": "@napi-rs/canvas-linux-x64-gnu",
+      "version": "1.2.1",
+      "purl": "pkg:npm/@napi-rs/canvas-linux-x64-gnu@1.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
           }
         }
       ],
@@ -3688,6 +3736,30 @@
         {
           "name": "leviro:classification",
           "value": "runtime"
+        },
+        {
+          "name": "leviro:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pdfjs-dist@6.5.438",
+      "name": "pdfjs-dist",
+      "version": "6.5.438",
+      "purl": "pkg:npm/pdfjs-dist@6.5.438",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "leviro:classification",
+          "value": "development"
         },
         {
           "name": "leviro:direct",

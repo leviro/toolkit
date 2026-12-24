@@ -1,0 +1,4 @@
+{
+  "main": "../dist/browser-render.cjs",
+  "types": "../dist/browser-render.d.ts"
+}

@@ -1,9 +1,6 @@
 /**
  * Resource budgets for the PDF operations.
  *
- * The defaults are conservative service-upload-style budgets (60 MB per
- * file, 100 MB total, 300 files) — with a typed error instead of a 413.
- *
  * What these budgets CAN and CANNOT bound, stated plainly:
  *
  * - `maxFileBytes`/`maxTotalBytes` are enforced BEFORE any parsing, on the
@@ -11,37 +8,42 @@
  *   whole document in memory, and no input cap below that can stop an
  *   amplifying structure inside a file that fits under it.
  * - `maxPages` is checked as soon as a document is parsed and BEFORE any
- *   pages are copied, so a merge cannot materialise more than the budget.
- * - `maxOutputBytes` is checked AFTER `save()` — the output has already been
- *   allocated by then. It bounds what is RETURNED, not what is allocated.
- *
- * True incremental allocation accounting inside pdf-lib's parser is not
- * possible from the outside; the input cap plus honest documentation is the
- * technically feasible bound (see README "Limits and honesty").
+ *   pages are copied or rendered, so operations cannot materialise more than
+ *   the budget.
+ * - `maxPixels` bounds declared and rendered image pixel counts (`width * height`)
+ *   BEFORE pixel buffers or canvases are allocated.
+ * - `maxOutputBytes` is checked AFTER `save()` / encoding — the output has
+ *   already been allocated by then. It bounds what is RETURNED, not what is
+ *   allocated.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 
 export interface PdfLimits {
   /** Per-input-file byte cap, checked before parsing. */
   maxFileBytes: number;
-  /** Total byte cap across all inputs of a merge, checked before parsing. */
+  /** Total byte cap across all inputs of a multi-file operation, checked before parsing. */
   maxTotalBytes: number;
-  /** Maximum number of input documents (merge). */
+  /** Maximum number of input files (merge / imagesToPdf). */
   maxFiles: number;
-  /** Maximum pages in any single document or merge output. */
+  /** Maximum pages in any single document or multi-page output. */
   maxPages: number;
-  /** Maximum size of the returned document, checked after save. */
+  /** Maximum pixel count (`width * height`) for decoded or rendered page/image rasters. */
+  maxPixels: number;
+  /** Maximum size of a single returned artifact, checked after encoding/save. */
   maxOutputBytes: number;
   /**
-   * Cumulative output cap for a CHUNKED split: after each part is
-   * serialized, the running sum of all part sizes is checked against this
-   * budget BEFORE the part is retained. `maxOutputBytes` remains the
-   * per-part limit. Like `maxOutputBytes`, the check runs AFTER the part's
-   * serialization allocated it — serialization is atomic and cannot be
-   * interrupted, so the transient peak is "budget + one in-flight part"
-   * (see README "Limits and honesty").
+   * Cumulative output cap for multi-part operations (chunked split, multi-page
+   * rasterization): after each part is serialized, the running sum of all part
+   * sizes is checked against this budget BEFORE the part is retained.
+   * `maxOutputBytes` remains the per-part limit.
    */
   maxTotalOutputBytes: number;
+  /**
+   * Maximum characters of extracted text (`/text-extract`). Bounds text-layer
+   * expansion from a small compressed PDF; checked while accumulating page
+   * text, before the combined string is built.
+   */
+  maxTextChars: number;
 }
 
 export const DEFAULT_PDF_LIMITS: PdfLimits = {
@@ -49,23 +51,45 @@ export const DEFAULT_PDF_LIMITS: PdfLimits = {
   maxTotalBytes: 100 * 1024 * 1024,
   maxFiles: 300,
   maxPages: 10_000,
+  maxPixels: 40_000_000,
   maxOutputBytes: 200 * 1024 * 1024,
-  // Two per-part budgets: one input file (the split's cap) re-serialised
-  // chunk-wise cannot legitimately need more, while leaving room for
-  // per-part re-serialization overhead. Generous by design — it is a
-  // backstop against runaway aggregate output, not a tight cap.
+  // Two per-part budgets: one input file re-serialised chunk-wise cannot
+  // legitimately need more, while leaving room for per-part overhead.
   maxTotalOutputBytes: 400 * 1024 * 1024,
+  // Generous plain-text ceiling (~2M characters, roughly a 500-page book)
+  // while still bounding a crafted text layer's expansion.
+  maxTextChars: 2_000_000,
 };
 
 const LIMIT_KEYS = Object.keys(DEFAULT_PDF_LIMITS) as Array<keyof PdfLimits>;
+
+/**
+ * Validate an optional positive safe integer parameter, returning `fallback`
+ * when `value` is `undefined`. Fails closed with `INVALID_INPUT` on
+ * fractional, unsafe (`>= 2^53`), non-finite, zero, or negative numbers.
+ */
+export function resolvePositiveSafeInt(
+  value: number | undefined,
+  fallback: number,
+  name: string,
+): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `${name} must be a positive safe integer, got ${String(value)}.`,
+      { details: { [name]: value } },
+    );
+  }
+  return value;
+}
 
 /**
  * Validate a partial limit set into a complete one. Fail-closed on junk:
  * every limit must be a POSITIVE SAFE INTEGER — fractional, unsafe
  * (>= 2^53), Infinity, NaN, zero and negative values are all
  * `INVALID_INPUT`. Every PDF operation resolves its limits through this
- * function, so the rule applies uniformly (acceptance fix: the previous
- * "positive finite number" rule admitted fractions and unsafe integers).
+ * function, so the rule applies uniformly.
  */
 export function resolveLimits(partial?: Partial<PdfLimits>): PdfLimits {
   const resolved: PdfLimits = { ...DEFAULT_PDF_LIMITS };
@@ -73,14 +97,7 @@ export function resolveLimits(partial?: Partial<PdfLimits>): PdfLimits {
   for (const key of LIMIT_KEYS) {
     const value = partial[key];
     if (value === undefined) continue;
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
-      throw new ToolkitError(
-        'INVALID_INPUT',
-        `${key} must be a positive safe integer, got ${String(value)}.`,
-        { details: { [key]: value } },
-      );
-    }
-    resolved[key] = value;
+    resolved[key] = resolvePositiveSafeInt(value, resolved[key], key);
   }
   return resolved;
 }

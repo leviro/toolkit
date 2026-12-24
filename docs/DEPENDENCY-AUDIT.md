@@ -53,13 +53,13 @@ comment). `pnpm audit --audit-level=high` clean (2026-12-23).
 Five packages, all license files read from the installed versions (2026-12-23).
 Engine selection, measured and evidence-based:
 
-| Candidate        | Version | License      | Verdict                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------------- | ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **pdf-lib**      | 1.17.1  | MIT          | **Adopted.** Pure JS (no native/WASM), Browser+Node, works offline. Merge/split/organize/inspect all map to its API. 1.17.1 is the latest release (maintenance-stale since 2022 but stable, no open high advisories per `pnpm audit`, and the API surface the toolkit uses is frozen). ~179 kB gzip inlined — the honest cost of a real PDF engine.                       |
-| mupdf (npm/WASM) | 1.28.x  | **AGPL-3.0** | **Rejected — license.** Copyleft is hard-prohibited (`LICENSE-POLICY` §2, license gate `BANNED` list). Also multi-MB WASM and native-binding distribution. Not "unmaintained" — simply not distributable under this policy.                                                                                                                                               |
-| pdfjs-dist       | 6.x     | Apache-2.0   | **Rejected — capability.** A renderer/parser: no merge, no page copying, no document writing. Would need a write engine next to it (two engines, bigger bundle) and still could not do organize/merge. 37 MB unpacked. Kept out; it is used only for canvas PREVIEW rendering, which the toolkit deliberately does not do (rasterizing is a downstream/pipeline concern). |
-| pdfkit           | —       | MIT          | **Rejected — capability.** Write-only document builder; cannot read/merge/split existing PDFs.                                                                                                                                                                                                                                                                            |
-| hand-rolled      | —       | —            | **Rejected — correctness.** PDF is a container standard with xref tables, object streams, encryption, font embedding; the DEPENDENCY-POLICY "genuine complexity" clause says use the maintained library. A from-scratch parser is a security surface, not a feature.                                                                                                      |
+| Candidate        | Version | License      | Verdict                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pdf-lib**      | 1.17.1  | MIT          | **Adopted** for reading/writing. Pure JS (no native/WASM), Browser+Node, works offline. Merge/split/organize/inspect all map to its API. 1.17.1 is the latest release (maintenance-stale since 2022 but stable, no open high advisories per `pnpm audit`, and the API surface the toolkit uses is frozen). ~179 kB gzip inlined in 0.1.0 (188.9 kB with 0.2.0 image/assembly code) — the honest cost of a real PDF engine. |
+| mupdf (npm/WASM) | 1.28.x  | **AGPL-3.0** | **Rejected — license.** Copyleft is hard-prohibited (`LICENSE-POLICY` §2, license gate `BANNED` list). Also multi-MB WASM and native-binding distribution. Not "unmaintained" — simply not distributable under this policy.                                                                                                                                                                                                |
+| pdfjs-dist       | 6.x     | Apache-2.0   | **Adopted as an optional peer for `/browser-render` and `/text-extract` only** (0.2.0). A renderer/parser: no merge, no page copying, no document writing — so pdf-lib remains the write engine, and pdfjs-dist is lazy-loaded only when those opt-in subpaths are used. 37 MB unpacked, never bundled in any entry; missing peer → typed `ENGINE_MISSING`.                                                                |
+| pdfkit           | —       | MIT          | **Rejected — capability.** Write-only document builder; cannot read/merge/split existing PDFs.                                                                                                                                                                                                                                                                                                                             |
+| hand-rolled      | —       | —            | **Rejected — correctness.** PDF is a container standard with xref tables, object streams, encryption, font embedding; the DEPENDENCY-POLICY "genuine complexity" clause says use the maintained library. A from-scratch parser is a security surface, not a feature.                                                                                                                                                       |
 
 | Package                   | Version | Direct/Transitive            | Classification | SPDX         | Verified license source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------- | ------- | ---------------------------- | -------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -72,6 +72,28 @@ Engine selection, measured and evidence-based:
 Security: `pnpm audit --audit-level=high` clean on the closure (2026-12-23).
 Notices ship in `packages/pdf/THIRD_PARTY_NOTICES.md` inside the published
 tarball, asserted by `scripts/pack-compliance.mjs`.
+
+### `@leviro/toolkit-pdf` 0.2.0 — workspace image dep + optional `pdfjs-dist` peer
+
+Runtime dependencies: the pdf-lib closure above plus workspace
+`@leviro/toolkit-image` (MIT, pure-JS root entry only; no third-party runtime
+deps of its own). `/browser-render` and `/text-extract` lazy-load an OPTIONAL
+peer; it is never bundled and not required for the root entry or `/manifest`:
+
+| Package           | Version | Role                                                                                                | SPDX       | Verified license source                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | ------- | --------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdfjs-dist`      | 6.5.438 | OPTIONAL peer of `/browser-render` + `/text-extract` (+ devDep for real-engine tests)               | Apache-2.0 | `packages/pdf/node_modules/pdfjs-dist/LICENSE` (full Apache License 2.0 January 2004 text); `package.json` declares `Apache-2.0`. No top-level NOTICE file ships in the installed package (verified 2026-12-24); `cmaps/`, `iccs/`, `wasm/` carry their own license files. Consumer-installed peer — not bundled/redistributed by toolkit-pdf. |
+| `@napi-rs/canvas` | 1.2.1   | OPTIONAL dependency of `pdfjs-dist` (Node canvas backend, only pulled when pdfjs-dist is installed) | MIT        | `node_modules/.pnpm/@napi-rs+canvas@1.2.1/node_modules/@napi-rs/canvas/LICENSE` — "MIT License, Copyright (c) 2020 lynweklm@gmail.com". Platform binary package `@napi-rs/canvas-linux-x64-gnu@1.2.1` declares MIT; ships `sbom.cdx.json` and the `.node` binary, no separate LICENSE file (parent LICENSE covers).                            |
+| `sharp`           | 0.35.6  | OPTIONAL peer of toolkit-image `/node-sharp` (unchanged)                                            | Apache-2.0 | See toolkit-image section below — never installed in this graph; libvips binaries are LGPL-3.0 and banned.                                                                                                                                                                                                                                     |
+
+`pnpm audit --audit-level=high` clean, license gate PASS with these packages
+in the dev/optional closure (2026-12-24); `auto-install-peers=false` keeps
+pdfjs-dist out of consumers' installs unless they opt in. The real PDF.js
+legacy build is exercised by tests in-repo; `@napi-rs/canvas` is resolved only
+from pdfjs-dist's own optional dependency for those tests, never declared by
+this repo's packages.
+
+**Status: Approved.**
 
 ### Bundled font metrics and assets audit (2026-12-23, acceptance pass)
 
@@ -90,8 +112,8 @@ asset level — inspected from the installed packages:
   `StandardFonts.*` — attributed in the tarball notices.
 - **`@pdf-lib/upng` 1.0.1 (MIT, © 2017 Photopea)** is a pure-JavaScript
   PNG encoder/decoder — **no binary assets** in the package. pdf-lib uses
-  it only when embedding PNG images; the toolkit does not embed images, but
-  the module is in pdf-lib's import closure and ships attributed.
+  it when embedding PNG images (used by 0.2.0 `imagesToPdf`), and the module
+  is in pdf-lib's import closure and ships attributed.
 - **`pako` 1.0.11** — compression JS only, no assets; dual `(MIT AND
   Zlib)` obligations reproduced in full in the shipped notices.
 - Net: the bundle carries **zero binary font/image assets**. The only
@@ -333,19 +355,21 @@ Dev-only tooling; none ships in a runtime bundle. Audited via
 `pnpm licenses list --json` (full closure, 171 packages at audit time);
 top-level tools:
 
-| Package                                       | Version     | SPDX              | Notes                         |
-| --------------------------------------------- | ----------- | ----------------- | ----------------------------- |
-| `@biomejs/biome`                              | 2.6.11      | MIT OR Apache-2.0 | Apache-2.0 elected (recorded) |
-| `typescript`                                  | 5.9.x       | Apache-2.0        |                               |
-| `vitest`                                      | 4.x         | MIT               |                               |
-| `tsup`                                        | 9.x         | MIT               |                               |
-| `esbuild`                                     | 0.28.2      | MIT               |                               |
-| `playwright`                                  | 1.66.x      | Apache-2.0        | Browser smoke tests           |
-| `publint`                                     | 0.3.x       | MIT               |                               |
-| `@arethetypeswrong/cli`                       | 0.18.6      | MIT               |                               |
-| `size-limit` / `@size-limit/preset-small-lib` | 12.x / 14.x | MIT               |                               |
-| `@changesets/cli`                             | 3.2.0       | MIT               |                               |
-| `@types/node`                                 | 26.x        | MIT               |                               |
+| Package                                       | Version     | SPDX              | Notes                                                           |
+| --------------------------------------------- | ----------- | ----------------- | --------------------------------------------------------------- |
+| `@biomejs/biome`                              | 2.6.11      | MIT OR Apache-2.0 | Apache-2.0 elected (recorded)                                   |
+| `typescript`                                  | 5.9.x       | Apache-2.0        |                                                                 |
+| `vitest`                                      | 4.x         | MIT               |                                                                 |
+| `tsup`                                        | 9.x         | MIT               |                                                                 |
+| `esbuild`                                     | 0.28.2      | MIT               |                                                                 |
+| `playwright`                                  | 1.66.x      | Apache-2.0        | Browser smoke tests                                             |
+| `publint`                                     | 0.3.x       | MIT               |                                                                 |
+| `@arethetypeswrong/cli`                       | 0.18.6      | MIT               |                                                                 |
+| `size-limit` / `@size-limit/preset-small-lib` | 12.x / 14.x | MIT               |                                                                 |
+| `@changesets/cli`                             | 3.2.0       | MIT               |                                                                 |
+| `@types/node`                                 | 26.x        | MIT               |                                                                 |
+| `pdfjs-dist`                                  | 6.5.438     | Apache-2.0        | Optional peer + devDep for real-engine pdf tests; not bundled   |
+| `@napi-rs/canvas` (platform pkgs)             | 1.2.1       | MIT               | Optional dependency of pdfjs-dist (resolved for its Node tests) |
 
 All on the allowlist. The dev closure also contains `js-yaml@3.15.3` and
 `argparse@1.0.10` (publint/attw chain) — same licenses (MIT / PSF-2.0),

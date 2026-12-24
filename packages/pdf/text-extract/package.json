@@ -1,0 +1,4 @@
+{
+  "main": "../dist/text-extract.cjs",
+  "types": "../dist/text-extract.d.ts"
+}

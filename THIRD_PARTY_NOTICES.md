@@ -199,12 +199,30 @@ TTF bytes; the Tajawal faces under `packages/documents/test/fixtures/` are
 test fixtures only (SIL OFL-1.1, `OFL.txt` beside them, excluded from the
 published tarball via the package `files` list) and are never redistributed.
 
+## Optional peers — not bundled, not installed by default
+
+- `pdfjs-dist` 6.5.438 (Apache-2.0) — optional peer of
+  `@leviro/toolkit-pdf` `/browser-render` and `/text-extract` only. Lazy
+  dynamic import, never inlined into any `dist` bundle or shipped in the
+  tarball; the installed package carries the full Apache License 2.0 text at
+  its package root (no separate top-level NOTICE file; `cmaps/`, `iccs/`,
+  `wasm/` carry their own license files). Its optional dependency
+  `@napi-rs/canvas` (MIT, Copyright (c) 2020 lynweklm@gmail.com; platform
+  binary packages declare MIT with the parent LICENSE) is likewise never
+  declared or bundled by the toolkit. A consumer who opts in installs both
+  and their license files travel with that installation.
+- `sharp` (Apache-2.0) — optional peer of `@leviro/toolkit-image`
+  `/node-sharp`; its LGPL-3.0-or-later libvips binaries are never installed
+  or bundled by any package here.
+- `qrcode` (MIT) and `adhan` (MIT) — optional peers of `@leviro/toolkit-utils`
+  `/qr` and `/prayer-times`; devDependencies for tests, never bundled.
+- `marked` (MIT) and `turndown` (MIT) — optional peers of
+  `@leviro/toolkit-text` `/markdown` and `/html-to-markdown`; never bundled.
+
 ## Future packages (recorded elections, not yet in the tree)
 
-- `@leviro/toolkit-pdf` 0.2: pdfjs-dist (Apache-2.0) optional peer for
-  browser rasterization/text extraction — Apache-2.0 NOTICE ships with it.
-- dompurify ((MPL-2.0 OR Apache-2.0), Apache-2.0 elected), sharp
-  (Apache-2.0) — optional peers, notices ship with their subpaths.
+- dompurify ((MPL-2.0 OR Apache-2.0), Apache-2.0 elected) — optional peer,
+  notices ship with its subpath.
 - exceljs was EVALUATED AND REJECTED for the documents package: its
   transitive `unzipper` dependency carries a Zip Slip advisory and it adds
   ~1.5 MB; `fflate` + a minimal OOXML reader/writer with the core
