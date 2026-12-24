@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { allowsSwappedDimensions, inspectImageDimensions } from '../src/dimensions.js';
+import {
+  allowsSwappedDimensions,
+  inspectImageDimensions,
+  readExifOrientation,
+} from '../src/dimensions.js';
 import {
   buildGif,
   buildJpeg,
@@ -9,6 +13,8 @@ import {
   buildWebpVp8L,
   buildWebpVp8X,
   fakePng,
+  T_LONG,
+  T_RATIONAL,
   T_SHORT,
 } from './builders.js';
 
@@ -151,8 +157,12 @@ describe('inspectImageDimensions — pre-decode header inspection', () => {
   });
 
   it('detects EXIF orientation 5..8 axis swaps for JPEG, WebP, and PNG eXIf chunks', () => {
+    const rot5 = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 5 }] });
     const rot6 = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 6 }] });
     const rot1 = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 1 }] });
+    expect(readExifOrientation(buildJpeg({ exif: rot5 }), 'image/jpeg')).toBe(5);
+    expect(readExifOrientation(buildJpeg({ exif: rot6 }), 'image/jpeg')).toBe(6);
+    expect(allowsSwappedDimensions(buildJpeg({ exif: rot5 }), 'image/jpeg')).toBe(true);
     expect(allowsSwappedDimensions(buildJpeg({ exif: rot6 }), 'image/jpeg')).toBe(true);
     expect(allowsSwappedDimensions(buildJpeg({ exif: rot1 }), 'image/jpeg')).toBe(false);
     expect(allowsSwappedDimensions(buildWebpVp8X(20, 10, rot6), 'image/webp')).toBe(true);
@@ -170,6 +180,24 @@ describe('inspectImageDimensions — pre-decode header inspection', () => {
       allowsSwappedDimensions(buildPng({ width: 20, height: 10, exif: rot1 }), 'image/png'),
     ).toBe(false);
     expect(allowsSwappedDimensions(fakePng(20, 10), 'image/png')).toBe(false);
+  });
+
+  it('ignores non-SHORT, multi-element, or out-of-range Orientation tags', () => {
+    const rationalOrient = buildTiff({ ifd0: [{ tag: 0x0112, type: T_RATIONAL, value: [11, 2] }] });
+    const longOrient = buildTiff({ ifd0: [{ tag: 0x0112, type: T_LONG, value: 6 }] });
+    const multiShortOrient = buildTiff({
+      ifd0: [{ tag: 0x0112, type: T_SHORT, value: [6, 1], count: 2 }],
+    });
+    const outOfRangeOrient = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 9 }] });
+
+    for (const bad of [rationalOrient, longOrient, multiShortOrient, outOfRangeOrient]) {
+      expect(readExifOrientation(buildJpeg({ exif: bad }), 'image/jpeg')).toBeUndefined();
+      expect(allowsSwappedDimensions(buildJpeg({ exif: bad }), 'image/jpeg')).toBe(false);
+      expect(
+        allowsSwappedDimensions(buildPng({ width: 20, height: 10, exif: bad }), 'image/png'),
+      ).toBe(false);
+      expect(allowsSwappedDimensions(buildWebpVp8X(20, 10, bad), 'image/webp')).toBe(false);
+    }
   });
 
   it('handles malformed or oversized PNG chunk bounds safely without throwing', () => {

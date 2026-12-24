@@ -7,7 +7,7 @@
  * `PIXEL_LIMIT_EXCEEDED` using overflow-safe arithmetic.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { parseExifBytes, parseTiffBytes } from './exif.js';
+import { type ExifResult, parseExifBytes, parseTiffBytes } from './exif.js';
 import type { Size } from './geometry.js';
 import { assertPixelBudget } from './limits.js';
 
@@ -239,6 +239,19 @@ export function inspectImageDimensionsIfKnown(
   return inspectImageDimensions(bytes, mime, maxPixels);
 }
 
+function extractOrientation(exif: ExifResult): number | undefined {
+  const tag = exif.ifd0.find((entry) => entry.tag === 0x0112);
+  // TIFF Orientation (0x0112) is strictly a single SHORT (type 3, count 1) in 1..8;
+  // libexif/sharp ignore non-SHORT, multi-element, or out-of-range tags.
+  if (tag?.type !== 3 || tag.count !== 1) return undefined;
+  if (!Array.isArray(tag.value) || tag.value.length !== 1) return undefined;
+  const val = tag.value[0];
+  if (typeof val !== 'number' || !Number.isInteger(val) || val < 1 || val > 8) {
+    return undefined;
+  }
+  return val;
+}
+
 /**
  * Read the EXIF IFD0 Orientation tag (1..8) when present, or `undefined`.
  * Never throws on malformed EXIF — used only for orientation hints.
@@ -246,10 +259,7 @@ export function inspectImageDimensionsIfKnown(
 export function readExifOrientation(bytes: Uint8Array, mime: string): number | undefined {
   try {
     if (mime === 'image/jpeg') {
-      const exif = parseExifBytes(bytes);
-      const tag = exif.ifd0.find((entry) => entry.tag === 0x0112);
-      const val = tag && Array.isArray(tag.value) ? tag.value[0] : undefined;
-      return typeof val === 'number' ? val : undefined;
+      return extractOrientation(parseExifBytes(bytes));
     }
     if (mime === 'image/png') {
       if (
@@ -277,10 +287,7 @@ export function readExifOrientation(bytes: Uint8Array, mime: string): number | u
           if (tiff.length >= 6 && asciiAt(tiff, 0, 6) === 'Exif\0\0') {
             tiff = tiff.subarray(6);
           }
-          const exif = parseTiffBytes(tiff);
-          const tag = exif.ifd0.find((entry) => entry.tag === 0x0112);
-          const val = tag && Array.isArray(tag.value) ? tag.value[0] : undefined;
-          return typeof val === 'number' ? val : undefined;
+          return extractOrientation(parseTiffBytes(tiff));
         }
         if (chunkType === 'IEND') break;
         offset += 12 + chunkLength;
@@ -299,10 +306,7 @@ export function readExifOrientation(bytes: Uint8Array, mime: string): number | u
           if (tiff.length >= 6 && asciiAt(tiff, 0, 6) === 'Exif\0\0') {
             tiff = tiff.subarray(6);
           }
-          const exif = parseTiffBytes(tiff);
-          const tag = exif.ifd0.find((entry) => entry.tag === 0x0112);
-          const val = tag && Array.isArray(tag.value) ? tag.value[0] : undefined;
-          return typeof val === 'number' ? val : undefined;
+          return extractOrientation(parseTiffBytes(tiff));
         }
         // RIFF chunks are padded to an even byte boundary.
         const padded = chunkSize + (chunkSize & 1);

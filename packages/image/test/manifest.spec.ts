@@ -36,6 +36,7 @@ describe('IMAGE_TOOL_DESCRIPTORS', () => {
       expect(d.runtimes).toEqual(['browser']);
       expect(d.pure).toBe(false);
       expect(d.defaultLimits).toMatchObject({
+        maxBytes: 25_000_000,
         maxPixels: 40_000_000,
         maxOutputBytes: 25_000_000,
       });
@@ -78,5 +79,7 @@ describe('IMAGE_TOOL_DESCRIPTORS', () => {
     ]) {
       expect(ids).toContain(expected);
     }
+    const geomTransform = IMAGE_TOOL_DESCRIPTORS.find((d) => d.id === 'image.geometry.transform');
+    expect(geomTransform?.defaultLimits).toEqual({ maxPixels: 40_000_000 });
   });
 });

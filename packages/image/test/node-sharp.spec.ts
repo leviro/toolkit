@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildJpeg, buildTiff, fakePng, T_SHORT } from './builders.js';
+import { buildJpeg, buildTiff, fakePng, T_LONG, T_RATIONAL, T_SHORT } from './builders.js';
 
 const codeOf = async (fn: () => Promise<unknown>): Promise<string> => {
   try {
@@ -347,6 +347,39 @@ describe('node-sharp — resource limits, disposal, and cancellation', () => {
       { limitOutputPixels: 1_500_000, loadEngine: async () => exifFits.factory },
     );
     expect(exifFits.calls).toEqual(['open', 'rotate()', 'resize(800)', 'toBuffer', 'destroy']);
+
+    // Explicit rotate: 0 disables EXIF auto-orient and keeps header axes unswapped
+    const explicitZeroEng = fakeEngine({});
+    await transformImage(
+      exifJpeg,
+      { width: 1000, rotate: 0 },
+      { limitOutputPixels: 1_500_000, loadEngine: async () => explicitZeroEng.factory },
+    );
+    expect(explicitZeroEng.calls).toEqual([
+      'open',
+      'resize(1000)',
+      'rotate(0)',
+      'toBuffer',
+      'destroy',
+    ]);
+
+    // Non-SHORT EXIF Orientation tags (T_LONG / T_RATIONAL) must not trigger axis swap in projection
+    for (const badType of [
+      buildTiff({ ifd0: [{ tag: 0x0112, type: T_LONG, value: 6 }] }),
+      buildTiff({ ifd0: [{ tag: 0x0112, type: T_RATIONAL, value: [11, 2] }] }),
+    ]) {
+      const badExifEng = fakeEngine({});
+      expect(
+        await codeOf(() =>
+          transformImage(
+            buildJpeg({ width: 10, height: 1000, exif: badType }),
+            { width: 20_000 },
+            { loadEngine: async () => badExifEng.factory },
+          ),
+        ),
+      ).toBe('PIXEL_LIMIT_EXCEEDED');
+      expect(badExifEng.calls).toEqual(['open', 'destroy']);
+    }
 
     // Non-web codec fallback to raw.metadata() when header dimensions are null
     const avifStandIn = Uint8Array.from([
