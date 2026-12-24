@@ -17,6 +17,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import {
   enforceOutputChars,
   enforceTextChars,
+  formatInvalidValue,
   type LimitsInput,
   requireOptionsObject,
   requireString,
@@ -115,7 +116,7 @@ export function fancyText(text: string, style: FancyStyle, options?: FancyTextOp
   requireString(text, 'text');
   requireOptionsObject(options, 'fancyText');
   if (typeof style !== 'string' || !Object.hasOwn(STYLES, style)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown fancy style: ${String(style)}.`, {
+    throw new ToolkitError('INVALID_INPUT', `Unknown fancy style: ${formatInvalidValue(style)}.`, {
       details: { style, allowed: FANCY_STYLES },
     });
   }

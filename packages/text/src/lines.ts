@@ -13,6 +13,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import {
   enforceOutputChars,
   enforceTextChars,
+  formatInvalidValue,
   type LimitsInput,
   requireBooleanOption,
   requireOptionsObject,
@@ -66,13 +67,13 @@ export function transformLines(text: string, options?: TransformLinesOptions): s
 
   const sort = options?.sort === undefined ? 'none' : options.sort;
   if (typeof sort !== 'string' || !SORTS.includes(sort)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown sort mode: ${String(sort)}.`, {
+    throw new ToolkitError('INVALID_INPUT', `Unknown sort mode: ${formatInvalidValue(sort)}.`, {
       details: { sort, allowed: SORTS },
     });
   }
   const caseMode = options?.case === undefined ? 'none' : options.case;
   if (typeof caseMode !== 'string' || !CASES.includes(caseMode)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown case mode: ${String(caseMode)}.`, {
+    throw new ToolkitError('INVALID_INPUT', `Unknown case mode: ${formatInvalidValue(caseMode)}.`, {
       details: { case: caseMode, allowed: CASES },
     });
   }
@@ -128,6 +129,14 @@ export function transformLines(text: string, options?: TransformLinesOptions): s
   else if (sort === 'desc') lines = [...lines].sort((a, b) => b.localeCompare(a));
   else if (sort === 'len') lines = [...lines].sort((a, b) => a.length - b.length);
   else if (sort === 'reverse') lines = [...lines].reverse();
+
+  if (useNumbering && lines.length > 0 && numStart > Number.MAX_SAFE_INTEGER - (lines.length - 1)) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      'transformLines line numbering exceeds Number.MAX_SAFE_INTEGER.',
+      { details: { start: numStart, lines: lines.length } },
+    );
+  }
 
   let outChars = 0;
   const outLines: string[] = [];

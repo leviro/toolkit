@@ -275,6 +275,36 @@ describe('markdownToWhatsapp — Toolkit additions', () => {
     expect(() => markdownToWhatsapp('', { limits: null as never })).toThrowError(
       expect.objectContaining({ code: 'INVALID_INPUT' }),
     );
+    for (const bad of [
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+      {
+        get toString(): never {
+          throw new TypeError('hostile');
+        },
+      },
+    ]) {
+      expect(() => markdownToWhatsapp('x', { maxChars: bad as never })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() => markdownToWhatsapp('x', { maxOutputChars: bad as never })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
+
+  it('accounts exact code-placeholder and whitespace-collapsed output lengths against maxOutputChars', () => {
+    expect(markdownToWhatsapp('`hi`', { maxOutputChars: 4 })).toBe('`hi`');
+    expect(() => markdownToWhatsapp('`hi`', { maxOutputChars: 3 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(markdownToWhatsapp('\n\n\n`hi`\n\n\n', { maxOutputChars: 4 })).toBe('`hi`');
+    expect(markdownToWhatsapp('```\na\n\n\nb\n```', { maxOutputChars: 12 })).toBe(
+      '```\na\n\nb\n```',
+    );
+    expect(() => markdownToWhatsapp('```\na\n\n\nb\n```', { maxOutputChars: 11 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
   });
 
   it('supports options.limits and merges with legacy maxChars/maxOutputChars via Math.min', () => {

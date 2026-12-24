@@ -28,6 +28,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import {
   enforceOutputChars,
   enforceTextChars,
+  formatInvalidValue,
   type LimitsInput,
   requireOptionsObject,
   requireString,
@@ -112,7 +113,11 @@ function cell(content: string, node: Element): string {
 }
 
 const highlightRegExp = /highlight-(?:text|source)-([a-z0-9]+)/;
-const alignMap: Record<string, string> = { left: ':--', right: '--:', center: ':-:' };
+const alignMap: ReadonlyMap<string, string> = new Map([
+  ['left', ':--'],
+  ['right', '--:'],
+  ['center', ':-:'],
+]);
 
 function applyGfm(td: {
   addRule(name: string, rule: Record<string, unknown>): void;
@@ -175,7 +180,7 @@ function applyGfm(td: {
           const childNode = row.childNodes[i] as Element;
           let border = '---';
           const align = (childNode.getAttribute('align') ?? '').toLowerCase();
-          if (align) border = alignMap[align] ?? border;
+          if (align) border = alignMap.get(align) ?? border;
           borderCells += cell(border, childNode);
         }
       }
@@ -219,15 +224,19 @@ export async function htmlToMarkdown(
   requireOptionsObject(options, 'htmlToMarkdown');
   const headingStyle = options?.headingStyle === undefined ? 'atx' : options.headingStyle;
   if (typeof headingStyle !== 'string' || !HEADING_STYLES.includes(headingStyle)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown headingStyle: ${String(headingStyle)}.`, {
-      details: { allowed: HEADING_STYLES },
-    });
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `Unknown headingStyle: ${formatInvalidValue(headingStyle)}.`,
+      {
+        details: { allowed: HEADING_STYLES },
+      },
+    );
   }
   const bulletListMarker = options?.bulletListMarker === undefined ? '-' : options.bulletListMarker;
   if (typeof bulletListMarker !== 'string' || !BULLET_MARKERS.includes(bulletListMarker)) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `Unknown bulletListMarker: ${String(bulletListMarker)}.`,
+      `Unknown bulletListMarker: ${formatInvalidValue(bulletListMarker)}.`,
       {
         details: { allowed: BULLET_MARKERS },
       },
@@ -235,9 +244,13 @@ export async function htmlToMarkdown(
   }
   const codeBlockStyle = options?.codeBlockStyle === undefined ? 'fenced' : options.codeBlockStyle;
   if (typeof codeBlockStyle !== 'string' || !CODE_BLOCK_STYLES.includes(codeBlockStyle)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown codeBlockStyle: ${String(codeBlockStyle)}.`, {
-      details: { allowed: CODE_BLOCK_STYLES },
-    });
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `Unknown codeBlockStyle: ${formatInvalidValue(codeBlockStyle)}.`,
+      {
+        details: { allowed: CODE_BLOCK_STYLES },
+      },
+    );
   }
   if (
     options?.domParser !== undefined &&
@@ -286,6 +299,17 @@ export async function htmlToMarkdown(
       `<x-turndown id="turndown-root">${html}</x-turndown>`,
       'text/html',
     );
+    if (
+      doc === null ||
+      doc === undefined ||
+      typeof doc !== 'object' ||
+      typeof doc.getElementById !== 'function'
+    ) {
+      throw new ToolkitError(
+        'MALFORMED_INPUT',
+        'htmlToMarkdown: the injected DOM parser returned an invalid document.',
+      );
+    }
     const root = doc.getElementById('turndown-root');
     if (!root) {
       throw new ToolkitError(

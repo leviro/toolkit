@@ -134,6 +134,13 @@ describe('sql — errors and limits', () => {
     expect(codeOf(() => minifySql('select a from t', { limits: { maxOutputChars: 14 } }))).toBe(
       'LIMIT_EXCEEDED',
     );
+    // Exact budget when string literals or block comments contain collapsed blank lines.
+    expect(formatSql("'a\n\n\nb'", { limits: { maxOutputChars: 6 } })).toBe("'a\n\nb'");
+    expect(codeOf(() => formatSql("'a\n\n\nb'", { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(formatSql('/*\n\n\n*/', { limits: { maxOutputChars: 6 } })).toBe('/*\n\n*/');
+    expect(codeOf(() => formatSql('upper', { upper: 'true' as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => formatSql('select 1', { upper: 'true' as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => formatSql('select 1', null as never))).toBe('INVALID_INPUT');
     expect(codeOf(() => minifySql('select 1', [] as never))).toBe('INVALID_INPUT');

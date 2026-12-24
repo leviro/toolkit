@@ -66,10 +66,23 @@ describe('convertCase — happy paths', () => {
 });
 
 describe('convertCase — errors', () => {
-  it('rejects unknown modes with INVALID_INPUT', () => {
+  it('rejects unknown modes and hostile objects with INVALID_INPUT', () => {
     expect(codeOf(() => convertCase('x', 'CONSTANT' as never))).toBe('INVALID_INPUT');
     expect(codeOf(() => convertCase('x', '' as never))).toBe('INVALID_INPUT');
     expect(codeOf(() => convertCase('x', 5 as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => convertCase('x', Object.create(null) as never))).toBe('INVALID_INPUT');
+    expect(
+      codeOf(() => convertCase('x', JSON.parse('{"toString":{},"valueOf":{}}') as never)),
+    ).toBe('INVALID_INPUT');
+    expect(
+      codeOf(() =>
+        convertCase('x', {
+          get toString(): never {
+            throw new TypeError('hostile');
+          },
+        } as never),
+      ),
+    ).toBe('INVALID_INPUT');
   });
 
   it('rejects prototype-chain "modes" (constructor/toString/__proto__) — no inherited lookup', () => {

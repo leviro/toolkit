@@ -70,9 +70,13 @@ describe('fancyText', () => {
 });
 
 describe('fancyText — errors and limits', () => {
-  it('rejects unknown styles with INVALID_INPUT', () => {
+  it('rejects unknown styles and hostile objects with INVALID_INPUT', () => {
     expect(codeOf(() => fancyText('x', 'cursive' as never))).toBe('INVALID_INPUT');
     expect(codeOf(() => fancyText('x', '' as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => fancyText('x', Object.create(null) as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => fancyText('x', JSON.parse('{"toString":{},"valueOf":{}}') as never))).toBe(
+      'INVALID_INPUT',
+    );
   });
 
   it('rejects prototype-chain styles (constructor/toString/__proto__)', () => {

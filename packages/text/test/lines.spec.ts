@@ -58,11 +58,19 @@ describe('transformLines — pipeline', () => {
 });
 
 describe('transformLines — errors and limits', () => {
-  it('rejects unknown or null sort/case modes with INVALID_INPUT', () => {
+  it('rejects unknown, null, or hostile sort/case modes with INVALID_INPUT', () => {
     expect(codeOf(() => transformLines('x', { sort: 'random' as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { sort: null as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { case: 'Title' as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { case: null as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('x', { sort: Object.create(null) as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(
+      codeOf(() =>
+        transformLines('x', { case: JSON.parse('{"toString":{},"valueOf":{}}') as never }),
+      ),
+    ).toBe('INVALID_INPUT');
   });
 
   it('rejects negative/NaN/null numberLines.start and non-string/null suffix', () => {
@@ -91,6 +99,29 @@ describe('transformLines — errors and limits', () => {
     expect(
       codeOf(() =>
         transformLines(many, { dedupe: false, numberLines: true, limits: { maxOutputChars: 100 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+  });
+
+  it('rejects line-numbering overflow past Number.MAX_SAFE_INTEGER while allowing exact safe boundary', () => {
+    expect(
+      transformLines('a', {
+        dedupe: false,
+        numberLines: { start: Number.MAX_SAFE_INTEGER },
+      }),
+    ).toBe(`${Number.MAX_SAFE_INTEGER}. a`);
+    expect(
+      transformLines('a\nb', {
+        dedupe: false,
+        numberLines: { start: Number.MAX_SAFE_INTEGER - 1 },
+      }),
+    ).toBe(`${Number.MAX_SAFE_INTEGER - 1}. a\n${Number.MAX_SAFE_INTEGER}. b`);
+    expect(
+      codeOf(() =>
+        transformLines('a\nb\nc', {
+          dedupe: false,
+          numberLines: { start: Number.MAX_SAFE_INTEGER },
+        }),
       ),
     ).toBe('LIMIT_EXCEEDED');
   });

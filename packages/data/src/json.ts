@@ -7,14 +7,17 @@
  * Budgets: BOM stripping, input/output/depth budgets, and typed errors.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { parseJsonForConvert } from './internal.js';
 import {
   assertOptionsObject,
   checkDepth,
   type DataLimits,
   enforceInputChars,
   enforceOutputChars,
+  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
+  safeErrorMessage,
   stripBom,
 } from './limits.js';
 
@@ -24,36 +27,6 @@ export interface FormatJsonOptions {
   /** Single-line output; shorthand for `indent: 0`. Default false. */
   minify?: boolean;
   limits?: LimitsInput;
-}
-
-/**
- * Parse JSON with a BOM strip and a ToolkitError wrap of the SyntaxError.
- * Exported for convert.ts (shared parse path = shared error semantics).
- */
-export function parseJsonForConvert(input: string): unknown {
-  const text = stripBom(input);
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    const details: Record<string, unknown> = {};
-    const message = error instanceof Error ? error.message : String(error);
-    // V8 appends "at position N" and (Node ≥20.12 / Chrome) "(line X column Y)".
-    const line = /\(line (\d+) column (\d+)\)/.exec(message);
-    if (line) {
-      details.line = Number(line[1]);
-      details.column = Number(line[2]);
-    } else {
-      const pos = /at position (\d+)/.exec(message);
-      if (pos) {
-        const index = Math.min(Number(pos[1]), text.length);
-        const before = text.slice(0, index);
-        details.position = index;
-        details.line = before.split('\n').length;
-        details.column = index - before.lastIndexOf('\n');
-      }
-    }
-    throw new ToolkitError('MALFORMED_INPUT', `Invalid JSON: ${message}`, { details });
-  }
 }
 
 /**
@@ -84,7 +57,7 @@ export function formatJson(input: string, options: FormatJsonOptions = {}): stri
   ) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `indent must be an integer 0–10, got ${String(options.indent)}.`,
+      `indent must be an integer 0–10, got ${formatInvalidValue(options.indent)}.`,
     );
   }
   const spaces = options.minify ? 0 : (options.indent ?? 2);
@@ -120,7 +93,7 @@ export function validateJson(
   try {
     value = JSON.parse(text);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = safeErrorMessage(error);
     const line = /\(line (\d+) column (\d+)\)/.exec(message);
     if (line) {
       return { valid: false, error: message, line: Number(line[1]), column: Number(line[2]) };
@@ -130,7 +103,7 @@ export function validateJson(
   try {
     checkDepth(value, limits, 'JSON');
   } catch (error) {
-    return { valid: false, error: error instanceof Error ? error.message : String(error) };
+    return { valid: false, error: safeErrorMessage(error) };
   }
   return { valid: true, value };
 }
@@ -148,9 +121,6 @@ const pascal = (s: string, fallback = 'Item'): string => {
   let name = words.map(cap).join('');
   if (!name) name = fallback;
   if (/^[0-9]/.test(name)) name = `T${name}`;
-  if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) {
-    name = `${name}Type`;
-  }
   return name;
 };
 
@@ -166,6 +136,7 @@ const safeKey = (k: string): string =>
 interface TsContext {
   shapeToName: Map<string, string>;
   usedNames: Set<string>;
+  usedBaseNames: Set<string>;
   interfaces: Map<string, string>;
   order: string[];
   /** Running declaration size, charged as interfaces and root type are added. */
@@ -207,6 +178,7 @@ function allocateInterfaceName(
   }
 
   ctx.usedNames.add(candidate);
+  ctx.usedBaseNames.add(baseName);
   ctx.shapeToName.set(shapeKey, candidate);
   ctx.interfaces.set(candidate, decl);
   ctx.order.push(candidate);
@@ -227,14 +199,36 @@ function tsType(
     if (isRoot && pascal(itemName, 'Item') === ctx.reservedRootName) {
       itemName = `${ctx.reservedRootName}Item`;
     }
-    const types = Array.from(new Set(value.map((v) => tsType(v, itemName, ctx, limits, false))));
+    const seen = new Set<string>();
+    const types: string[] = [];
+    const rootOverhead = isRoot ? `export type ${ctx.reservedRootName} = ;`.length : 0;
+    let unionContentLen = 0;
+    for (const item of value) {
+      const t = tsType(item, itemName, ctx, limits, false);
+      if (!seen.has(t)) {
+        seen.add(t);
+        unionContentLen += (types.length > 0 ? 3 : 0) + t.length;
+        const exprLen = (types.length > 0 ? 2 : 0) + unionContentLen + 2;
+        const projected = isRoot
+          ? ctx.chars + (ctx.order.length > 0 ? 2 : 0) + rootOverhead + exprLen
+          : exprLen;
+        if (projected > limits.maxOutputChars) {
+          throw new ToolkitError(
+            'LIMIT_EXCEEDED',
+            `Generated TypeScript exceeds the limit of ${limits.maxOutputChars} characters.`,
+            { details: { outputChars: projected, maxOutputChars: limits.maxOutputChars } },
+          );
+        }
+        types.push(t);
+      }
+    }
     return `${types.length === 1 ? types[0] : `(${types.join(' | ')})`}[]`;
   }
   if (typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>);
     const baseName = isRoot ? ctx.reservedRootName : pascal(name, 'Item');
     const headerMinLen = `export interface ${baseName} {\n`.length;
-    const mayDeduplicate = ctx.usedNames.has(baseName);
+    const mayDeduplicate = ctx.usedBaseNames.has(baseName);
     const resolved: Array<[string, string, string]> = [];
     const lines: string[] = [];
     let pendingLineChars = 0;
@@ -317,6 +311,7 @@ export function jsonToTypeScript(input: string, options: JsonToTypeScriptOptions
   const ctx: TsContext = {
     shapeToName: new Map(),
     usedNames: new Set(),
+    usedBaseNames: new Set(),
     interfaces: new Map(),
     order: [],
     chars: 0,

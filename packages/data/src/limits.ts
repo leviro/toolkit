@@ -47,14 +47,34 @@ export type LimitsInput = Partial<DataLimits>;
 
 const LIMIT_KEYS = Object.keys(DEFAULT_DATA_LIMITS) as Array<keyof DataLimits>;
 
-/** Format an untrusted value for error messages without throwing on BigInt, Symbol, or null-prototype objects. */
+/** Format an untrusted value for error messages without invoking `toString`/`valueOf` on objects. */
 export function formatInvalidValue(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value);
-  try {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint' ||
+    typeof value === 'symbol'
+  ) {
     return String(value);
-  } catch {
-    return `[${typeof value}]`;
   }
+  if (typeof value === 'function') return '[function]';
+  return '[object]';
+}
+
+/** Extract an error message safely without throwing on hostile Error subclasses or non-Error throws. */
+export function safeErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    try {
+      const message = error.message;
+      if (typeof message === 'string') return message;
+    } catch {
+      return '[Error]';
+    }
+  }
+  return formatInvalidValue(error);
 }
 
 /** Reject non-object option bags fail-closed instead of leaking raw TypeErrors. */
@@ -71,7 +91,22 @@ export function assertOptionsObject(options: unknown, name = 'options'): void {
 /** Merge caller limits over the defaults, rejecting anything non-integer or non-positive. */
 export function resolveLimits(limits?: LimitsInput): DataLimits {
   assertOptionsObject(limits, 'limits');
-  const resolved: DataLimits = { ...DEFAULT_DATA_LIMITS, ...(limits ?? {}) };
+  const resolved: DataLimits = { ...DEFAULT_DATA_LIMITS };
+  if (limits !== undefined) {
+    for (const key of LIMIT_KEYS) {
+      let hasKey = false;
+      let raw: unknown;
+      try {
+        hasKey = Object.hasOwn(limits, key);
+        if (hasKey) raw = (limits as Record<string, unknown>)[key];
+      } catch (cause) {
+        throw new ToolkitError('INVALID_INPUT', `Could not read limit ${key}.`, { cause });
+      }
+      if (hasKey) {
+        resolved[key] = raw as number;
+      }
+    }
+  }
   for (const key of LIMIT_KEYS) {
     const value = resolved[key];
     if (
@@ -140,9 +175,16 @@ export function checkDepth(root: unknown, limits: DataLimits, what: string): voi
       );
     }
     if (Array.isArray(value)) {
-      for (const item of value) {
-        if (item !== null && typeof item === 'object')
-          stack.push({ value: item, depth: depth + 1 });
+      try {
+        for (const item of value) {
+          if (item !== null && typeof item === 'object')
+            stack.push({ value: item, depth: depth + 1 });
+        }
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not inspect ${what}: ${safeErrorMessage(error)}`,
+        );
       }
     } else if (
       value instanceof Date ||
@@ -151,10 +193,17 @@ export function checkDepth(root: unknown, limits: DataLimits, what: string): voi
     ) {
     } else {
       const record = value as Record<string, unknown>;
-      for (const key of Object.keys(record)) {
-        const child = record[key];
-        if (child !== null && typeof child === 'object')
-          stack.push({ value: child, depth: depth + 1 });
+      try {
+        for (const key of Object.keys(record)) {
+          const child = record[key];
+          if (child !== null && typeof child === 'object')
+            stack.push({ value: child, depth: depth + 1 });
+        }
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not inspect ${what}: ${safeErrorMessage(error)}`,
+        );
       }
     }
   }
@@ -191,7 +240,14 @@ export function countNodes(root: unknown, limits: DataLimits, what: string): num
     }
     if (value === null || typeof value !== 'object') continue; // counted above; strings are leaves (Object.keys('42') would otherwise expand into characters)
     if (Array.isArray(value)) {
-      for (const item of value) stack.push({ value: item, depth: depth + 1 });
+      try {
+        for (const item of value) stack.push({ value: item, depth: depth + 1 });
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not inspect ${what}: ${safeErrorMessage(error)}`,
+        );
+      }
     } else if (
       value instanceof Date ||
       value instanceof Uint8Array ||
@@ -199,7 +255,14 @@ export function countNodes(root: unknown, limits: DataLimits, what: string): num
     ) {
     } else {
       const record = value as Record<string, unknown>;
-      for (const key of Object.keys(record)) stack.push({ value: record[key], depth: depth + 1 });
+      try {
+        for (const key of Object.keys(record)) stack.push({ value: record[key], depth: depth + 1 });
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not inspect ${what}: ${safeErrorMessage(error)}`,
+        );
+      }
     }
   }
   return count;

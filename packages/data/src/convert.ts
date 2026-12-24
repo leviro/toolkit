@@ -18,8 +18,13 @@
  * - CSV→anything loses the header/row structure's typing entirely.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { parseCsv, serializeCsv, validateCsvDelimiter, validateCsvLineEnding } from './csv.js';
-import { parseJsonForConvert } from './json.js';
+import { parseCsv, serializeCsv } from './csv.js';
+import {
+  parseJsonForConvert,
+  validateCsvDelimiter,
+  validateCsvLineEnding,
+  validateXmlRootName,
+} from './internal.js';
 import {
   assertOptionsObject,
   checkDepth,
@@ -30,6 +35,7 @@ import {
   formatInvalidValue,
   type LimitsInput,
   resolveLimits,
+  safeErrorMessage,
 } from './limits.js';
 import { parseXml, serializeXml } from './xml.js';
 import { dumpYaml, parseYaml } from './yaml.js';
@@ -99,8 +105,10 @@ function serializeByFormat(
       try {
         jsonOut = JSON.stringify(data, null, options.indent ?? 2);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ToolkitError('PROCESSING_FAILED', `Could not serialize JSON: ${message}`);
+        throw new ToolkitError(
+          'PROCESSING_FAILED',
+          `Could not serialize JSON: ${safeErrorMessage(error)}`,
+        );
       }
       if (jsonOut === undefined) {
         throw new ToolkitError('PROCESSING_FAILED', 'Could not serialize value to JSON.');
@@ -152,7 +160,7 @@ export function convertData(
   if (typeof indent !== 'number' || !Number.isInteger(indent) || indent < 0 || indent > 10) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `indent must be an integer 0–10, got ${String(indent)}.`,
+      `indent must be an integer 0–10, got ${formatInvalidValue(indent)}.`,
     );
   }
   if (options.delimiter !== undefined) validateCsvDelimiter(options.delimiter);
@@ -169,14 +177,8 @@ export function convertData(
       `xmlFormat must be a boolean, got ${typeof options.xmlFormat}.`,
     );
   }
-  if (
-    options.xmlRootName !== undefined &&
-    (typeof options.xmlRootName !== 'string' || options.xmlRootName.length === 0)
-  ) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `xmlRootName must be a non-empty string, got ${formatInvalidValue(options.xmlRootName)}.`,
-    );
+  if (options.xmlRootName !== undefined) {
+    validateXmlRootName(options.xmlRootName, 'xmlRootName');
   }
   enforceInputChars(input, limits, source.toUpperCase());
 

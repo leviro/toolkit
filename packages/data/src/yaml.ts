@@ -32,8 +32,10 @@ import {
   countNodes,
   enforceInputChars,
   enforceOutputChars,
+  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
+  safeErrorMessage,
   stripBom,
 } from './limits.js';
 
@@ -62,12 +64,7 @@ export function parseYaml(input: string, options: ParseYamlOptions = {}): unknow
   try {
     value = yamlLoad(text, { schema: PARITY_SCHEMA });
   } catch (error) {
-    const message =
-      error instanceof YAMLException
-        ? error.message
-        : error instanceof Error
-          ? error.message
-          : String(error);
+    const message = error instanceof YAMLException ? error.message : safeErrorMessage(error);
     const details: Record<string, unknown> = {};
     if (error instanceof YAMLException && error.mark) {
       details.line = error.mark.line + 1;
@@ -98,10 +95,10 @@ export function dumpYaml(value: unknown, options: DumpYamlOptions = {}): string 
   assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   const indent = options.indent === undefined ? 2 : options.indent;
-  if (typeof indent !== 'number' || !Number.isInteger(indent) || indent < 0 || indent > 10) {
+  if (typeof indent !== 'number' || !Number.isInteger(indent) || indent < 1 || indent > 10) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `indent must be an integer 0–10, got ${String(indent)}.`,
+      `indent must be an integer 1–10, got ${formatInvalidValue(indent)}.`,
     );
   }
   countNodes(value, limits, 'YAML value');
@@ -109,8 +106,7 @@ export function dumpYaml(value: unknown, options: DumpYamlOptions = {}): string 
   try {
     out = yamlDump(value, { indent });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new ToolkitError('PROCESSING_FAILED', `Could not dump YAML: ${message}`);
+    throw new ToolkitError('PROCESSING_FAILED', `Could not dump YAML: ${safeErrorMessage(error)}`);
   }
   enforceOutputChars(out.length, limits);
   return out;

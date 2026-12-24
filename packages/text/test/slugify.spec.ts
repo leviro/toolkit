@@ -134,6 +134,18 @@ describe('slugify — errors and limits', () => {
       codeOf(() => slugify('a b', { separator: 'x'.repeat(500), limits: { maxOutputChars: 100 } })),
     ).toBe('LIMIT_EXCEEDED');
 
+    // Leading and trailing separator runs when separator itself uses allowed chars
+    // must not false-reject valid short outputs.
+    expect(slugify('xxa', { separator: 'x', limits: { maxOutputChars: 1 } })).toBe('a');
+    expect(slugify('xxxxx', { separator: 'x', limits: { maxOutputChars: 1 } })).toBe('');
+    expect(slugify('ax ', { separator: 'x', limits: { maxOutputChars: 1 } })).toBe('a');
+    expect(slugify('x a x', { separator: 'x', limits: { maxOutputChars: 1 } })).toBe('a');
+    expect(slugify('zababa', { separator: 'aba', limits: { maxOutputChars: 3 } })).toBe('zab');
+    expect(slugify('za ', { separator: 'aba', limits: { maxOutputChars: 2 } })).toBe('za');
+    expect(codeOf(() => slugify('ax b', { separator: 'x', limits: { maxOutputChars: 3 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+
     // High-expansion NFKD runs (ligatures like U+FDFA / U+FB03) chunk cleanly and abort near limit.
     let caughtNfkd: { code?: string; details?: Record<string, unknown> } | undefined;
     try {

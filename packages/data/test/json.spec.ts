@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { ToolkitError } from '@leviro/toolkit-core';
 import ts from 'typescript';
 import { afterAll, describe, expect, it } from 'vitest';
+import * as jsonModule from '../src/json.js';
 import { formatJson, jsonToTypeScript, validateJson } from '../src/json.js';
 
 describe('formatJson — format/minify', () => {
@@ -60,9 +61,31 @@ describe('formatJson — format/minify', () => {
     expect(() => formatJson(42 as unknown as string)).toThrow(/must be a string/);
   });
 
-  it('rejects a bad indent', () => {
+  it('rejects a bad indent and hostile indent/limits objects with INVALID_INPUT', () => {
     expect(() => formatJson('{}', { indent: 11 })).toThrow(/indent/);
     expect(() => formatJson('{}', { indent: 1.5 })).toThrow(/indent/);
+    for (const bad of [
+      Object.create(null),
+      JSON.parse('{"toString":{},"valueOf":{}}'),
+      {
+        get toString(): never {
+          throw new TypeError('hostile');
+        },
+      },
+      Symbol('s'),
+      1n,
+    ]) {
+      expect(() => formatJson('{}', { indent: bad as never })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() => formatJson('{}', { limits: { maxDepth: bad as never } })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
+
+  it('does not expose internal parseJsonForConvert helper on the json subpath', () => {
+    expect('parseJsonForConvert' in jsonModule).toBe(false);
   });
 });
 
@@ -238,6 +261,39 @@ describe('jsonToTypeScript — interface generation', () => {
     expect(caught?.code).toBe('LIMIT_EXCEEDED');
     expect(caught?.details?.outputChars).toBeGreaterThan(200);
     expect(caught?.details?.outputChars).toBeLessThan(300);
+  });
+
+  it('aborts incrementally on amplifying nested-array unions before allocating huge strings', () => {
+    const deepNested: unknown[] = [];
+    for (let i = 0; i < 60; i++) {
+      let node: unknown = i % 3 === 0 ? i : i % 3 === 1 ? 's' : true;
+      for (let d = 0; d < i; d++) node = [node];
+      deepNested.push(node);
+    }
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      jsonToTypeScript(JSON.stringify(deepNested), { limits: { maxOutputChars: 100 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.outputChars).toBeGreaterThan(100);
+    expect(caught?.details?.outputChars).toBeLessThan(200);
+  });
+
+  it('deduplicates repeated root-named child interfaces without false LIMIT_EXCEEDED at exact budget', () => {
+    const shape = { a1: 1, a2: 2, a3: 3, a4: 4, a5: 5, a6: 6, a7: 7, a8: 8 };
+    const sample = JSON.stringify({
+      a: { root: shape },
+      b: { root: { ...shape, a1: 99 } },
+    });
+    const out = jsonToTypeScript(sample);
+    expect(out.match(/export interface Root2\b/g)).toHaveLength(1);
+    expect(jsonToTypeScript(sample, { limits: { maxOutputChars: out.length } })).toBe(out);
+    expect(() => jsonToTypeScript(sample, { limits: { maxOutputChars: out.length - 1 } })).toThrow(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    assertStrictTypeScriptCompiles(out, 'dedup-root-child');
   });
 });
 

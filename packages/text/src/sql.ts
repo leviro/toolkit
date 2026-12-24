@@ -194,10 +194,27 @@ function tokenize(sql: string): string[] {
 
 const KEYWORDS_BY_LEN = [...KEYWORDS].sort((a, b) => b.split(' ').length - a.split(' ').length);
 
+function collapsedNewlineLength(s: string): number {
+  if (!s.includes('\n\n\n')) return s.length;
+  let len = 0;
+  let nlRun = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === 10) {
+      nlRun++;
+      if (nlRun <= 2) len++;
+    } else {
+      nlRun = 0;
+      len++;
+    }
+  }
+  return len;
+}
+
 function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string {
   const tokens = tokenize(sql);
   const lines: string[] = [];
   let cur = '';
+  let curEffectiveLen = 0;
   let curTrimmedEndLen = 0;
   let paren = 0;
   let committedChars = 0;
@@ -216,10 +233,12 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
     const trimmed = cur.trimEnd();
     if (cur.trim()) {
       const lineText = hadLine ? trimmed : trimmed.trimStart();
+      const leadingTrim = trimmed.length - lineText.length;
+      const effectiveLineLen = curTrimmedEndLen - leadingTrim;
       if (hadLine) {
-        committedChars += (pendingBlank ? 2 : 1) + lineText.length;
+        committedChars += (pendingBlank ? 2 : 1) + effectiveLineLen;
       } else {
-        committedChars = lineText.length;
+        committedChars = effectiveLineLen;
         hadLine = true;
       }
       pendingBlank = false;
@@ -227,6 +246,7 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
       lines.push(lineText);
     }
     cur = '';
+    curEffectiveLen = 0;
     curTrimmedEndLen = 0;
   };
 
@@ -251,28 +271,38 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
 
     if (rawTok === '(') {
       cur += '(';
-      curTrimmedEndLen = cur.length;
+      curEffectiveLen += 1;
+      curTrimmedEndLen = curEffectiveLen;
       checkPending();
       paren++;
       continue;
     }
     if (rawTok === ')') {
-      cur = `${cur.trimEnd()})`;
-      curTrimmedEndLen = cur.length;
+      const trimmed = cur.trimEnd();
+      const stripped = cur.length - trimmed.length;
+      cur = `${trimmed})`;
+      curEffectiveLen = curEffectiveLen - stripped + 1;
+      curTrimmedEndLen = curEffectiveLen;
       checkPending();
       paren = Math.max(0, paren - 1);
       continue;
     }
     if (rawTok === ',') {
-      cur = `${cur.trimEnd()},`;
-      curTrimmedEndLen = cur.length;
+      const trimmed = cur.trimEnd();
+      const stripped = cur.length - trimmed.length;
+      cur = `${trimmed},`;
+      curEffectiveLen = curEffectiveLen - stripped + 1;
+      curTrimmedEndLen = curEffectiveLen;
       checkPending();
       if (paren === 0) push();
       continue;
     }
     if (rawTok === ';') {
-      cur = `${cur.trimEnd()};`;
-      curTrimmedEndLen = cur.length;
+      const trimmed = cur.trimEnd();
+      const stripped = cur.length - trimmed.length;
+      cur = `${trimmed};`;
+      curEffectiveLen = curEffectiveLen - stripped + 1;
+      curTrimmedEndLen = curEffectiveLen;
       push();
       if (hadLine) pendingBlank = true;
       lines.push('');
@@ -282,6 +312,7 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
     if (isKw && paren === 0 && NEWLINE_BEFORE.has(kw as string)) {
       push();
       cur = `${display} `;
+      curEffectiveLen = display.length + 1;
       curTrimmedEndLen = display.length;
       checkPending();
       continue;
@@ -289,13 +320,16 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
     if (isKw && paren === 0 && INDENT_AFTER.has(kw as string)) {
       push();
       cur = `  ${display} `;
+      curEffectiveLen = 2 + display.length + 1;
       curTrimmedEndLen = 2 + display.length;
       checkPending();
       continue;
     }
-    const dTrimEnd = display.startsWith('--') ? display.trimEnd().length : display.length;
+    const dCollapsed = collapsedNewlineLength(display);
+    const dTrimEnd = display.startsWith('--') ? display.trimEnd().length : dCollapsed;
+    curTrimmedEndLen = curEffectiveLen + dTrimEnd;
     cur += `${display} `;
-    curTrimmedEndLen = cur.length - 1 - (display.length - dTrimEnd);
+    curEffectiveLen += dCollapsed + 1;
     checkPending();
   }
   push();

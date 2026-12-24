@@ -140,13 +140,94 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   enforceTextChars(separator, limits, 'slugify separator');
 
   const sepHasAllowed = [...separator].some((c) => isAllowed(c, keepArabic));
-  // One trailing separator may be trimmed after joining; allow up to
-  // maxOutputChars + separator.length before cutting off amplification.
-  const sepOutputCeiling = limits.maxOutputChars + separator.length;
   const chunks: string[] = [];
   let outChars = 0;
   let inRun = false;
   let pendingSep = false;
+
+  // State for `sepHasAllowed`: leading separator runs are trimmed
+  // incrementally before any output is charged, and trailing separator runs are
+  // deferred (compressed as a count + proper-prefix tail) until non-separator
+  // content commits, so valid outputs never false-fail while unbounded
+  // amplification still stops before allocating.
+  let hasCommitted = false;
+  let leadingBuf = '';
+  let tailBuf = '';
+  let trailingSepCount = 0;
+
+  const commitStr = (str: string): void => {
+    if (str.length === 0) return;
+    outChars += str.length;
+    enforceOutputChars(outChars, limits, 'slugify output');
+    chunks.push(str);
+    hasCommitted = true;
+  };
+
+  const pushTailChar = (ch: string): void => {
+    tailBuf += ch;
+    if (separator.startsWith(tailBuf)) {
+      if (tailBuf.length === separator.length) {
+        trailingSepCount++;
+        tailBuf = '';
+      }
+      return;
+    }
+    if (trailingSepCount > 0) {
+      for (let k = 1; k < trailingSepCount; k++) {
+        commitStr(separator);
+      }
+      trailingSepCount = 0;
+      tailBuf = separator + tailBuf;
+    }
+    let overlap = Math.min(tailBuf.length, separator.length - 1);
+    while (overlap > 0 && !separator.startsWith(tailBuf.slice(tailBuf.length - overlap))) {
+      overlap--;
+    }
+    const commitLen = tailBuf.length - overlap;
+    if (commitLen > 0) {
+      commitStr(tailBuf.slice(0, commitLen));
+      tailBuf = tailBuf.slice(commitLen);
+    }
+  };
+
+  const pushAllowedPiece = (piece: string): void => {
+    if (!hasCommitted) {
+      leadingBuf += piece;
+      while (leadingBuf.startsWith(separator)) {
+        leadingBuf = leadingBuf.slice(separator.length);
+      }
+      if (leadingBuf.length > 0 && !separator.startsWith(leadingBuf)) {
+        const committedLeading = leadingBuf;
+        leadingBuf = '';
+        hasCommitted = true;
+        for (const ch of committedLeading) {
+          pushTailChar(ch);
+        }
+      }
+      return;
+    }
+    for (const ch of piece) {
+      pushTailChar(ch);
+    }
+  };
+
+  const emitAllowedSeparator = (): void => {
+    if (!hasCommitted) {
+      if (leadingBuf.length > 0) {
+        pushAllowedPiece(separator);
+      }
+      return;
+    }
+    if (tailBuf.length > 0) {
+      for (let k = 0; k < trailingSepCount; k++) {
+        commitStr(separator);
+      }
+      trailingSepCount = 0;
+      commitStr(tailBuf);
+      tailBuf = '';
+    }
+    trailingSepCount++;
+  };
 
   for (let i = 0; i < text.length; ) {
     let end = Math.min(text.length, i + SLUG_CHUNK);
@@ -165,11 +246,7 @@ export function slugify(text: string, options?: SlugifyOptions): string {
       for (const ch of piece) {
         if (isAllowed(ch, keepArabic)) {
           if (sepHasAllowed) {
-            outChars += ch.length;
-            if (outChars > sepOutputCeiling) {
-              enforceOutputChars(outChars, limits, 'slugify output');
-            }
-            chunks.push(ch);
+            pushAllowedPiece(ch);
           } else {
             const prefix = pendingSep ? separator : '';
             outChars += prefix.length + ch.length;
@@ -183,13 +260,7 @@ export function slugify(text: string, options?: SlugifyOptions): string {
           inRun = false;
         } else if (!inRun) {
           if (sepHasAllowed) {
-            if (outChars > 0) {
-              outChars += separator.length;
-              if (outChars > sepOutputCeiling) {
-                enforceOutputChars(outChars, limits, 'slugify output');
-              }
-              chunks.push(separator);
-            }
+            emitAllowedSeparator();
           } else if (outChars > 0) {
             pendingSep = true;
           }
@@ -199,11 +270,17 @@ export function slugify(text: string, options?: SlugifyOptions): string {
     }
   }
 
-  let out = chunks.join('');
   if (sepHasAllowed) {
-    while (out.startsWith(separator)) out = out.slice(separator.length);
-    while (out.endsWith(separator)) out = out.slice(0, -separator.length);
-    enforceOutputChars(out.length, limits, 'slugify output');
+    if (!hasCommitted) {
+      if (leadingBuf.length > 0) {
+        commitStr(leadingBuf);
+      }
+    } else if (tailBuf.length > 0) {
+      for (let k = 0; k < trailingSepCount; k++) {
+        commitStr(separator);
+      }
+      commitStr(tailBuf);
+    }
   }
-  return out;
+  return chunks.join('');
 }

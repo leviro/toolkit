@@ -16,6 +16,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import {
   enforceOutputChars,
   enforceTextChars,
+  formatInvalidValue,
   type LimitsInput,
   requireOptionsObject,
   requireString,
@@ -126,7 +127,7 @@ export function convertCase(text: string, mode: CaseMode, options?: ConvertCaseO
   requireString(text, 'text');
   requireOptionsObject(options, 'convertCase');
   if (typeof mode !== 'string' || !Object.hasOwn(CONVERSIONS, mode)) {
-    throw new ToolkitError('INVALID_INPUT', `Unknown case mode: ${String(mode)}.`, {
+    throw new ToolkitError('INVALID_INPUT', `Unknown case mode: ${formatInvalidValue(mode)}.`, {
       details: { mode, allowed: CASE_MODES },
     });
   }

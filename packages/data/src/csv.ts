@@ -14,47 +14,15 @@
  * - Duplicate header names: last value wins (`Object.fromEntries`).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { validateCsvDelimiter, validateCsvLineEnding } from './internal.js';
 import {
   assertOptionsObject,
   enforceInputChars,
-  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
+  safeErrorMessage,
   stripBom,
 } from './limits.js';
-
-const INVALID_DELIMITERS = new Set(['\n', '\r', '"', '\0']);
-
-/**
- * Validate a CSV delimiter. Allowed: any single UTF-16 code unit except
- * `\n`/`\r` (record terminators; parser normalizes CRLF/CR to LF), `"`
- * (quote character; quoting/escaping is ambiguous), and `\0` (NUL).
- */
-export function validateCsvDelimiter(raw: unknown): string {
-  const delimiter = raw === undefined ? ',' : raw;
-  if (
-    typeof delimiter !== 'string' ||
-    delimiter.length !== 1 ||
-    INVALID_DELIMITERS.has(delimiter)
-  ) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `delimiter must be a single character other than \\n, \\r, ", or \\0, got ${formatInvalidValue(delimiter)}.`,
-    );
-  }
-  return delimiter;
-}
-
-export function validateCsvLineEnding(raw: unknown): '\n' | '\r\n' {
-  const lineEnding = raw === undefined ? '\n' : raw;
-  if (lineEnding !== '\n' && lineEnding !== '\r\n') {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `lineEnding must be '\\n' or '\\r\\n', got ${formatInvalidValue(lineEnding)}.`,
-    );
-  }
-  return lineEnding;
-}
 
 export interface ParseCsvOptions {
   /** Single-character field delimiter (not `\n`, `\r`, `"`, or `\0`). Default `,`. */
@@ -152,6 +120,13 @@ export function parseCsv(
       } else field += c;
     } else if (c === '"') q = true;
     else if (c === delimiter) {
+      if (row.length + 1 >= limits.maxColumns) {
+        throw new ToolkitError(
+          'LIMIT_EXCEEDED',
+          `CSV has a row with at least ${row.length + 2} columns, over the limit of ${limits.maxColumns}.`,
+          { details: { columns: row.length + 2, maxColumns: limits.maxColumns } },
+        );
+      }
       row.push(field);
       field = '';
     } else if (c === '\n') {
@@ -187,12 +162,24 @@ export interface SerializeCsvOptions {
 }
 
 /**
- * Read an own property from a record so missing keys (e.g. `constructor`,
- * `toString`, `__proto__`) never resolve via `Object.prototype`.
+ * Read an own enumerable property from a record so missing or non-enumerable
+ * keys (e.g. `constructor`, `toString`, `__proto__`, `Error#message`) never
+ * leak via the prototype chain or non-enumerable slots.
  */
 function ownCell(record: unknown, key: string): unknown {
-  if (record !== null && typeof record === 'object' && Object.hasOwn(record, key)) {
-    return (record as Record<string, unknown>)[key];
+  if (
+    record !== null &&
+    typeof record === 'object' &&
+    Object.prototype.propertyIsEnumerable.call(record, key)
+  ) {
+    try {
+      return (record as Record<string, unknown>)[key];
+    } catch (error) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `Could not read CSV cell: ${safeErrorMessage(error)}`,
+      );
+    }
   }
   return undefined;
 }
@@ -230,16 +217,31 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
     );
   }
 
-  const keys = [
-    ...new Set(arr.flatMap((o) => (o && typeof o === 'object' ? Object.keys(o as object) : []))),
-  ];
-  if (keys.length > limits.maxColumns) {
-    throw new ToolkitError(
-      'LIMIT_EXCEEDED',
-      `CSV has ${keys.length} columns, over the limit of ${limits.maxColumns}.`,
-      { details: { columns: keys.length, maxColumns: limits.maxColumns } },
-    );
+  const keySet = new Set<string>();
+  for (const item of arr) {
+    if (item !== null && typeof item === 'object') {
+      let itemKeys: string[];
+      try {
+        itemKeys = Object.keys(item as object);
+      } catch (error) {
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not inspect CSV record: ${safeErrorMessage(error)}`,
+        );
+      }
+      for (const key of itemKeys) {
+        keySet.add(key);
+        if (keySet.size > limits.maxColumns) {
+          throw new ToolkitError(
+            'LIMIT_EXCEEDED',
+            `CSV has ${keySet.size} columns, over the limit of ${limits.maxColumns}.`,
+            { details: { columns: keySet.size, maxColumns: limits.maxColumns } },
+          );
+        }
+      }
+    }
   }
+  const keys = [...keySet];
 
   const neutralize = options.neutralizeFormulas !== false;
   // Delimiter-aware quote set: a custom delimiter must force quoting (a `;`
@@ -268,8 +270,10 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
       try {
         raw = JSON.stringify(v) ?? '';
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ToolkitError('INVALID_INPUT', `Could not serialize CSV cell: ${message}`);
+        throw new ToolkitError(
+          'INVALID_INPUT',
+          `Could not serialize CSV cell: ${safeErrorMessage(error)}`,
+        );
       }
     } else {
       raw = String(v);
