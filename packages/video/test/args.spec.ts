@@ -106,9 +106,10 @@ describe('trimVideo', () => {
     }
   });
 
-  it('rejects both/neither of endSec/durationSec and endSec<=startSec', () => {
+  it('rejects both/neither of endSec/durationSec, endSec<=startSec, and durationSec<=0', () => {
     expect(() => trimVideo({ startSec: 0 })).toThrow(/exactly one/);
     expect(() => trimVideo({ startSec: 5, endSec: 5 })).toThrow(/greater than/);
+    expect(() => trimVideo({ startSec: 0, durationSec: 0 })).toThrow(/greater than 0/);
   });
 });
 

@@ -61,6 +61,7 @@ export interface FfmpegProgressEvent {
  * testable against a fake.
  */
 export interface FfmpegInstanceLike {
+  readonly loaded?: boolean;
   // biome-ignore lint/suspicious/noConfusingVoidType: structural peer accepts both Promise<boolean> (@ffmpeg/ffmpeg 0.12) and Promise<void> fakes
   load(config?: unknown): Promise<boolean | void>;
   // biome-ignore lint/suspicious/noConfusingVoidType: structural peer accepts both Promise<boolean> (@ffmpeg/ffmpeg 0.12) and Promise<void> fakes
@@ -117,11 +118,24 @@ function randomName(prefix: string, ext: string): string {
   return `${prefix}-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}.${ext}`;
 }
 
-async function safeDeleteFile(ffmpeg: FfmpegInstanceLike, name: string): Promise<void> {
+async function deleteVirtualFile(
+  ffmpeg: FfmpegInstanceLike,
+  name: string,
+  signal: AbortSignal,
+  rethrowAbort: boolean,
+): Promise<void> {
+  if (typeof ffmpeg.deleteFile !== 'function') return;
   try {
-    await ffmpeg.deleteFile?.(name);
-  } catch {
-    // Best-effort cleanup; a dead engine or missing file must not mask the result.
+    await raceWithAbort(
+      Promise.resolve().then(() => ffmpeg.deleteFile?.(name)),
+      signal,
+    );
+  } catch (error) {
+    if (rethrowAbort && signal.aborted) {
+      throwIfAbortedWithContext(signal);
+      throw error;
+    }
+    // Best-effort cleanup; a missing file or dead engine must not mask the result.
   }
 }
 
@@ -163,8 +177,20 @@ async function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promi
   });
 }
 
-function normalizeReadOutput(data: unknown): Uint8Array {
+function normalizeReadOutput(data: unknown, maxOutputBytes: number): Uint8Array {
   if (typeof data === 'string') {
+    if (data.length === 0) {
+      throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
+    }
+    // UTF-8 byte length is always >= UTF-16 code unit count; reject oversized
+    // strings before TextEncoder allocates a full buffer.
+    if (data.length > maxOutputBytes) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Output of at least ${data.length} bytes exceeds the limit of ${maxOutputBytes} bytes.`,
+        { details: { size: data.length, maxOutputBytes } },
+      );
+    }
     return new TextEncoder().encode(data);
   }
   if (data instanceof Uint8Array) {
@@ -206,7 +232,7 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
   const defaults = validateRunnerDefaults(options.defaults);
 
   let tail: Promise<void> = Promise.resolve();
-  let loaded = false;
+  let loaded = ffmpeg.loaded === true;
   let loadGeneration = 0;
 
   async function acquireTurn(signal: AbortSignal): Promise<() => void> {
@@ -290,10 +316,12 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
 
         let progressActive = false;
         let progressListener: ((event: FfmpegProgressEvent) => void) | undefined;
+        let terminatedInRun = false;
 
         const onAbort = (): void => {
           // terminate() is the only reliable interrupt for an in-flight WASM
           // transcode; reset load state so the next run reloads cleanly.
+          terminatedInRun = true;
           invalidateAndTerminate();
         };
         ctx.signal.addEventListener('abort', onAbort, { once: true });
@@ -301,7 +329,7 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
         try {
           throwIfAbortedWithContext(ctx.signal);
 
-          if (!loaded) {
+          if (!loaded || ffmpeg.loaded === false) {
             const gen = loadGeneration;
             let loadErr: unknown;
             try {
@@ -322,12 +350,12 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
               );
             }
             if (gen === loadGeneration) {
-              loaded = true;
+              loaded = ffmpeg.loaded !== false;
             }
           }
 
-          await safeDeleteFile(ffmpeg, inputName);
-          await safeDeleteFile(ffmpeg, outputName);
+          await deleteVirtualFile(ffmpeg, inputName, ctx.signal, true);
+          await deleteVirtualFile(ffmpeg, outputName, ctx.signal, true);
           throwIfAbortedWithContext(ctx.signal);
 
           let writeErr: unknown;
@@ -350,7 +378,7 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
 
           // Delete outputName right before exec so an exec returning 0 without
           // writing cannot surface stale bytes.
-          await safeDeleteFile(ffmpeg, outputName);
+          await deleteVirtualFile(ffmpeg, outputName, ctx.signal, true);
           throwIfAbortedWithContext(ctx.signal);
 
           if (runOptions.onProgress !== undefined && typeof ffmpeg.on === 'function') {
@@ -433,7 +461,7 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
             );
           }
 
-          const bytes = normalizeReadOutput(rawOutput);
+          const bytes = normalizeReadOutput(rawOutput, maxOutputBytes);
           if (bytes.byteLength === 0) {
             throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
           }
@@ -447,18 +475,23 @@ export function createBrowserFfmpegRunner(options: BrowserFfmpegRunnerOptions): 
           throwIfAbortedWithContext(ctx.signal);
           return bytes;
         } finally {
-          progressActive = false;
-          if (progressListener !== undefined) {
-            try {
-              ffmpeg.off?.('progress', progressListener);
-            } catch {
-              // Ignore listener cleanup errors on a terminated engine.
+          try {
+            progressActive = false;
+            if (progressListener !== undefined) {
+              try {
+                ffmpeg.off?.('progress', progressListener);
+              } catch {
+                // Ignore listener cleanup errors on a terminated engine.
+              }
             }
+            if (!terminatedInRun && loaded && ffmpeg.loaded !== false && !ctx.signal.aborted) {
+              await deleteVirtualFile(ffmpeg, inputName, ctx.signal, false);
+              await deleteVirtualFile(ffmpeg, outputName, ctx.signal, false);
+            }
+            ctx.signal.removeEventListener('abort', onAbort);
+          } finally {
+            release();
           }
-          ctx.signal.removeEventListener('abort', onAbort);
-          await safeDeleteFile(ffmpeg, inputName);
-          await safeDeleteFile(ffmpeg, outputName);
-          release();
         }
       } finally {
         ctx.cleanup();

@@ -62,8 +62,9 @@ there is no shell anywhere.
 
 ## Limits
 
-`startSec`/`endSec`/`durationSec`: finite, `[0, 86400]`. `bitrateKbps`:
-`[8, 1536]`. `sampleRateHz`: integer `[4000, 384000]`. `channels`: integer
+`startSec`/`endSec`: finite, `[0, 86400]`; `durationSec`: finite, `(0, 86400]`.
+`bitrateKbps`: `[8, 1536]`. `sampleRateHz`: integer `[4000, 384000]` (Opus targets
+require one of `8000 | 12000 | 16000 | 24000 | 48000`). `channels`: integer
 `[1, 16]`. Junk → typed `INVALID_INPUT` before anything else runs.
 
 ## Errors

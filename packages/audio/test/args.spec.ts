@@ -73,19 +73,23 @@ describe('trimAudio', () => {
     expectSafeArgs(plan.args);
   });
 
-  it('rejects stream-copy trim combined with re-encode options', () => {
+  it('rejects stream-copy trim or copy:true combined with re-encode options', () => {
     expect(() => trimAudio({ startSec: 0, durationSec: 2, bitrateKbps: 128 })).toThrow(
       /Stream-copy/,
     );
     expect(() => trimAudio({ startSec: 0, durationSec: 2, copy: true, channels: 1 })).toThrow(
-      /Stream-copy/,
+      /copy: true/,
+    );
+    expect(() => trimAudio({ startSec: 0, durationSec: 2, copy: true, format: 'mp3' })).toThrow(
+      /copy: true/,
     );
     expect(() => trimAudio({ startSec: 0, durationSec: 2, copy: 'no' as never })).toThrow();
   });
 
-  it('rejects both or neither of endSec/durationSec', () => {
+  it('rejects both or neither of endSec/durationSec and durationSec<=0', () => {
     expect(() => trimAudio({ startSec: 0 })).toThrow(/exactly one/);
     expect(() => trimAudio({ startSec: 0, endSec: 1, durationSec: 1 })).toThrow(/exactly one/);
+    expect(() => trimAudio({ startSec: 0, durationSec: 0 })).toThrow(/greater than 0/);
   });
 
   it('rejects endSec <= startSec', () => {
@@ -231,6 +235,20 @@ describe('toVoiceNote', () => {
     expect(plan.args).not.toContain('-ac');
     expect(() => toVoiceNote({ mono: true, channels: 2 })).toThrow(/conflicts/);
     expect(() => toVoiceNote({ mono: 'true' as never })).toThrow();
+  });
+
+  it('rejects non-ogg format override and unsupported Opus sample rates', () => {
+    expect(() => toVoiceNote({ format: 'mp3' } as never)).toThrow(/always outputs ogg/);
+    expect(toVoiceNote({ format: 'ogg' } as never).outputExt).toBe('ogg');
+    for (const validRate of [8000, 12000, 16000, 24000, 48000]) {
+      expect(toVoiceNote({ sampleRateHz: validRate }).args).toContain(String(validRate));
+    }
+    for (const badRate of [44100, 22050, 11025, 96000]) {
+      expect(() => toVoiceNote({ sampleRateHz: badRate })).toThrow(/Opus sampleRateHz/);
+      expect(() => convertAudio({ format: 'opus', sampleRateHz: badRate })).toThrow(
+        /Opus sampleRateHz/,
+      );
+    }
   });
 });
 

@@ -182,6 +182,11 @@ export function trimVideo(options: TrimVideoOptions): FfmpegPlan {
     }
   } else {
     durationSec = assertSeconds(options.durationSec, 'durationSec');
+    if (durationSec <= 0) {
+      throw new ToolkitError('INVALID_INPUT', 'durationSec must be greater than 0.', {
+        details: { durationSec },
+      });
+    }
   }
 
   if (options.copy === true) {

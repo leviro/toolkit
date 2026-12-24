@@ -79,7 +79,7 @@ export interface ConvertAudioOptions extends EncodeOptions {
   format: string;
 }
 
-export interface VoiceNoteOptions extends EncodeOptions {
+export interface VoiceNoteOptions extends Omit<EncodeOptions, 'format'> {
   /**
    * Opus bitrate in kbps. Defaults to 32 — transparent for speech at a
    * fraction of the bytes, the voice-note trade. Override for music.
@@ -90,6 +90,18 @@ export interface VoiceNoteOptions extends EncodeOptions {
 }
 
 const LOSSLESS_FORMATS = new Set(['wav', 'flac', 'aiff']);
+const OPUS_SAMPLE_RATES = new Set([8000, 12000, 16000, 24000, 48000]);
+
+function assertOpusSampleRate(sampleRateHz: number): number {
+  if (!OPUS_SAMPLE_RATES.has(sampleRateHz)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `Opus sampleRateHz must be one of 8000, 12000, 16000, 24000, 48000, got ${String(sampleRateHz)}.`,
+      { details: { sampleRateHz } },
+    );
+  }
+  return sampleRateHz;
+}
 
 function requireOptions(value: unknown, fn: string): asserts value is object {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -114,7 +126,8 @@ function encodeTail(options: EncodeOptions, codec: string, format: string): stri
     args.push('-b:a', `${num(assertBitrateKbps(options.bitrateKbps))}k`);
   }
   if (options.sampleRateHz !== undefined) {
-    args.push('-ar', num(assertSampleRateHz(options.sampleRateHz)));
+    const hz = assertSampleRateHz(options.sampleRateHz);
+    args.push('-ar', num(codec === 'libopus' ? assertOpusSampleRate(hz) : hz));
   }
   if (options.channels !== undefined) {
     args.push('-ac', num(assertChannels(options.channels)));
@@ -152,6 +165,25 @@ export function trimAudio(options: TrimAudioOptions): FfmpegPlan {
     }
   } else {
     durationSec = assertSeconds(options.durationSec, 'durationSec');
+    if (durationSec <= 0) {
+      throw new ToolkitError('INVALID_INPUT', 'durationSec must be greater than 0.', {
+        details: { durationSec },
+      });
+    }
+  }
+
+  if (options.copy === true) {
+    if (
+      options.format !== undefined ||
+      options.bitrateKbps !== undefined ||
+      options.sampleRateHz !== undefined ||
+      options.channels !== undefined
+    ) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        'copy: true cannot be combined with format, bitrateKbps, sampleRateHz, or channels.',
+      );
+    }
   }
 
   const shouldReencode = options.format !== undefined || options.copy === false;
@@ -225,6 +257,13 @@ export function convertAudio(options: ConvertAudioOptions): FfmpegPlan {
  */
 export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
   requireOptions(options, 'toVoiceNote');
+  const rawFormat = (options as { format?: unknown }).format;
+  if (rawFormat !== undefined && rawFormat !== 'ogg') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `toVoiceNote always outputs ogg; unsupported format ${JSON.stringify(String(rawFormat))}.`,
+    );
+  }
   assertOptionalBoolean(options.mono, 'mono');
   if (options.mono === true && options.channels !== undefined && options.channels !== 1) {
     throw new ToolkitError('INVALID_INPUT', 'mono: true conflicts with channels !== 1.');
@@ -237,7 +276,7 @@ export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
     args.push('-ac', '1');
   }
   if (options.sampleRateHz !== undefined) {
-    args.push('-ar', num(assertSampleRateHz(options.sampleRateHz)));
+    args.push('-ar', num(assertOpusSampleRate(assertSampleRateHz(options.sampleRateHz))));
   }
   args.push(OUTPUT_TOKEN);
   // Voice notes use an Ogg container (Opus-in-Ogg).

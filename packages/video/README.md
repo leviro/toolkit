@@ -83,12 +83,14 @@ Security model: `spawn(path, args, { shell: false })` — no shell anywhere;
 temp directories and file names are runner-generated (`randomBytes`), never
 caller strings; `inputExt`/`outputExt` validated to `/^[A-Za-z0-9]{1,5}$/`
 (and conflicting `outputExt` vs `plan.outputExt` is rejected); input size is
-checked before the temp write; output size injects `-fs <maxOutputBytes>`
-before the output path, checks `stat()` before reading, and re-verifies the
-read length (note: FFmpeg muxer buffering/trailers can still exceed `-fs` on
-disk before `stat()` rejects it, and `readFile()` allocates the validated
-output buffer up to `maxOutputBytes`); stderr is capped at 64 KB with a
-control-character-stripped tail in errors.
+checked before the temp write; output size injects `-fs <maxOutputBytes + 1>`
+before the output path (omitted at `Number.MAX_SAFE_INTEGER`) so any `-fs`-triggered
+stop exceeds the cap, then opens the output once with `O_RDONLY | O_NOFOLLOW`,
+verifies a regular non-empty file via `fh.stat()`, and reads bounded chunks up
+to `maxOutputBytes` into a single `Uint8Array` (note: FFmpeg muxer
+buffering/trailers can still exceed `-fs` on disk before the handle check
+rejects it); stderr keeps a rolling 64 KB tail with control characters stripped
+in errors.
 
 Cancellation honesty: a timeout never
 interrupts the engine by itself. Abort (and timeout — it composes into the
@@ -120,17 +122,19 @@ Lifecycle & concurrency model:
   Queued runs honor their own `AbortSignal`/`timeoutMs` without disturbing
   the active run. Distinct runner instances remain independent.
 - **Recovery & reload:** failed `load()` is not cached (the next run retries
-  initialization). Cancelling or timing out an active run calls `terminate()`
-  to interrupt the WASM worker, resets loaded state, and invalidates stale load
-  generations so the next run calls `load()` again cleanly.
-- **Output & progress:** injects `-fs <maxOutputBytes>` before the output
-  path, rejects non-zero/non-numeric exit codes without reading output,
-  deletes stale output names before `exec`, and verifies non-empty output and
-  `bytes.byteLength <= maxOutputBytes` before returning. Note that
-  `ffmpeg.readFile()` may still allocate output bytes in browser memory before
-  the post-read check runs. If the peer exposes `on('progress', ...)` /
-  `off(...)`, progress events are forwarded and the listener is always removed
-  in `finally`.
+  initialization). Pre-loaded instances (`ffmpeg.loaded === true`) skip
+  redundant `load()`, and externally or internally terminated instances
+  (`ffmpeg.loaded === false` or after `terminate()`) reload on the next run;
+  stale load generations are invalidated so late-resolving old loads cannot
+  skip reload.
+- **Output & progress:** injects `-fs <maxOutputBytes + 1>` before the output
+  path (omitted at `Number.MAX_SAFE_INTEGER`), rejects non-zero/non-numeric
+  exit codes without reading output, deletes stale output names before `exec`,
+  and verifies non-empty output and `bytes.byteLength <= maxOutputBytes` before
+  returning. Note that `ffmpeg.readFile()` may still allocate output bytes in
+  browser memory before the post-read check runs. If the peer exposes
+  `on('progress', ...)` / `off(...)`, progress events are forwarded and the
+  listener is always removed in `finally`.
 
 ### Media tiers
 

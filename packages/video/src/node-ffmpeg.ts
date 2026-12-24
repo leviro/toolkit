@@ -29,7 +29,8 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -87,6 +88,8 @@ export interface NodeFfmpegRunnerOptions {
 const MAX_STDERR_BYTES = 64 * 1024;
 const STDERR_TAIL_FOR_ERRORS = 2 * 1024;
 const MAX_PROGRESS_LINE_CHARS = 4 * 1024;
+const READ_CHUNK_BYTES = 64 * 1024;
+const OUTPUT_OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
 /** Conservative defaults; servers usually want to set their own. */
 const DEFAULT_MAX_INPUT_BYTES = 250 * 1024 * 1024;
 const DEFAULT_MAX_OUTPUT_BYTES = 512 * 1024 * 1024;
@@ -204,6 +207,77 @@ function throwProcessingError(signal: AbortSignal, prefix: string, error: unknow
   });
 }
 
+async function readBoundedOutput(
+  outputPath: string,
+  maxOutputBytes: number,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const fh = await open(outputPath, OUTPUT_OPEN_FLAGS).catch((error) =>
+    throwProcessingError(signal, 'FFmpeg produced no output', error),
+  );
+  try {
+    throwIfAbortedWithContext(signal);
+    const info = await fh
+      .stat()
+      .catch((error) => throwProcessingError(signal, 'Failed to stat output', error));
+    if (!info.isFile()) {
+      throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg output is not a regular file.');
+    }
+    if (info.size === 0) {
+      throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
+    }
+    if (info.size > maxOutputBytes) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Output of ${info.size} bytes exceeds limit ${maxOutputBytes}.`,
+        { details: { size: info.size, maxOutputBytes } },
+      );
+    }
+
+    let buf = new Uint8Array(info.size);
+    let totalRead = 0;
+    while (totalRead < buf.length) {
+      throwIfAbortedWithContext(signal);
+      const toRead = Math.min(READ_CHUNK_BYTES, buf.length - totalRead);
+      const { bytesRead } = await fh
+        .read(buf, totalRead, toRead, totalRead)
+        .catch((error) => throwProcessingError(signal, 'Failed to read output', error));
+      if (bytesRead === 0) break;
+      totalRead += bytesRead;
+    }
+
+    // Probe for growth past info.size without allocating or reading beyond maxOutputBytes + 1.
+    while (true) {
+      throwIfAbortedWithContext(signal);
+      const remaining = maxOutputBytes - totalRead;
+      const probeLen = Math.min(READ_CHUNK_BYTES, remaining + 1);
+      const probe = new Uint8Array(probeLen);
+      const { bytesRead } = await fh
+        .read(probe, 0, probeLen, totalRead)
+        .catch((error) => throwProcessingError(signal, 'Failed to read output', error));
+      if (bytesRead === 0) break;
+      if (totalRead + bytesRead > maxOutputBytes) {
+        throw new ToolkitError('LIMIT_EXCEEDED', `Output exceeds limit ${maxOutputBytes}.`, {
+          details: { size: totalRead + bytesRead, maxOutputBytes },
+        });
+      }
+      const next = new Uint8Array(totalRead + bytesRead);
+      next.set(buf.subarray(0, totalRead), 0);
+      next.set(probe.subarray(0, bytesRead), totalRead);
+      buf = next;
+      totalRead += bytesRead;
+    }
+
+    if (totalRead === 0) {
+      throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
+    }
+    throwIfAbortedWithContext(signal);
+    return totalRead === buf.length ? buf : buf.slice(0, totalRead);
+  } finally {
+    await fh.close().catch(() => {});
+  }
+}
+
 function mapSpawnError(error: NodeJS.ErrnoException, ffmpegPath: string): ToolkitError {
   if (error.code === 'ENOENT') {
     return new ToolkitError(
@@ -299,7 +373,7 @@ export function createNodeFfmpegRunner(options: NodeFfmpegRunnerOptions = {}): F
         ];
 
         try {
-          await writeFile(inputPath, input);
+          await writeFile(inputPath, input, { signal: ctx.signal });
         } catch (error) {
           throwProcessingError(ctx.signal, 'Failed to write temp input', error);
         }
@@ -335,7 +409,6 @@ export function createNodeFfmpegRunner(options: NodeFfmpegRunnerOptions = {}): F
             ? createProgressParser(runOptions.onProgress)
             : undefined;
           let stderrTail = '';
-          let stderrBytes = 0;
           let settled = false;
 
           spawned.stdout?.on('data', (chunk: Buffer) => {
@@ -343,9 +416,11 @@ export function createNodeFfmpegRunner(options: NodeFfmpegRunnerOptions = {}): F
           });
 
           spawned.stderr?.on('data', (chunk: Buffer) => {
-            stderrBytes += chunk.length;
-            if (stderrBytes <= MAX_STDERR_BYTES) {
-              stderrTail += chunk.toString('utf8');
+            const text = chunk.toString('utf8');
+            if (text.length >= MAX_STDERR_BYTES) {
+              stderrTail = text.slice(-MAX_STDERR_BYTES);
+            } else {
+              stderrTail += text;
               if (stderrTail.length > MAX_STDERR_BYTES) {
                 stderrTail = stderrTail.slice(-MAX_STDERR_BYTES);
               }
@@ -379,51 +454,17 @@ export function createNodeFfmpegRunner(options: NodeFfmpegRunnerOptions = {}): F
               return;
             }
 
-            (async () => {
-              try {
-                throwIfAbortedWithContext(ctx.signal);
-                const infoSize = await stat(outputPath).then(
-                  (s) => s.size,
-                  (error) => throwProcessingError(ctx.signal, 'FFmpeg produced no output', error),
-                );
-                if (infoSize === 0) {
-                  throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
-                }
-                if (infoSize > maxOutputBytes) {
-                  throw new ToolkitError(
-                    'LIMIT_EXCEEDED',
-                    `Output of ${infoSize} bytes exceeds limit ${maxOutputBytes}.`,
-                    { details: { size: infoSize, maxOutputBytes } },
-                  );
-                }
-                const buffer = await readFile(outputPath).catch((error) =>
-                  throwProcessingError(ctx.signal, 'Failed to read output', error),
-                );
-                const out = new Uint8Array(buffer);
-                if (out.byteLength === 0) {
-                  throw new ToolkitError('PROCESSING_FAILED', 'FFmpeg produced empty output.');
-                }
-                if (out.byteLength > maxOutputBytes) {
-                  throw new ToolkitError(
-                    'LIMIT_EXCEEDED',
-                    `Output of ${out.byteLength} bytes exceeds limit ${maxOutputBytes}.`,
-                    { details: { size: out.byteLength, maxOutputBytes } },
-                  );
-                }
-                throwIfAbortedWithContext(ctx.signal);
-                resolve(out);
-              } catch (error) {
-                reject(
-                  isToolkitError(error)
-                    ? error
-                    : new ToolkitError(
-                        'PROCESSING_FAILED',
-                        `Failed to finalize output: ${errorDetail(error)}.`,
-                        { cause: error },
-                      ),
-                );
-              }
-            })();
+            readBoundedOutput(outputPath, maxOutputBytes, ctx.signal).then(resolve, (error) => {
+              reject(
+                isToolkitError(error)
+                  ? error
+                  : new ToolkitError(
+                      'PROCESSING_FAILED',
+                      `Failed to finalize output: ${errorDetail(error)}.`,
+                      { cause: error },
+                    ),
+              );
+            });
           });
         });
         return bytes;

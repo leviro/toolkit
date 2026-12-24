@@ -3,6 +3,15 @@ import { ToolkitError, throwIfAborted } from '@leviro/toolkit-core';
 const EXT_PATTERN = /^[A-Za-z0-9]{1,5}$/;
 const INPUT_TOKEN = '%input%';
 const OUTPUT_TOKEN = '%output%';
+const RUNNER_OWNED_FLAGS = new Set([
+  '-fs',
+  '-progress',
+  '-nostats',
+  '-hide_banner',
+  '-nostdin',
+  '-y',
+  '-n',
+]);
 
 export interface ValidatedRunnerDefaults {
   maxInputBytes?: number;
@@ -60,11 +69,18 @@ export function validateExt(ext: unknown, label: string): string {
 
 export function validateAbortSignal(signal: unknown): void {
   if (signal === undefined) return;
+  if (typeof AbortSignal === 'function') {
+    if (!(signal instanceof AbortSignal)) {
+      throw new ToolkitError('INVALID_INPUT', 'signal must be an AbortSignal.');
+    }
+    return;
+  }
   if (
     typeof signal !== 'object' ||
     signal === null ||
     typeof (signal as AbortSignal).aborted !== 'boolean' ||
-    typeof (signal as AbortSignal).addEventListener !== 'function'
+    typeof (signal as AbortSignal).addEventListener !== 'function' ||
+    typeof (signal as AbortSignal).removeEventListener !== 'function'
   ) {
     throw new ToolkitError('INVALID_INPUT', 'signal must be an AbortSignal.');
   }
@@ -125,6 +141,11 @@ function validatePlan(plan: unknown): { args: readonly string[]; outputExt?: str
         'INVALID_INPUT',
         'plan.args tokens %input% and %output% must appear as standalone arguments.',
       );
+    } else if (RUNNER_OWNED_FLAGS.has(arg)) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `plan.args must not include runner-owned flag ${JSON.stringify(arg)}.`,
+      );
     }
   }
 
@@ -133,6 +154,14 @@ function validatePlan(plan: unknown): { args: readonly string[]; outputExt?: str
       'INVALID_INPUT',
       'plan.args must contain -i immediately followed by %input%.',
     );
+  }
+  for (let i = 0; i < p.args.length; i++) {
+    if (p.args[i] === '-i' && i !== inputIdx - 1) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        'plan.args must contain only one -i input specifier (immediately before %input%).',
+      );
+    }
   }
   if (outputIdx !== p.args.length - 1 || outputIdx <= inputIdx) {
     throw new ToolkitError(
@@ -214,15 +243,21 @@ export function substitutePlanArgs(
   outputName: string,
   maxOutputBytes: number,
 ): string[] {
-  const limitArg = String(assertPositiveSafeInt(maxOutputBytes, 'maxOutputBytes'));
+  const limit = assertPositiveSafeInt(maxOutputBytes, 'maxOutputBytes');
+  // Pass maxOutputBytes + 1 to -fs so any -fs-triggered stop (avio_tell >= N)
+  // crosses maxOutputBytes and triggers LIMIT_EXCEEDED rather than returning
+  // an exact-N truncated file. Omit -fs only at MAX_SAFE_INTEGER.
+  const fsLimitArg = limit < Number.MAX_SAFE_INTEGER ? String(limit + 1) : undefined;
   const result: string[] = [];
   for (const arg of planArgs) {
     if (arg === INPUT_TOKEN) {
       result.push(inputName);
     } else if (arg === OUTPUT_TOKEN) {
-      // Inject -fs right before the output path so FFmpeg stops writing early
-      // where supported; runners still verify the final output length afterward.
-      result.push('-fs', limitArg, outputName);
+      if (fsLimitArg !== undefined) {
+        result.push('-fs', fsLimitArg, outputName);
+      } else {
+        result.push(outputName);
+      }
     } else {
       result.push(arg);
     }

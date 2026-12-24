@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { muteVideo, trimVideo } from '../src/index.js';
 import { createNodeFfmpegRunner } from '../src/node-ffmpeg.js';
 
@@ -56,6 +56,11 @@ describe('node-ffmpeg runner (contract & edge cases)', () => {
       { args: ['-i', '%input%'] },
       { args: ['%input%', '%output%'] },
       { args: ['-i', '%input%', '-i', '%input%', '%output%'] },
+      { args: ['-i', '/etc/passwd', '-i', '%input%', '%output%'] },
+      { args: ['-i', '%input%', '-i', 'other.mp4', '%output%'] },
+      { args: ['-i', '%input%', '-fs', '100', '%output%'] },
+      { args: ['-i', '%input%', '-progress', 'pipe:1', '%output%'] },
+      { args: ['-i', '%input%', '-y', '%output%'] },
       { args: ['-i', '%input%', '%output%', '%output%'] },
       { args: ['-i', '%input%-x', '%output%'] },
       { args: ['-i', '%input%', '%output%', '-an'] },
@@ -120,6 +125,16 @@ describe('node-ffmpeg runner (contract & edge cases)', () => {
         timeoutMs: 0,
       }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    await expect(
+      runner.run({
+        plan: muteVideo(),
+        input,
+        inputExt: 'mp4',
+        timeoutMs: 100,
+        signal: { aborted: false, addEventListener() {} } as never,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   it('passes a single -i (no duplicate input) and injects -fs <maxOutputBytes> before output', async () => {
@@ -153,11 +168,21 @@ describe('node-ffmpeg runner (contract & edge cases)', () => {
     expect(captured[inputIdx + 1]).toMatch(/input-[0-9a-f]{16}\.mp4$/);
     // Input seek args (-ss 2 -to 5) appear before -i
     expect(captured.slice(inputIdx - 4, inputIdx)).toEqual(['-ss', '2', '-to', '5']);
-    // -fs <maxOutputBytes> appears right before output path
-    expect(captured.slice(-3, -1)).toEqual(['-fs', '123456']);
+    // -fs <maxOutputBytes + 1> appears right before output path
+    expect(captured.slice(-3, -1)).toEqual(['-fs', '123457']);
     expect(captured[captured.length - 1]).toMatch(/output-[0-9a-f]{16}\.mp4$/);
     expect(captured).not.toContain('%input%');
     expect(captured).not.toContain('%output%');
+
+    // MAX_SAFE_INTEGER omits -fs rather than overflowing safe integers.
+    await runner.run({
+      plan: muteVideo(),
+      input,
+      inputExt: 'mp4',
+      limits: { maxOutputBytes: Number.MAX_SAFE_INTEGER },
+    });
+    const maxCaptured = JSON.parse(await readFile(argvFile, 'utf8')) as string[];
+    expect(maxCaptured).not.toContain('-fs');
   });
 
   it('parses >64KB stdout chunks, split progress lines, out_time_us/ms/HMS, and ignores callback throws', async () => {
@@ -271,5 +296,119 @@ describe('node-ffmpeg runner (contract & edge cases)', () => {
     const after = (await readdir(tmpdir())).filter((n) => n.startsWith('leviro-media-'));
     const leaked = after.filter((n) => !before.has(n));
     expect(leaked).toEqual([]);
+  });
+
+  it('rejects non-regular output files (directory and symlink) with PROCESSING_FAILED', async () => {
+    const dirOutputScript = await writeFakeEngine(
+      workDir,
+      'dir-output.mjs',
+      `
+      import { mkdirSync } from 'node:fs';
+      mkdirSync(process.argv[process.argv.length - 1]);
+      `,
+    );
+    await expect(
+      createNodeFfmpegRunner({ ffmpegPath: dirOutputScript }).run({
+        plan: muteVideo(),
+        input,
+        inputExt: 'mp4',
+      }),
+    ).rejects.toMatchObject({ code: 'PROCESSING_FAILED' });
+
+    const symlinkScript = await writeFakeEngine(
+      workDir,
+      'symlink-output.mjs',
+      `
+      import { symlinkSync, writeFileSync } from 'node:fs';
+      import { dirname, join } from 'node:path';
+      const outPath = process.argv[process.argv.length - 1];
+      const target = join(dirname(outPath), 'real.bin');
+      writeFileSync(target, Buffer.from([1, 2, 3, 4]));
+      symlinkSync(target, outPath);
+      `,
+    );
+    await expect(
+      createNodeFfmpegRunner({ ffmpegPath: symlinkScript }).run({
+        plan: muteVideo(),
+        input,
+        inputExt: 'mp4',
+      }),
+    ).rejects.toMatchObject({ code: 'PROCESSING_FAILED' });
+  });
+
+  it('bounds reading when a file grows past maxOutputBytes after stat and closes handle', async () => {
+    const okScript = await writeFakeEngine(workDir, 'ok-grow.mjs', `process.exit(0);`);
+
+    const readRequests: number[] = [];
+    let closed = false;
+    let readCall = 0;
+
+    vi.resetModules();
+    vi.doMock('node:fs/promises', async () => {
+      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+      return {
+        ...actual,
+        open: async () => ({
+          stat: async () => ({ isFile: () => true, size: 16 }),
+          read: async (buf: Uint8Array, offset: number, length: number) => {
+            readRequests.push(length);
+            readCall++;
+            if (readCall === 1) {
+              buf.fill(1, offset, offset + 16);
+              return { bytesRead: 16, buffer: buf };
+            }
+            // Simulate file that grew well past maxOutputBytes (32) between stat and read
+            buf.fill(2, offset, offset + length);
+            return { bytesRead: length, buffer: buf };
+          },
+          close: async () => {
+            closed = true;
+          },
+        }),
+      };
+    });
+
+    try {
+      const { createNodeFfmpegRunner: mockedCreate } = await import('../src/node-ffmpeg.js');
+      await expect(
+        mockedCreate({ ffmpegPath: okScript }).run({
+          plan: muteVideo(),
+          input,
+          inputExt: 'mp4',
+          limits: { maxOutputBytes: 32 },
+        }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+      expect(closed).toBe(true);
+      // Must never request more than remaining + 1 (17 bytes on probe, 33 bytes total)
+      expect(readRequests).toEqual([16, 17]);
+    } finally {
+      vi.doUnmock('node:fs/promises');
+      vi.resetModules();
+    }
+  });
+
+  it('retains a rolling stderr tail when stderr exceeds 64 KB', async () => {
+    const bigStderrScript = await writeFakeEngine(
+      workDir,
+      'big-stderr.mjs',
+      `
+      process.stderr.write('EARLY_MARKER_' + 'x'.repeat(70000) + 'TAIL_ERROR_MARKER');
+      process.exit(1);
+      `,
+    );
+    let err: unknown;
+    try {
+      await createNodeFfmpegRunner({ ffmpegPath: bigStderrScript }).run({
+        plan: muteVideo(),
+        input,
+        inputExt: 'mp4',
+      });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toMatchObject({ code: 'PROCESSING_FAILED' });
+    expect((err as Error).message).toContain('TAIL_ERROR_MARKER');
+    expect((err as Error).message).not.toContain('EARLY_MARKER');
   });
 });

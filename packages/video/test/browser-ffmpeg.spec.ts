@@ -101,12 +101,22 @@ describe('createBrowserFfmpegRunner', () => {
     expect(args).not.toContain('%output%');
     // Only a single -i (no duplicate inputs)
     expect(args.filter((a) => a === '-i')).toHaveLength(1);
-    // -fs <maxOutputBytes> injected right before output name
-    expect(args.slice(-3, -1)).toEqual(['-fs', '4096']);
+    // -fs <maxOutputBytes + 1> injected right before output name
+    expect(args.slice(-3, -1)).toEqual(['-fs', '4097']);
     expect(args[args.length - 1]).toMatch(/^output-[0-9a-f]{16}\.mp4$/);
     for (const arg of args) {
       if (arg.includes('.')) expect(arg).toMatch(/^(input|output)-[0-9a-f]{16}\.(mp4|webm)$/);
     }
+
+    // At MAX_SAFE_INTEGER, -fs is omitted rather than overflowing safe integers.
+    await runner.run({
+      plan: muteVideo(),
+      input,
+      inputExt: 'mp4',
+      limits: { maxOutputBytes: Number.MAX_SAFE_INTEGER },
+    });
+    const maxArgs = fake.execCalls[1] ?? [];
+    expect(maxArgs).not.toContain('-fs');
   });
 
   it('uses the plan outputExt, falling back to inputExt, and rejects conflicting outputExt', async () => {
@@ -162,6 +172,11 @@ describe('createBrowserFfmpegRunner', () => {
       { args: ['-i', '%input%'] },
       { args: ['%input%', '%output%'] },
       { args: ['-i', '%input%', '-i', '%input%', '%output%'] },
+      { args: ['-i', '/etc/passwd', '-i', '%input%', '%output%'] },
+      { args: ['-i', '%input%', '-i', 'other.mp4', '%output%'] },
+      { args: ['-i', '%input%', '-fs', '100', '%output%'] },
+      { args: ['-i', '%input%', '-progress', 'pipe:1', '%output%'] },
+      { args: ['-i', '%input%', '-y', '%output%'] },
       { args: ['-i', '%input%', '%output%', '%output%'] },
       { args: ['-i', '%input%-x', '%output%'] },
       { args: ['-i', '%input%', '%output%', '-an'] },
@@ -200,6 +215,15 @@ describe('createBrowserFfmpegRunner', () => {
     }
     await expect(
       runner.run({ plan: muteVideo(), input, inputExt: 'mp4', onProgress: 'nope' as never }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      runner.run({
+        plan: muteVideo(),
+        input,
+        inputExt: 'mp4',
+        timeoutMs: 100,
+        signal: { aborted: false, addEventListener() {} } as never,
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(runner.run(null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(fake.loadCount()).toBe(0);
@@ -274,6 +298,22 @@ describe('createBrowserFfmpegRunner', () => {
         limits: { maxOutputBytes: 5 },
       }),
     ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+    // ASCII/long string already > maxOutputBytes rejected before TextEncoder allocation
+    const longStringFake = makeFake({
+      readFile: async () => 'x'.repeat(20),
+    });
+    const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+    await expect(
+      createBrowserFfmpegRunner({ ffmpeg: longStringFake }).run({
+        plan: muteVideo(),
+        input,
+        inputExt: 'mp4',
+        limits: { maxOutputBytes: 10 },
+      }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+    expect(encodeSpy).not.toHaveBeenCalled();
+    encodeSpy.mockRestore();
 
     const abFake = makeFake({
       readFile: async () => new Uint8Array([10, 20, 30]).buffer,
@@ -467,6 +507,115 @@ describe('createBrowserFfmpegRunner', () => {
     const out2 = await runner.run({ plan: muteVideo(), input, inputExt: 'mp4' });
     expect(out2).toEqual(SENTINEL);
     expect(loadCalls).toBe(2);
+  });
+
+  it('respects ffmpeg.loaded on pre-loaded and externally terminated instances', async () => {
+    const files = new Map<string, Uint8Array>();
+    let loadCalls = 0;
+    let isLoaded = true;
+    const engine: FfmpegInstanceLike = {
+      get loaded() {
+        return isLoaded;
+      },
+      async load() {
+        loadCalls++;
+        isLoaded = true;
+        return true;
+      },
+      async writeFile(name, data) {
+        if (!isLoaded) throw new Error('not loaded');
+        files.set(name, data);
+      },
+      async exec(args) {
+        if (!isLoaded) throw new Error('not loaded');
+        for (const a of args) if (OUTPUT_NAME.test(a)) files.set(a, SENTINEL);
+        return 0;
+      },
+      async readFile(name) {
+        return files.get(name) ?? new Uint8Array(0);
+      },
+      async deleteFile(name) {
+        files.delete(name);
+      },
+      terminate() {
+        isLoaded = false;
+      },
+    };
+
+    const runner = createBrowserFfmpegRunner({ ffmpeg: engine });
+    // Pre-loaded instance skips redundant load().
+    expect(await runner.run({ plan: muteVideo(), input, inputExt: 'mp4' })).toEqual(SENTINEL);
+    expect(loadCalls).toBe(0);
+
+    // Externally terminated behind the runner's back: next run detects loaded === false and reloads.
+    engine.terminate?.();
+    expect(await runner.run({ plan: muteVideo(), input, inputExt: 'mp4' })).toEqual(SENTINEL);
+    expect(loadCalls).toBe(1);
+  });
+
+  it('does not deadlock queue when deleteFile hangs after terminate or during pre-exec', async () => {
+    let stage: 'exec' | 'pre-exec' = 'exec';
+    let entered = false;
+    let terminated = false;
+    let loadCalls = 0;
+    const files = new Map<string, Uint8Array>();
+
+    const engine: FfmpegInstanceLike = {
+      async load() {
+        loadCalls++;
+        terminated = false;
+        return true;
+      },
+      async writeFile(name, data) {
+        files.set(name, data);
+      },
+      exec(args) {
+        if (stage === 'exec' && loadCalls === 1) {
+          entered = true;
+          return new Promise<never>(() => {});
+        }
+        for (const a of args) if (OUTPUT_NAME.test(a)) files.set(a, SENTINEL);
+        return Promise.resolve(0);
+      },
+      async readFile(name) {
+        return files.get(name) ?? new Uint8Array(0);
+      },
+      deleteFile(name) {
+        if (terminated) return new Promise<never>(() => {});
+        if (stage === 'pre-exec' && files.size > 0 && name.startsWith('output-')) {
+          entered = true;
+          return new Promise<never>(() => {});
+        }
+        files.delete(name);
+      },
+      terminate() {
+        terminated = true;
+      },
+    };
+
+    const runner = createBrowserFfmpegRunner({ ffmpeg: engine });
+
+    // Case 1: hang in exec -> abort calls terminate -> deleteFile in finally would hang if called -> skipped & released.
+    const c1 = new AbortController();
+    const p1 = runner.run({ plan: muteVideo(), input, inputExt: 'mp4', signal: c1.signal });
+    await vi.waitFor(() => expect(entered).toBe(true));
+    c1.abort();
+    await expect(p1).rejects.toMatchObject({ code: 'ABORTED' });
+
+    // Queued/next run acquires turn promptly and succeeds.
+    expect(await runner.run({ plan: muteVideo(), input, inputExt: 'mp4' })).toEqual(SENTINEL);
+
+    // Case 2: pre-exec deleteFile hangs -> abort settles ABORTED and releases turn for next run.
+    stage = 'pre-exec';
+    entered = false;
+    const c2 = new AbortController();
+    const p2 = runner.run({ plan: muteVideo(), input, inputExt: 'mp4', signal: c2.signal });
+    await vi.waitFor(() => expect(entered).toBe(true));
+    c2.abort();
+    await expect(p2).rejects.toMatchObject({ code: 'ABORTED' });
+
+    stage = 'exec';
+    expect(await runner.run({ plan: muteVideo(), input, inputExt: 'mp4' })).toEqual(SENTINEL);
   });
 
   it('invalidates stale load generations so late-resolving old load cannot skip reload', async () => {

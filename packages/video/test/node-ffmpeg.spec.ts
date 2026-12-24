@@ -62,6 +62,7 @@ describe.skipIf(!available && !requireRealFfmpeg)(
     let dir = '';
     let smallClip: Uint8Array;
     let longClip: Uint8Array;
+    let tone10Wav: Uint8Array;
 
     beforeAll(async () => {
       if (!available) {
@@ -104,8 +105,17 @@ describe.skipIf(!available && !requireRealFfmpeg)(
         'ultrafast',
         join(dir, 'long.mp4'),
       ]);
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=440:duration=10',
+        join(dir, 'tone10.wav'),
+      ]);
       smallClip = new Uint8Array(await readFile(join(dir, 'small.mp4')));
       longClip = new Uint8Array(await readFile(join(dir, 'long.mp4')));
+      tone10Wav = new Uint8Array(await readFile(join(dir, 'tone10.wav')));
     }, 120_000);
 
     afterAll(async () => {
@@ -230,13 +240,24 @@ describe.skipIf(!available && !requireRealFfmpeg)(
       ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
     });
 
-    it('rejects outputs over the cap', async () => {
+    it('rejects outputs over the cap (including at exact -fs flush boundaries)', async () => {
       await expect(
         runner.run({
           plan: muteVideo(),
           input: smallClip,
           inputExt: 'mp4',
           limits: { maxOutputBytes: 64 },
+        }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+      // Regression for H1: FFmpeg `-fs 16462` on 10s WAV stops at exact 16462 bytes;
+      // runner passes `-fs (maxOutputBytes + 1)` so it never returns a truncated 16462B file.
+      await expect(
+        runner.run({
+          plan: { args: ['-i', '%input%', '-c:a', 'pcm_s16le', '%output%'], outputExt: 'wav' },
+          input: tone10Wav,
+          inputExt: 'wav',
+          limits: { maxOutputBytes: 16462 },
         }),
       ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
     }, 60_000);
