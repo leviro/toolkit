@@ -505,11 +505,13 @@ describe('generatePdfText', () => {
     const drawSpy = vi.spyOn(PDFPage.prototype, 'drawText');
     const widthSpy = vi.spyOn(PDFFont.prototype, 'widthOfTextAtSize');
     try {
-      // Cycling ASCII avoids trivial per-line prefix cache hits across lines, proving O(N log L).
-      const cyclingLongWord = Array.from({ length: 5_000 }, (_, i) =>
-        String.fromCharCode(65 + (i % 26)),
-      ).join('');
-      const bytes = await generatePdfText({ blocks: cyclingLongWord, fontSize: 24, margin: 150 });
+      // Deterministic LCG non-repeating ASCII prevents cache masking and exercises O(N log L).
+      let seed = 1;
+      const lcgLongWord = Array.from({ length: 5_000 }, () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return String.fromCharCode(65 + (seed % 26));
+      }).join('');
+      const bytes = await generatePdfText({ blocks: lcgLongWord, fontSize: 24, margin: 150 });
       const doc = await PDFDocument.load(bytes);
       expect(doc.getPageCount()).toBeGreaterThan(1);
       expect(drawSpy).toHaveBeenCalled();
@@ -649,6 +651,10 @@ describe('generatePdfText', () => {
 
     const widthSpy = vi.spyOn(PDFFont.prototype, 'widthOfTextAtSize').mockReturnValue(Number.NaN);
     try {
+      await expect(generatePdfText({ blocks: 'Hello' })).rejects.toMatchObject({
+        code: 'MALFORMED_INPUT',
+      });
+      widthSpy.mockReturnValue(-1);
       await expect(generatePdfText({ blocks: 'Hello' })).rejects.toMatchObject({
         code: 'MALFORMED_INPUT',
       });
@@ -811,9 +817,15 @@ describe('generatePdfText', () => {
     const pctOps = (await extractDrawnTextOps(pctBytes)).sort((a, b) => a.x - b.x);
     expect(pctOps.map((o) => o.text).join('')).toBe('ملاع Hello 100% ابحرم');
 
-    // 3) Odd-level neutral reversal when neutral run contains Arabic comma / question mark.
+    // 3) Odd-level neutral reversal when neutral run contains Arabic comma / question mark,
+    //    and NO double reversal for fontkit-RTL punctuation (٪ ٭ ۔ ؋ ׃).
     const arPunctBytes = await generatePdfText({
-      blocks: ['مرحبا 123، 456 عالم', 'مرحبا 123؟ 456 عالم'],
+      blocks: [
+        'مرحبا 123، 456 عالم',
+        'مرحبا 123؟ 456 عالم',
+        'مرحبا 123\u066A 456 عالم',
+        'مرحبا 123\u066D 456 عالم',
+      ],
       fonts: { regular: tajawalRegular },
     });
     const arPunctOps = await extractDrawnTextOps(arPunctBytes);
@@ -826,9 +838,42 @@ describe('generatePdfText', () => {
         .join('');
     expect(arLine(0)).toBe('ملاع 456 ،123 ابحرم');
     expect(arLine(1)).toBe('ملاع 456 ؟123 ابحرم');
+    expect(arLine(2)).toBe('ملاع 456 ٪123 ابحرم');
+    expect(arLine(3)).toBe('ملاع 456 ٭123 ابحرم');
 
-    // 4) ZWNJ, ZWJ, Extended Arabic-Indic digits (۰-۹), and Arabic decimal/thousands separators
-    //    verified via exact drawText run strings and left-to-right x order.
+    // 4) Even-level fontkit-RTL isolation: U+066A/066D/06D4/0609/0600 must not reverse numbers/Latin.
+    const evenIsoBytes = await generatePdfText({
+      blocks: ['100\u066A', '100\u066A Hello', '١٢٣\u066A Hello', '\u066D Hello', '123 \u066D 456'],
+      fonts: { regular: tajawalRegular },
+    });
+    const evenIsoOps = await extractDrawnTextOps(evenIsoBytes);
+    const evenYs = [...new Set(evenIsoOps.map((o) => o.y))].sort((a, b) => b - a);
+    const evenLine = (idx: number): string =>
+      evenIsoOps
+        .filter((o) => Math.abs(o.y - evenYs[idx]!) < 0.1)
+        .sort((a, b) => a.x - b.x)
+        .map((o) => o.text)
+        .join('');
+    expect(evenLine(0)).toBe('100٪');
+    expect(evenLine(1)).toBe('100٪ Hello');
+    expect(evenLine(2)).toBe('١٢٣٪ Hello');
+    expect(evenLine(3)).toBe('٭ Hello');
+    expect(evenLine(4)).toBe('123 ٭ 456');
+
+    // Verify ZWJ shaping directly in the PDF content-stream glyph sequence:
+    // Tajawal shapes 'ب\u200D' to initial uniFE91 (different glyph ID from isolated 'ب' uni0628).
+    const zwjShapeBytes = await generatePdfText({
+      blocks: ['ب', 'ب\u200D'],
+      fonts: { regular: tajawalRegular },
+    });
+    const zwjShapeOps = await extractDrawnTextOps(zwjShapeBytes);
+    expect(zwjShapeOps).toHaveLength(2);
+    expect(zwjShapeOps[0]!.glyphIds).toHaveLength(1);
+    expect(zwjShapeOps[1]!.glyphIds).toHaveLength(2);
+    expect(zwjShapeOps[1]!.glyphIds).not.toContain(zwjShapeOps[0]!.glyphIds[0]);
+
+    // 5) ZWNJ, ZWJ, Extended Arabic-Indic digits, Arabic separators, and odd/even fontkit-RTL
+    //    characters without Tajawal glyphs verified via drawText run strings and left-to-right x order.
     const drawnRuns: Array<{ text: string; x: number; y: number }> = [];
     const origDraw = PDFPage.prototype.drawText;
     const drawSpy = vi.spyOn(PDFPage.prototype, 'drawText').mockImplementation(function (
@@ -843,11 +888,19 @@ describe('generatePdfText', () => {
       await generatePdfText({
         blocks: [
           'Hello مرحبا\u200Cبكم world',
+          'مرحبا\u200Cبكم',
           'ب\u200D',
           '۱۲۳ Hello',
           'مرحبا ۱۲۳ عالم',
           'مرحبا ١٢٣٫٤٥ عالم',
           'مرحبا ١٢٣٬٤٥٦ عالم',
+          '۱۲۳\u066A Hello',
+          '100\u0609 Hello',
+          'مرحبا \u0600123 عالم',
+          '\u06D4 Hello',
+          'مرحبا 123\u06D4 456 عالم',
+          'مرحبا 123\u060B 456 عالم',
+          'שלום 123\u05C3 456 עולם',
         ],
         fonts: { regular: tajawalRegular },
       });
@@ -858,16 +911,25 @@ describe('generatePdfText', () => {
           .sort((a, b) => a.x - b.x)
           .map((r) => r.text);
 
-      // ZWNJ stays inside a single Arabic run (not split into 3 runs).
+      // ZWNJ stays inside a single Arabic run in both LTR and RTL contexts.
       expect(runsForLine(0)).toEqual(['Hello ', 'مرحبا\u200Cبكم', ' world']);
+      expect(runsForLine(1)).toEqual(['مرحبا\u200Cبكم']);
       // ZWJ stays attached in one run.
-      expect(runsForLine(1)).toEqual(['ب\u200D']);
+      expect(runsForLine(2)).toEqual(['ب\u200D']);
       // Extended Arabic-Indic digits isolated from 'Hello' and never reversed.
-      expect(runsForLine(2)).toEqual(['۱', '۲', '۳', ' Hello']);
-      expect(runsForLine(3)).toEqual([' عالم', '۱', '۲', '۳', 'مرحبا ']);
+      expect(runsForLine(3)).toEqual(['۱', '۲', '۳', ' Hello']);
+      expect(runsForLine(4)).toEqual([' عالم', '۱', '۲', '۳', 'مرحبا ']);
       // Arabic decimal and thousands separators keep numbers intact left-to-right.
-      expect(runsForLine(4)).toEqual([' عالم', '١', '٢', '٣', '٫', '٤', '٥', 'مرحبا ']);
-      expect(runsForLine(5)).toEqual([' عالم', '١', '٢', '٣', '٬', '٤', '٥', '٦', 'مرحبا ']);
+      expect(runsForLine(5)).toEqual([' عالم', '١', '٢', '٣', '٫', '٤', '٥', 'مرحبا ']);
+      expect(runsForLine(6)).toEqual([' عالم', '١', '٢', '٣', '٬', '٤', '٥', '٦', 'مرحبا ']);
+      // Additional even-level isolation & odd-level non-double-reversal checks:
+      expect(runsForLine(7)).toEqual(['۱', '۲', '۳', '\u066A', ' Hello']);
+      expect(runsForLine(8)).toEqual(['100', '\u0609', ' Hello']);
+      expect(runsForLine(9)).toEqual([' عالم', '\u0600', '123', 'مرحبا ']);
+      expect(runsForLine(10)).toEqual(['\u06D4', ' Hello']);
+      expect(runsForLine(11)).toEqual([' عالم', '456', '\u06D4 ', '123', 'مرحبا ']);
+      expect(runsForLine(12)).toEqual([' عالم', '456', '\u060B ', '123', 'مرحبا ']);
+      expect(runsForLine(13)).toEqual([' עולם', '456', '\u05C3 ', '123', 'שלום ']);
     } finally {
       drawSpy.mockRestore();
     }

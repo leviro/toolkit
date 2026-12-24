@@ -152,24 +152,125 @@ function isRtlOtherRange(cp: number): boolean {
   );
 }
 
+// Exact RTL-script codepoint ranges detected by @pdf-lib/fontkit v1.1.1
+// (excludes Common/Inherited characters such as 0x060C, 0x061B, 0x061F, 0x0640,
+// 0x064B..0x0655, 0x0670, 0x06DD, 0x061C, 0x200F).
+const FONTKIT_RTL_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x0591, 0x05c7],
+  [0x05d0, 0x05ea],
+  [0x05f0, 0x05f4],
+  [0x0600, 0x0604],
+  [0x0606, 0x060b],
+  [0x060d, 0x061a],
+  [0x061e, 0x061e],
+  [0x0620, 0x063f],
+  [0x0641, 0x064a],
+  [0x0656, 0x066f],
+  [0x0671, 0x06dc],
+  [0x06de, 0x070d],
+  [0x070f, 0x074a],
+  [0x074d, 0x07b1],
+  [0x07c0, 0x07fa],
+  [0x0800, 0x082d],
+  [0x0830, 0x083e],
+  [0x0840, 0x085b],
+  [0x085e, 0x085e],
+  [0x08a0, 0x08b4],
+  [0x08e3, 0x08ff],
+  [0xfb1d, 0xfb36],
+  [0xfb38, 0xfb3c],
+  [0xfb3e, 0xfb3e],
+  [0xfb40, 0xfb41],
+  [0xfb43, 0xfb44],
+  [0xfb46, 0xfbc1],
+  [0xfbd3, 0xfd3d],
+  [0xfd50, 0xfd8f],
+  [0xfd92, 0xfdc7],
+  [0xfdf0, 0xfdfd],
+  [0xfe70, 0xfe74],
+  [0xfe76, 0xfefc],
+  [0x10800, 0x10805],
+  [0x10808, 0x10808],
+  [0x1080a, 0x10835],
+  [0x10837, 0x10838],
+  [0x1083c, 0x1083c],
+  [0x1083f, 0x10855],
+  [0x10857, 0x1089e],
+  [0x108a7, 0x108af],
+  [0x10900, 0x1091b],
+  [0x1091f, 0x10939],
+  [0x1093f, 0x1093f],
+  [0x10980, 0x109b7],
+  [0x109bc, 0x109cf],
+  [0x109d2, 0x10a03],
+  [0x10a05, 0x10a06],
+  [0x10a0c, 0x10a13],
+  [0x10a15, 0x10a17],
+  [0x10a19, 0x10a33],
+  [0x10a38, 0x10a3a],
+  [0x10a3f, 0x10a47],
+  [0x10a50, 0x10a58],
+  [0x10a60, 0x10a9f],
+  [0x10ac0, 0x10ae6],
+  [0x10aeb, 0x10af6],
+  [0x10b00, 0x10b35],
+  [0x10b39, 0x10b55],
+  [0x10b58, 0x10b72],
+  [0x10b78, 0x10b91],
+  [0x10b99, 0x10b9c],
+  [0x10ba9, 0x10baf],
+  [0x10c00, 0x10c48],
+  [0x10e60, 0x10e7e],
+  [0x1e800, 0x1e8c4],
+  [0x1e8c7, 0x1e8d6],
+  [0x1ee00, 0x1ee03],
+  [0x1ee05, 0x1ee1f],
+  [0x1ee21, 0x1ee22],
+  [0x1ee24, 0x1ee24],
+  [0x1ee27, 0x1ee27],
+  [0x1ee29, 0x1ee32],
+  [0x1ee34, 0x1ee37],
+  [0x1ee39, 0x1ee39],
+  [0x1ee3b, 0x1ee3b],
+  [0x1ee42, 0x1ee42],
+  [0x1ee47, 0x1ee47],
+  [0x1ee49, 0x1ee49],
+  [0x1ee4b, 0x1ee4b],
+  [0x1ee4d, 0x1ee4f],
+  [0x1ee51, 0x1ee52],
+  [0x1ee54, 0x1ee54],
+  [0x1ee57, 0x1ee57],
+  [0x1ee59, 0x1ee59],
+  [0x1ee5b, 0x1ee5b],
+  [0x1ee5d, 0x1ee5d],
+  [0x1ee5f, 0x1ee5f],
+  [0x1ee61, 0x1ee62],
+  [0x1ee64, 0x1ee64],
+  [0x1ee67, 0x1ee6a],
+  [0x1ee6c, 0x1ee72],
+  [0x1ee74, 0x1ee77],
+  [0x1ee79, 0x1ee7c],
+  [0x1ee7e, 0x1ee7e],
+  [0x1ee80, 0x1ee89],
+  [0x1ee8b, 0x1ee9b],
+  [0x1eea1, 0x1eea3],
+  [0x1eea5, 0x1eea9],
+  [0x1eeab, 0x1eebb],
+  [0x1eef0, 0x1eef1],
+];
+
 function isFontkitRtlCodePoint(cp: number): boolean {
-  return (
-    (cp >= 0x05d0 && cp <= 0x05ea) ||
-    (cp >= 0x05ef && cp <= 0x05f4) ||
-    (cp >= 0x0620 && cp <= 0x063f) ||
-    (cp >= 0x0641 && cp <= 0x064a) ||
-    (cp >= 0x066e && cp <= 0x06d3) ||
-    cp === 0x06d5 ||
-    (cp >= 0x06ee && cp <= 0x06ef) ||
-    (cp >= 0x06fa && cp <= 0x06ff) ||
-    (cp >= 0x0700 && cp <= 0x074f) ||
-    (cp >= 0x0750 && cp <= 0x07bf) ||
-    (cp >= 0x07c0 && cp <= 0x07ff) ||
-    (cp >= 0x0870 && cp <= 0x08d2) ||
-    (cp >= 0xfb50 && cp <= 0xfdff) ||
-    (cp >= 0xfe70 && cp <= 0xfeff) ||
-    (cp >= 0x1e900 && cp <= 0x1e95f)
-  );
+  if (cp < 0x0591) return false;
+  let lo = 0;
+  let hi = FONTKIT_RTL_RANGES.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const range = FONTKIT_RTL_RANGES[mid]!;
+    if (cp < range[0]) hi = mid - 1;
+    else if (cp > range[1]) lo = mid + 1;
+    else return true;
+  }
+  return false;
 }
 
 function hasFontkitRtlChar(text: string): boolean {
@@ -177,15 +278,6 @@ function hasFontkitRtlChar(text: string): boolean {
     if (isFontkitRtlCodePoint(ch.codePointAt(0) as number)) return true;
   }
   return false;
-}
-
-function isRtlScriptNumericCodePoint(cp: number): boolean {
-  return (
-    (cp >= 0x0660 && cp <= 0x0669) ||
-    (cp >= 0x06f0 && cp <= 0x06f9) ||
-    cp === 0x066b ||
-    cp === 0x066c
-  );
 }
 
 function classifyCodePoint(cp: number, ch: string): BidiClass {
@@ -263,7 +355,7 @@ interface BidiRun {
  * left-to-right.
  */
 function layoutBidiRuns(line: string, baseRtl: boolean): BidiRun[] {
-  if (!baseRtl && !HAS_RTL_RE.test(line)) {
+  if (!baseRtl && !HAS_RTL_RE.test(line) && !hasFontkitRtlChar(line)) {
     return line === '' ? [] : [{ text: line, level: 0 }];
   }
 
@@ -420,25 +512,32 @@ function layoutBidiRuns(line: string, baseRtl: boolean): BidiRun[] {
     }
   }
 
-  // fontkit classifies Arabic-Indic digits (U+0660..U+0669, U+06F0..U+06F9)
-  // and Arabic decimal/thousands separators (U+066B/U+066C) as RTL-script
-  // characters, reversing multi-character numeric runs or adjacent Latin runs.
-  // Split them post-L2 so each RTL-script numeric/separator char draws LTR.
+  // fontkit chooses direction='rtl' for an entire drawText call from the first
+  // non-Common/Inherited/Unknown character. On even-level (LTR) runs, isolate
+  // every fontkit-RTL code point (with any trailing combining marks) into its
+  // own run so fontkit never reverses adjacent numbers or Latin words. Odd-level
+  // runs stay unsplit to preserve Arabic shaping and ligatures.
   const out: BidiRun[] = [];
   for (const run of runs) {
+    if (run.level % 2 === 1) {
+      out.push(run);
+      continue;
+    }
     const runChars = Array.from(run.text);
     let idx = 0;
     while (idx < runChars.length) {
       const cp = (runChars[idx] as string).codePointAt(0) as number;
-      if (isRtlScriptNumericCodePoint(cp)) {
-        out.push({ text: runChars[idx] as string, level: run.level });
-        idx++;
+      if (isFontkitRtlCodePoint(cp)) {
+        let end = idx + 1;
+        while (end < runChars.length && MARK_RE.test(runChars[end] as string)) end++;
+        out.push({ text: runChars.slice(idx, end).join(''), level: run.level });
+        idx = end;
         continue;
       }
       let end = idx + 1;
       while (end < runChars.length) {
         const nextCp = (runChars[end] as string).codePointAt(0) as number;
-        if (isRtlScriptNumericCodePoint(nextCp)) break;
+        if (isFontkitRtlCodePoint(nextCp)) break;
         end++;
       }
       out.push({ text: runChars.slice(idx, end).join(''), level: run.level });
@@ -784,7 +883,7 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
       size: number,
       baseRtl: boolean,
     ): number => {
-      if (!baseRtl && !HAS_RTL_RE.test(line)) {
+      if (!baseRtl && !HAS_RTL_RE.test(line) && !hasFontkitRtlChar(line)) {
         return measureTextWidth(font, size, line);
       }
       let total = 0;
