@@ -11,9 +11,9 @@ import { ToolkitError } from '@leviro/toolkit-core';
 export interface DocumentLimits {
   /** Per-input-file byte cap, checked before any decompression or parsing. */
   maxFileBytes: number;
-  /** Maximum data rows in a parsed sheet (header excluded). */
+  /** Maximum data rows in a parsed or generated sheet (header excluded). */
   maxRows: number;
-  /** Maximum columns (header width) in a parsed sheet. */
+  /** Maximum columns (header width) in a parsed or generated sheet. */
   maxColumns: number;
   /** Maximum materialised cells while parsing (rows × columns charged as built). */
   maxCells: number;
@@ -21,6 +21,14 @@ export interface DocumentLimits {
   maxOutputCells: number;
   /** Maximum generated output bytes, checked after the ZIP is assembled. */
   maxOutputBytes: number;
+  /** Maximum characters in a single cell or shared string value (parse and build). */
+  maxCellChars: number;
+  /** Maximum entries in xl/sharedStrings.xml while parsing. */
+  maxSharedStrings: number;
+  /** Maximum total decoded characters across xl/sharedStrings.xml while parsing. */
+  maxSharedStringChars: number;
+  /** Maximum total uncompressed bytes extracted or generated per XLSX operation. */
+  maxUncompressedBytes: number;
   /** Maximum input characters for the PDF text generator. */
   maxTextChars: number;
   /** Maximum text blocks per generated PDF document. */
@@ -34,6 +42,10 @@ export const DEFAULT_DOCUMENT_LIMITS: DocumentLimits = {
   maxCells: 5_000_000,
   maxOutputCells: 500_000,
   maxOutputBytes: 100 * 1024 * 1024,
+  maxCellChars: 100_000,
+  maxSharedStrings: 1_000_000,
+  maxSharedStringChars: 20_000_000,
+  maxUncompressedBytes: 200 * 1024 * 1024,
   maxTextChars: 2_000_000,
   maxTextBlocks: 10_000,
 };

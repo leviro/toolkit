@@ -42,8 +42,14 @@ const { columns, rows, sheetNames } = await parseXlsx(fileBytes);
 
 Defence order: byte cap → `assertOfficeArchive` (ZIP central directory:
 bomb ratio, entry caps, Zip Slip paths, ZIP64 — nothing is inflated until the
-directory passes) → bounded inflation → row/cell/column budgets charged while
-building. A spreadsheet bomb costs one rejected request.
+directory passes) → selective streaming inflation of only the required XML
+parts (actual inflated bytes and ratio enforced during extraction) →
+row/column/materialised-cell/text budgets charged while building.
+
+Residual synchronous-allocation limitation: `parseXlsx` and `buildXlsx` operate
+synchronously on in-memory `Uint8Array` buffers (`<= maxFileBytes` /
+`<= maxUncompressedBytes`), and a single `fflate.Inflate` slice push can
+briefly expand up to DEFLATE's per-slice buffer before the chunk limit fires.
 
 Value semantics: shared/inline strings, formula **cached
 results**, booleans, numbers, and date-formatted cells as `YYYY-MM-DD`
@@ -108,8 +114,10 @@ await generatePdfText({
 
 Every limit is a positive safe integer (junk → `INVALID_INPUT`):
 `maxFileBytes` (60 MB), `maxRows` (100k), `maxColumns` (1k), `maxCells`
-(5M), `maxOutputCells` (500k), `maxOutputBytes` (100 MB), `maxTextChars`
-(2M), `maxTextBlocks` (10k). Override per call: `{ limits: { maxRows: 500 } }`.
+(5M), `maxOutputCells` (500k), `maxOutputBytes` (100 MB), `maxCellChars`
+(100k), `maxSharedStrings` (1M), `maxSharedStringChars` (20M),
+`maxUncompressedBytes` (200 MB), `maxTextChars` (2M), `maxTextBlocks` (10k).
+Override per call: `{ limits: { maxRows: 500 } }`.
 
 ## Errors
 
