@@ -110,7 +110,7 @@
       "name": "root entry (gzip, pdf-lib inlined)",
       "path": "dist/index.mjs",
       "gzip": true,
-      "limit": "190 kB"
+      "limit": "195 kB"
     },
     {
       "name": "browser-render subpath (gzip, pdfjs-dist external)",

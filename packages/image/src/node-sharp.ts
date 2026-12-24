@@ -1,31 +1,40 @@
 /**
  * Bounded sharp decoding (opt-in, Node, NATIVE).
  *
- * `apps/api/src/common/image/safe-image.ts`. The
- * rationale is unchanged and load-bearing: an image file's size on disk says
- * nothing about what decoding it costs — a 40 KB PNG can declare 30,000×30,000
- * pixels and ask for ~3.6 GB of RAM the moment anything reads it. Every decode
- * goes through `openImage` with `limitInputPixels` (default 40 MP, the plan's
- * ceiling; The load-bearing note: sharp's default is generous enough to still
- * hurt a small server) and `failOn: 'error'` — a partially decoded image is a
- * silent wrong answer, and for a paid conversion that is worse than an error.
+ * An image file's size on disk says nothing about what decoding it costs —
+ * a 40 KB PNG can declare 30,000×30,000 pixels and ask for ~3.6 GB of RAM
+ * the moment anything reads it. Every decode goes through `openImage` with
+ * pre-decode header inspection for PNG/JPEG/GIF/WebP, `limitInputPixels`
+ * (default 40 MP), `limitOutputPixels` (default `limitInputPixels`),
+ * `maxOutputBytes` (default 25 MB), and `failOn: 'error'` — a partially
+ * decoded image is a silent wrong answer.
  *
- * Toolkit changes over the naive version:
- *
+ * Toolkit design:
  * - `sharp` is an OPTIONAL peer dependency, loaded lazily. Importing this
  *   module (or installing this package) never pulls libvips in; calling a
  *   function without sharp installed is a typed `ENGINE_MISSING`, not a
  *   crash at import time. Pass `options.loadEngine` to inject the engine
  *   (tests, exotic bundlers).
- * - NestJS `BadRequestException`/`RequestTimeoutException` → typed
- *   `ToolkitError` codes (`MALFORMED_INPUT`, `PIXEL_LIMIT_EXCEEDED`,
- *   `TIMEOUT`). Sharp reports its input ceiling by message only, and that
- *   message is what the detection keys on.
+ * - Typed `ToolkitError` codes (`MALFORMED_INPUT`, `PIXEL_LIMIT_EXCEEDED`,
+ *   `LIMIT_EXCEEDED`, `TIMEOUT`, `ABORTED`). Sharp reports its input ceiling
+ *   by message only, and that message is what the detection keys on.
  * - NO sharp class ever appears in a public type: the handle behind
  *   `BoundedImage` is `unknown` internally, and the surface is plain data.
  */
-import { type BinaryInput, ToolkitError, toUint8Array } from '@leviro/toolkit-core';
-import { DEFAULT_MAX_INPUT_BYTES, resolvePositiveInt } from './limits.js';
+import {
+  type BinaryInput,
+  sniffFormat,
+  ToolkitError,
+  throwIfAborted,
+  toUint8Array,
+} from '@leviro/toolkit-core';
+import { inspectImageDimensionsIfKnown, readExifOrientation } from './dimensions.js';
+import {
+  assertPixelBudget,
+  DEFAULT_MAX_INPUT_BYTES,
+  DEFAULT_MAX_OUTPUT_BYTES,
+  resolvePositiveInt,
+} from './limits.js';
 
 /**
  * ~40 megapixels: comfortably above any real photograph or scanned page
@@ -35,6 +44,8 @@ export const MAX_INPUT_PIXELS = 40_000_000;
 
 /** Longest any single image operation may run before it is abandoned. */
 export const IMAGE_TIMEOUT_MS = 20_000;
+
+const SHARP_OUTPUT_FORMATS = new Set(['jpeg', 'png', 'webp', 'avif', 'tiff', 'gif']);
 
 /** How the sharp module is obtained. Inject via `loadEngine` to override. */
 export type SharpEngineFactory = (
@@ -47,10 +58,14 @@ export type SharpEngineLoader = () => Promise<unknown>;
 export interface OpenImageOptions {
   /** Input pixel ceiling (default `MAX_INPUT_PIXELS`). Lower it for mobile. */
   limitInputPixels?: number;
+  /** Output pixel ceiling (default `limitInputPixels`). */
+  limitOutputPixels?: number;
   /** Per-operation deadline in ms (default `IMAGE_TIMEOUT_MS`). */
   timeoutMs?: number;
   /** Input size cap (default 25 MB). */
   maxBytes?: number;
+  /** Output encoded byte cap (default 25 MB). */
+  maxOutputBytes?: number;
   /**
    * Override how the sharp engine is obtained. Default: a lazy
    * `import('sharp')`; when sharp is absent the call fails with
@@ -75,7 +90,7 @@ export interface TransformSpec {
   format?: 'jpeg' | 'png' | 'webp' | 'avif' | 'tiff' | 'gif';
   /** 0..100 for lossy encoders. */
   quality?: number;
-  /** Resize to exact dimensions (sharp semantics: one axis may be omitted). */
+  /** Resize dimensions (sharp semantics: one axis may be omitted). */
   width?: number;
   height?: number;
   rotate?: number;
@@ -83,6 +98,9 @@ export interface TransformSpec {
   flipH?: boolean;
   /** Mirror vertically (sharp `flip`). */
   flipV?: boolean;
+  /** Override output encoded byte cap for this transform. */
+  maxOutputBytes?: number;
+  signal?: AbortSignal;
 }
 
 /**
@@ -93,6 +111,8 @@ export interface BoundedImage {
   metadata(): Promise<ImageMetadata>;
   /** Apply a transform and encode in one call. */
   transform(spec?: TransformSpec): Promise<Uint8Array>;
+  /** Release the underlying native handle when finished. */
+  close(): void;
 }
 
 function toToolkitError(err: unknown, what: string): ToolkitError {
@@ -110,6 +130,12 @@ function toToolkitError(err: unknown, what: string): ToolkitError {
     details: { message },
     cause: err,
   });
+}
+
+function composeSignals(a?: AbortSignal, b?: AbortSignal): AbortSignal | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return AbortSignal.any([a, b]);
 }
 
 // Non-literal specifier on purpose: sharp is an OPTIONAL peer and is absent
@@ -160,54 +186,105 @@ async function loadEngine(options: OpenImageOptions): Promise<SharpEngineFactory
 }
 
 /**
- * Run an image operation under a deadline.
+ * Run an image operation under a deadline (and optional AbortSignal).
  *
  * Sharp does its work on libvips threads, which cannot be cancelled from
- * here (the plan's honesty note, verbatim from safe-image.ts:52). The
- * deadline therefore frees the CALLER, not the thread: the user gets a clear
- * `TIMEOUT` instead of an open connection.
+ * here. The deadline/signal therefore frees the CALLER, not the thread: the
+ * caller gets a clear `TIMEOUT` or `ABORTED` instead of waiting indefinitely.
  */
-export function withImageTimeout<T>(
+export async function withImageTimeout<T>(
   work: Promise<T>,
   what: string,
   timeoutMs: number = IMAGE_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<T> {
+  const validTimeout = resolvePositiveInt(timeoutMs, IMAGE_TIMEOUT_MS, 'timeoutMs');
+  throwIfAborted(signal);
   let timer: NodeJS.Timeout | undefined;
-  return Promise.race([
+  let onAbort: (() => void) | undefined;
+
+  const racePromises: Promise<T>[] = [
     work,
     new Promise<never>((_, reject) => {
       timer = setTimeout(
         () =>
           reject(
             new ToolkitError('TIMEOUT', `${what} took too long — try a smaller image.`, {
-              details: { timeoutMs },
+              details: { timeoutMs: validTimeout },
             }),
           ),
-        timeoutMs,
+        validTimeout,
       );
       timer.unref?.();
     }),
-  ]).finally(() => clearTimeout(timer)) as Promise<T>;
+  ];
+
+  if (signal) {
+    racePromises.push(
+      new Promise<never>((_, reject) => {
+        onAbort = () => {
+          try {
+            throwIfAborted(signal);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }),
+    );
+  }
+
+  return Promise.race(racePromises).finally(() => {
+    clearTimeout(timer);
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }) as Promise<T>;
 }
 
 /**
- * Open a buffer for decoding with the input-pixel ceiling and
- * fail-on-error applied. Nothing downstream should call `sharp()` directly
- *.
+ * Open a buffer for decoding with pre-decode header inspection, the
+ * input-pixel ceiling, and fail-on-error applied. Nothing downstream should
+ * call `sharp()` directly.
  */
 export async function openImage(
   input: BinaryInput,
   options: OpenImageOptions = {},
 ): Promise<BoundedImage> {
   const maxBytes = resolvePositiveInt(options.maxBytes, DEFAULT_MAX_INPUT_BYTES, 'maxBytes');
+  const maxOutputBytes = resolvePositiveInt(
+    options.maxOutputBytes,
+    DEFAULT_MAX_OUTPUT_BYTES,
+    'maxOutputBytes',
+  );
   const limitInputPixels = resolvePositiveInt(
     options.limitInputPixels,
     MAX_INPUT_PIXELS,
     'limitInputPixels',
   );
+  const limitOutputPixels = resolvePositiveInt(
+    options.limitOutputPixels,
+    limitInputPixels,
+    'limitOutputPixels',
+  );
   const timeoutMs = resolvePositiveInt(options.timeoutMs, IMAGE_TIMEOUT_MS, 'timeoutMs');
   const bytes = await toUint8Array(input, { maxBytes, signal: options.signal });
+  throwIfAborted(options.signal);
+
+  const detection = sniffFormat(bytes);
+  // Pre-decode check for the 4 common web formats catches pixel bombs and
+  // truncated headers before loading/calling sharp; other codecs still pass through.
+  const headerDimensions = inspectImageDimensionsIfKnown(bytes, detection?.mime, limitInputPixels);
+  const exifOrientation =
+    detection?.mime === 'image/jpeg' ||
+    detection?.mime === 'image/webp' ||
+    detection?.mime === 'image/png'
+      ? readExifOrientation(bytes, detection.mime)
+      : undefined;
+
+  throwIfAborted(options.signal);
   const engine = await loadEngine(options);
+  throwIfAborted(options.signal);
 
   let handle: unknown;
   try {
@@ -229,32 +306,167 @@ export async function openImage(
     // {format, quality} there throws.
     toFormat(format: string, opts?: Record<string, unknown>): unknown;
     toBuffer(): Promise<Uint8Array>;
+    destroy?(): void;
   }
   const raw = handle as RawHandle;
+  let closed = false;
+
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    try {
+      raw.destroy?.();
+    } catch {
+      // Ignore cleanup errors on native handles.
+    }
+  };
 
   return {
+    close,
     async metadata(): Promise<ImageMetadata> {
       try {
+        throwIfAborted(options.signal);
         const meta = await withImageTimeout(
           Promise.resolve(raw.metadata()),
           'Reading the image',
           timeoutMs,
+          options.signal,
         );
+        throwIfAborted(options.signal);
         return (meta ?? {}) as ImageMetadata;
       } catch (err) {
         throw toToolkitError(err, 'image');
       }
     },
     async transform(spec: TransformSpec = {}): Promise<Uint8Array> {
+      const effectiveSignal = composeSignals(options.signal, spec.signal);
       try {
+        throwIfAborted(effectiveSignal);
+        const effectiveMaxOutputBytes = resolvePositiveInt(
+          spec.maxOutputBytes,
+          maxOutputBytes,
+          'maxOutputBytes',
+        );
+        if (spec.format !== undefined && !SHARP_OUTPUT_FORMATS.has(spec.format)) {
+          throw new ToolkitError(
+            'UNSUPPORTED_FORMAT',
+            `Unsupported output format "${String(spec.format)}".`,
+            { details: { format: spec.format } },
+          );
+        }
+        if (spec.rotate !== undefined) {
+          if (typeof spec.rotate !== 'number' || !Number.isFinite(spec.rotate)) {
+            throw new ToolkitError(
+              'INVALID_INPUT',
+              `rotate must be a finite number, got ${String(spec.rotate)}.`,
+              { details: { rotate: spec.rotate } },
+            );
+          }
+        }
+        if (spec.width !== undefined) resolvePositiveInt(spec.width, 1, 'width');
+        if (spec.height !== undefined) resolvePositiveInt(spec.height, 1, 'height');
+        if (spec.width !== undefined && spec.height !== undefined) {
+          assertPixelBudget(spec.width, spec.height, limitOutputPixels);
+        } else if (spec.width !== undefined && spec.width > limitOutputPixels) {
+          assertPixelBudget(spec.width, 1, limitOutputPixels);
+        } else if (spec.height !== undefined && spec.height > limitOutputPixels) {
+          assertPixelBudget(1, spec.height, limitOutputPixels);
+        }
+
+        const autoOrient =
+          spec.rotate === undefined &&
+          exifOrientation !== undefined &&
+          exifOrientation >= 2 &&
+          exifOrientation <= 8;
+
+        let cachedMeta: Record<string, unknown> | undefined;
+        let outWidth: number;
+        let outHeight: number;
+        if (spec.width !== undefined && spec.height !== undefined) {
+          outWidth = spec.width;
+          outHeight = spec.height;
+        } else {
+          let srcWidth: number;
+          let srcHeight: number;
+          if (headerDimensions !== null) {
+            srcWidth = headerDimensions.width;
+            srcHeight = headerDimensions.height;
+          } else {
+            cachedMeta = await withImageTimeout(
+              Promise.resolve(raw.metadata()),
+              'Reading the image',
+              timeoutMs,
+              effectiveSignal,
+            );
+            throwIfAborted(effectiveSignal);
+            const mw = cachedMeta?.width;
+            const mh = cachedMeta?.height;
+            if (
+              typeof mw !== 'number' ||
+              typeof mh !== 'number' ||
+              !Number.isSafeInteger(mw) ||
+              !Number.isSafeInteger(mh) ||
+              mw <= 0 ||
+              mh <= 0
+            ) {
+              throw new ToolkitError('MALFORMED_INPUT', 'Could not read the image dimensions.');
+            }
+            srcWidth = mw;
+            srcHeight = mh;
+          }
+          if (autoOrient && exifOrientation >= 5 && exifOrientation <= 8) {
+            [srcWidth, srcHeight] = [srcHeight, srcWidth];
+          }
+          if (spec.width !== undefined) {
+            outWidth = spec.width;
+            outHeight = Math.max(1, Math.round(srcHeight * (spec.width / srcWidth)));
+          } else if (spec.height !== undefined) {
+            outWidth = Math.max(1, Math.round(srcWidth * (spec.height / srcHeight)));
+            outHeight = spec.height;
+          } else {
+            outWidth = srcWidth;
+            outHeight = srcHeight;
+          }
+        }
+
+        if (spec.rotate !== undefined) {
+          const angle = ((spec.rotate % 360) + 360) % 360;
+          if (angle === 90 || angle === 270) {
+            [outWidth, outHeight] = [outHeight, outWidth];
+          } else if (angle !== 0 && angle !== 180) {
+            const rad = (angle * Math.PI) / 180;
+            const cos = Math.abs(Math.cos(rad));
+            const sin = Math.abs(Math.sin(rad));
+            const rotWidth = Math.max(1, Math.ceil(outWidth * cos + outHeight * sin));
+            const rotHeight = Math.max(1, Math.ceil(outWidth * sin + outHeight * cos));
+            outWidth = rotWidth;
+            outHeight = rotHeight;
+          }
+        }
+
+        if (!Number.isSafeInteger(outWidth) || !Number.isSafeInteger(outHeight)) {
+          throw new ToolkitError(
+            'PIXEL_LIMIT_EXCEEDED',
+            `Projected output dimensions exceed safe pixel bounds (limit ${String(limitOutputPixels)}).`,
+            { details: { width: outWidth, height: outHeight, maxPixels: limitOutputPixels } },
+          );
+        }
+        assertPixelBudget(outWidth, outHeight, limitOutputPixels);
+
         let current: unknown = raw;
         const step = (next: unknown): void => {
           current = next;
         };
+
+        // When no explicit rotation is requested on an EXIF-rotated image,
+        // apply sharp's auto-orient (.rotate() with no args) before resize so
+        // EXIF stripping does not leave pixels sideways.
+        if (autoOrient) {
+          step((current as RawHandle).rotate());
+        }
+
         if (spec.width !== undefined || spec.height !== undefined) {
-          if (spec.width !== undefined) resolvePositiveInt(spec.width, 1, 'width');
-          if (spec.height !== undefined) resolvePositiveInt(spec.height, 1, 'height');
-          const h = raw as RawHandle;
+          const h = current as RawHandle;
           if (spec.width !== undefined && spec.height !== undefined) {
             step(h.resize(spec.width, spec.height));
           } else if (spec.width !== undefined) {
@@ -291,18 +503,36 @@ export async function openImage(
             // Quality without an explicit output format: sharp's toFormat
             // needs a format name, so infer the source's. An unknown format
             // encodes as-is rather than failing a quality tweak.
-            const meta = await raw.metadata();
+            const meta =
+              cachedMeta ??
+              (await withImageTimeout(
+                Promise.resolve(raw.metadata()),
+                'Reading the image',
+                timeoutMs,
+                effectiveSignal,
+              ));
+            throwIfAborted(effectiveSignal);
             const fmt = (meta as { format?: unknown } | undefined)?.format;
             if (typeof fmt === 'string' && fmt.length > 0) {
               step((current as RawHandle).toFormat(fmt, encoderOpts));
             }
           }
         }
+        throwIfAborted(effectiveSignal);
         const buffer = await withImageTimeout(
           Promise.resolve((current as RawHandle).toBuffer()),
           'Encoding the image',
           timeoutMs,
+          effectiveSignal,
         );
+        throwIfAborted(effectiveSignal);
+        if (buffer.byteLength > effectiveMaxOutputBytes) {
+          throw new ToolkitError(
+            'LIMIT_EXCEEDED',
+            `Encoded image of ${String(buffer.byteLength)} bytes exceeds the output limit of ${String(effectiveMaxOutputBytes)} bytes.`,
+            { details: { size: buffer.byteLength, maxOutputBytes: effectiveMaxOutputBytes } },
+          );
+        }
         return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
       } catch (err) {
         throw toToolkitError(err, 'image');
@@ -322,24 +552,29 @@ export async function readImageMetadata(
   input: BinaryInput,
   options: OpenImageOptions = {},
 ): Promise<ImageMetadata & { width: number; height: number }> {
-  const image = await openImage(input, options);
-  const meta = await image.metadata();
-  if (!meta.width || !meta.height) {
-    throw new ToolkitError('MALFORMED_INPUT', 'Could not read the image dimensions.');
-  }
   const limitInputPixels = resolvePositiveInt(
     options.limitInputPixels,
     MAX_INPUT_PIXELS,
     'limitInputPixels',
   );
-  if (meta.width * meta.height > limitInputPixels) {
-    throw new ToolkitError(
-      'PIXEL_LIMIT_EXCEEDED',
-      `This image has too many pixels to process safely (${String(meta.width)}×${String(meta.height)}).`,
-      { details: { width: meta.width, height: meta.height, limitInputPixels } },
-    );
+  const image = await openImage(input, options);
+  try {
+    const meta = await image.metadata();
+    if (
+      typeof meta.width !== 'number' ||
+      typeof meta.height !== 'number' ||
+      !Number.isSafeInteger(meta.width) ||
+      !Number.isSafeInteger(meta.height) ||
+      meta.width <= 0 ||
+      meta.height <= 0
+    ) {
+      throw new ToolkitError('MALFORMED_INPUT', 'Could not read the image dimensions.');
+    }
+    assertPixelBudget(meta.width, meta.height, limitInputPixels);
+    return meta as ImageMetadata & { width: number; height: number };
+  } finally {
+    image.close();
   }
-  return meta as ImageMetadata & { width: number; height: number };
 }
 
 /** True when the image carries a real alpha channel. */
@@ -348,8 +583,12 @@ export async function hasTransparency(
   options: OpenImageOptions = {},
 ): Promise<boolean> {
   const image = await openImage(input, options);
-  const meta = await image.metadata();
-  return Boolean(meta.hasAlpha);
+  try {
+    const meta = await image.metadata();
+    return Boolean(meta.hasAlpha);
+  } finally {
+    image.close();
+  }
 }
 
 /** Open + transform in one call (the common server path). */
@@ -359,5 +598,9 @@ export async function transformImage(
   options: OpenImageOptions = {},
 ): Promise<Uint8Array> {
   const image = await openImage(input, options);
-  return image.transform(spec);
+  try {
+    return await image.transform(spec);
+  } finally {
+    image.close();
+  }
 }

@@ -49,6 +49,7 @@ export { jpegForPdf, stripJpegMetadata } from './jpeg.js';
 export {
   assertPixelBudget,
   DEFAULT_MAX_INPUT_BYTES,
+  DEFAULT_MAX_OUTPUT_BYTES,
   DEFAULT_MAX_PIXELS,
   MAX_IFD_ENTRIES,
   resolvePositiveInt,
