@@ -1,3 +1,4 @@
+import { ToolkitError } from '@leviro/toolkit-core';
 import { describe, expect, it } from 'vitest';
 import { parseCsv, serializeCsv } from '../src/csv.js';
 
@@ -262,5 +263,134 @@ describe('serializeCsv —  + spreadsheet safety', () => {
     );
     // A realistic budget passes.
     expect(serializeCsv([{ a: { pad: 'x'.repeat(100) } }])).toContain('pad');
+  });
+});
+
+describe('serializeCsv — own-property semantics & prototype safety', () => {
+  it('does not leak inherited Object.prototype members for missing keys', () => {
+    expect(serializeCsv([{ constructor: 'one' }, { b: 2 }])).toBe('constructor,b\none,\n,2');
+    expect(serializeCsv([{ toString: 'one' }, { b: 2 }])).toBe('toString,b\none,\n,2');
+    expect(serializeCsv([{ valueOf: 'one' }, { b: 2 }])).toBe('valueOf,b\none,\n,2');
+    expect(serializeCsv([{ hasOwnProperty: 'one' }, { b: 2 }])).toBe('hasOwnProperty,b\none,\n,2');
+    expect(serializeCsv([{ prototype: 'one' }, { b: 2 }])).toBe('prototype,b\none,\n,2');
+  });
+
+  it('handles own __proto__ via JSON.parse, computed property, and defineProperty without leaking Object.prototype', () => {
+    const parsedProto = JSON.parse('{"__proto__":"one"}') as Record<string, unknown>;
+    expect(serializeCsv([parsedProto, { b: 2 }])).toBe('__proto__,b\none,\n,2');
+
+    const computedProto = { ['__proto__']: 'two' };
+    expect(serializeCsv([computedProto, { b: 2 }])).toBe('__proto__,b\ntwo,\n,2');
+
+    const definedProto: Record<string, unknown> = {};
+    Object.defineProperty(definedProto, '__proto__', { value: 'three', enumerable: true });
+    expect(serializeCsv([definedProto, { b: 2 }])).toBe('__proto__,b\nthree,\n,2');
+
+    // Literal `{ __proto__: ... }` sets prototype rather than creating an own key.
+    const literalProto = { __proto__: { polluted: true }, b: 2 } as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(serializeCsv([literalProto])).toBe('b\n2');
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it('parses special headers (__proto__, constructor, empty) safely as own properties', () => {
+    const rows = parseCsv('__proto__,constructor,,toString\np,c,e,t');
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    if (!row) throw new Error('expected row');
+    expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
+    expect(Object.hasOwn(row, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(row, '__proto__')?.value).toBe('p');
+    expect(row.constructor).toBe('c');
+    expect(row['']).toBe('e');
+    expect(row.toString).toBe('t');
+    expect(({} as Record<string, unknown>).p).toBeUndefined();
+  });
+});
+
+describe('parseCsv & serializeCsv — delimiter validation & round-trip boundaries', () => {
+  it('rejects structurally incompatible or invalid delimiters consistently in both parseCsv and serializeCsv', () => {
+    const badDelimiters: unknown[] = ['', 'ab', '\n', '\r', '"', '\0', null, 42, {}];
+    for (const delimiter of badDelimiters) {
+      expect(() => parseCsv('a,b\n1,2', { delimiter: delimiter as string })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+      expect(() => serializeCsv([{ a: 1 }], { delimiter: delimiter as string })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
+
+  it('rejects invalid options fail-closed', () => {
+    expect(() => parseCsv('a', null as unknown as undefined)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => serializeCsv([], null as unknown as undefined)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => serializeCsv([{ a: 1 }], { lineEnding: null as unknown as '\n' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() =>
+      serializeCsv([{ a: 1 }], { neutralizeFormulas: 'no' as unknown as boolean }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+
+  it('round-trips deterministic table cases across common delimiters (, ; \\t | :)', () => {
+    const delimiters = [',', ';', '\t', '|', ':'];
+    const tables: Array<Array<Record<string, string>>> = [
+      [
+        { a: 'plain', b: 'two words', c: '' },
+        { a: 'has,comma', b: 'has;semi', c: 'has|pipe' },
+        { a: 'has\ttab', b: 'has:colon', c: 'has"quote' },
+        { a: 'multi\nline', b: '""', c: 'x=1' },
+      ],
+      [
+        { 'h,1': 'v1', 'h;2': 'v2', 'h"3': 'v3' },
+        { 'h,1': '', 'h;2': 'line1\nline2', 'h"3': 'a"b"c' },
+      ],
+    ];
+    for (const delimiter of delimiters) {
+      for (const lineEnding of ['\n', '\r\n'] as const) {
+        for (const table of tables) {
+          const serialized = serializeCsv(table, {
+            delimiter,
+            lineEnding,
+            neutralizeFormulas: false,
+          });
+          const parsed = parseCsv(serialized, { delimiter });
+          expect(parsed, `delimiter=${JSON.stringify(delimiter)}`).toEqual(table);
+        }
+      }
+    }
+  });
+
+  it('enforces exact record, column, node, and output budget boundaries', () => {
+    // parseCsv exact boundaries: 2 cols, 2 data rows = 6 cells
+    const csv = 'a,b\n1,2\n3,4';
+    expect(() => parseCsv(csv, { limits: { maxInputChars: csv.length } })).not.toThrow();
+    expect(() => parseCsv(csv, { limits: { maxInputChars: csv.length - 1 } })).toThrow(
+      ToolkitError,
+    );
+    expect(() => parseCsv(csv, { limits: { maxColumns: 2 } })).not.toThrow();
+    expect(() => parseCsv(csv, { limits: { maxColumns: 1 } })).toThrow(ToolkitError);
+    expect(() => parseCsv(csv, { limits: { maxRecords: 2 } })).not.toThrow();
+    expect(() => parseCsv(csv, { limits: { maxRecords: 1 } })).toThrow(ToolkitError);
+    expect(() => parseCsv(csv, { limits: { maxNodes: 6 } })).not.toThrow();
+    expect(() => parseCsv(csv, { limits: { maxNodes: 5 } })).toThrow(ToolkitError);
+
+    // serializeCsv exact boundaries: 'a,b\n1,2\n3,4' length is 11
+    const rows = [
+      { a: 1, b: 2 },
+      { a: 3, b: 4 },
+    ];
+    expect(() => serializeCsv(rows, { limits: { maxRecords: 2 } })).not.toThrow();
+    expect(() => serializeCsv(rows, { limits: { maxRecords: 1 } })).toThrow(ToolkitError);
+    expect(() => serializeCsv(rows, { limits: { maxColumns: 2 } })).not.toThrow();
+    expect(() => serializeCsv(rows, { limits: { maxColumns: 1 } })).toThrow(ToolkitError);
+    expect(() => serializeCsv(rows, { limits: { maxOutputChars: 11 } })).not.toThrow();
+    expect(() => serializeCsv(rows, { limits: { maxOutputChars: 10 } })).toThrow(ToolkitError);
   });
 });

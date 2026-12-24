@@ -9,7 +9,7 @@
 import { ToolkitError } from '@leviro/toolkit-core';
 
 export interface DataLimits {
-  /** Input string length cap (the plan's 10 MB default input budget). */
+  /** Input string length cap (10 MB default input budget). */
   maxInputChars: number;
   /** Output string length cap, checked BEFORE the final allocation where possible. */
   maxOutputChars: number;
@@ -47,8 +47,20 @@ export type LimitsInput = Partial<DataLimits>;
 
 const LIMIT_KEYS = Object.keys(DEFAULT_DATA_LIMITS) as Array<keyof DataLimits>;
 
+/** Reject non-object option bags fail-closed instead of leaking raw TypeErrors. */
+export function assertOptionsObject(options: unknown, name = 'options'): void {
+  if (
+    options !== undefined &&
+    (typeof options !== 'object' || options === null || Array.isArray(options))
+  ) {
+    const kind = options === null ? 'null' : Array.isArray(options) ? 'array' : typeof options;
+    throw new ToolkitError('INVALID_INPUT', `${name} must be a plain object, got ${kind}.`);
+  }
+}
+
 /** Merge caller limits over the defaults, rejecting anything non-integer or non-positive. */
 export function resolveLimits(limits?: LimitsInput): DataLimits {
+  assertOptionsObject(limits, 'limits');
   const resolved: DataLimits = { ...DEFAULT_DATA_LIMITS, ...(limits ?? {}) };
   for (const key of LIMIT_KEYS) {
     const value = resolved[key];

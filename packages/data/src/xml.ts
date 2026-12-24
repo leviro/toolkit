@@ -23,6 +23,7 @@
 import { ToolkitError } from '@leviro/toolkit-core';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import {
+  assertOptionsObject,
   checkDepth,
   type DataLimits,
   enforceInputChars,
@@ -325,6 +326,7 @@ export function parseXml(input: string, options: ParseXmlOptions = {}): unknown 
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   enforceInputChars(input, limits, 'XML');
   const text = stripBom(input);
@@ -373,7 +375,29 @@ export interface SerializeXmlOptions {
  * any error surfaced), and the output cap bounds the result.
  */
 export function serializeXml(value: unknown, options: SerializeXmlOptions = {}): string {
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
+  if (options.format !== undefined && typeof options.format !== 'boolean') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `format must be a boolean, got ${typeof options.format}.`,
+    );
+  }
+  if (options.indent !== undefined && typeof options.indent !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `indent must be a string, got ${typeof options.indent}.`,
+    );
+  }
+  if (
+    options.rootName !== undefined &&
+    (typeof options.rootName !== 'string' || options.rootName.length === 0)
+  ) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `rootName must be a non-empty string, got ${JSON.stringify(options.rootName)}.`,
+    );
+  }
   checkDepth(value, limits, 'XML value');
   let data: unknown = value;
   if (options.rootName !== undefined) {

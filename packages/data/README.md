@@ -42,7 +42,7 @@ Non-throwing verdict for form UIs: `{ valid: true, value }` or `{ valid: false, 
 
 ### `jsonToTypeScript(input, options?)`
 
-Generate TypeScript interfaces from a JSON sample: interfaces are deduplicated by PascalCase name, array item names are naively singularised (`users` → `User`), non-identifier keys are JSON-quoted, `null` members become optional, empty arrays become `unknown[]`, scalars map to `number`/`boolean`/`string`, and a scalar/array root yields a single `export type` alias.
+Generate TypeScript interfaces and type aliases from a JSON sample: identical shapes sharing a PascalCase base name are deduplicated regardless of key order, colliding type names (including nested recursive-looking keys and `rootName` collisions) are disambiguated deterministically, type identifiers are sanitized (numeric-leading, punctuation/Unicode/empty, reserved words), array item names are naively singularised (`users` → `User`), non-identifier keys are escaped as string literals, `null` members become optional, empty arrays become `unknown[]`, scalars map to `number`/`boolean`/`string`, and scalar/array roots yield `export type <Root> = ...` (preserving heterogeneous element shapes as unions).
 
 ```ts
 jsonToTypeScript('{"users":[{"id":1,"name":"x"}]}');
@@ -77,13 +77,16 @@ Toolkit fixes (pinned by tests):
 - **The quote set follows the delimiter:** with `delimiter: ';'`, a value containing `;` is quoted and a value containing `,` is not.
 - **Budgets are enforced incrementally while parsing** — `maxColumns` on every row (not just the header), `maxRecords` as rows complete, and total cells against `maxNodes` — before the expanded record objects are allocated. Serialization charges the output budget per cell during construction, so a `JSON.stringify`-amplified object cell cannot allocate past it.
 
+- **Own-property lookup during serialization:** missing keys (such as `constructor`, `toString`, or `__proto__`) emit empty cells instead of resolving inherited `Object.prototype` members; parsed records store special headers as own data properties without mutating prototypes.
+- **Strict delimiter validation:** `delimiter` must be a single UTF-16 code unit other than `\n`, `\r`, `"`, or `\0` (non-string/`null` values and invalid options throw `INVALID_INPUT` consistently in both `parseCsv` and `serializeCsv`).
+
 ```ts
 parseCsv('id,name\n1,"Ali, A"\n'); // [{ id: '1', name: 'Ali, A' }]
 serializeCsv([{ a: '=SUM(1)' }]); // "a\n'=SUM(1)"
 serializeCsv([{ a: -5 }], { neutralizeFormulas: false }); // 'a\n-5'
 ```
 
-Options: `delimiter` (single char, default `,`), `lineEnding` (`'\n'` default or `'\r\n'`), `limits`.
+Options: `delimiter` (single char excluding `\n`, `\r`, `"`, `\0`, default `,`), `lineEnding` (`'\n'` default or `'\r\n'`), `limits`.
 
 ### `parseYaml(input, options?)` / `dumpYaml(value, options?)`
 
@@ -131,7 +134,7 @@ Every function accepts `options.limits` (partial). Defaults:
 
 | Limit                     | Default    | Guards against                                                           |
 | ------------------------- | ---------- | ------------------------------------------------------------------------ |
-| `maxInputChars`           | 10,000,000 | the plan's 10 MB input budget                                            |
+| `maxInputChars`           | 10,000,000 | 10 MB input budget                                                       |
 | `maxOutputChars`          | 50,000,000 | output blowups (CSV/TS generation charge during construction, not after) |
 | `maxDepth`                | 256        | deep nesting (JSON/YAML/XML values, builder)                             |
 | `maxRecords`              | 100,000    | CSV rows (enforced as rows complete)                                     |

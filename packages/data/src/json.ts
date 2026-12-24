@@ -8,6 +8,7 @@
  */
 import { ToolkitError } from '@leviro/toolkit-core';
 import {
+  assertOptionsObject,
   checkDepth,
   type DataLimits,
   enforceInputChars,
@@ -66,14 +67,27 @@ export function formatJson(input: string, options: FormatJsonOptions = {}): stri
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
-  const spaces = options.minify ? 0 : (options.indent ?? 2);
-  if (!Number.isInteger(spaces) || spaces < 0 || spaces > 10) {
+  if (options.minify !== undefined && typeof options.minify !== 'boolean') {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `indent must be an integer 0–10, got ${String(spaces)}.`,
+      `minify must be a boolean, got ${typeof options.minify}.`,
     );
   }
+  if (
+    options.indent !== undefined &&
+    (typeof options.indent !== 'number' ||
+      !Number.isInteger(options.indent) ||
+      options.indent < 0 ||
+      options.indent > 10)
+  ) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `indent must be an integer 0–10, got ${String(options.indent)}.`,
+    );
+  }
+  const spaces = options.minify ? 0 : (options.indent ?? 2);
   enforceInputChars(input, limits, 'JSON');
   const parsed = parseJsonForConvert(input);
   checkDepth(parsed, limits, 'JSON');
@@ -98,6 +112,7 @@ export function validateJson(
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   enforceInputChars(input, limits, 'JSON');
   const text = stripBom(input);
@@ -122,22 +137,155 @@ export function validateJson(
 
 // ── JSON → TypeScript interfaces ────────
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const pascal = (s: string) =>
-  s
+const TS_RESERVED = new Set([
+  'any',
+  'as',
+  'asserts',
+  'async',
+  'await',
+  'bigint',
+  'boolean',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'declare',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'false',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'infer',
+  'instanceof',
+  'interface',
+  'intrinsic',
+  'is',
+  'keyof',
+  'let',
+  'module',
+  'namespace',
+  'never',
+  'null',
+  'number',
+  'object',
+  'out',
+  'override',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'readonly',
+  'return',
+  'satisfies',
+  'static',
+  'string',
+  'super',
+  'switch',
+  'symbol',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'type',
+  'typeof',
+  'undefined',
+  'unique',
+  'unknown',
+  'using',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield',
+]);
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+const pascal = (s: string, fallback = 'Item'): string => {
+  const words = s
     .replace(/[^a-zA-Z0-9]+/g, ' ')
     .trim()
-    .split(' ')
-    .map(cap)
-    .join('') || 'Item';
-const singular = (s: string) => (s.endsWith('s') && s.length > 1 ? s.slice(0, -1) : s);
-const safeKey = (k: string) => (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k) ? k : JSON.stringify(k));
+    .split(/\s+/)
+    .filter(Boolean);
+  let name = words.map(cap).join('');
+  if (!name) name = fallback;
+  if (/^[0-9]/.test(name)) name = `T${name}`;
+  if (TS_RESERVED.has(name) || !/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) {
+    name = `${name}Type`;
+  }
+  return name;
+};
+
+const singular = (s: string): string => (s.endsWith('s') && s.length > 1 ? s.slice(0, -1) : s);
+
+const safeKey = (k: string): string =>
+  /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k)
+    ? k
+    : JSON.stringify(k)
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
 
 interface TsContext {
+  shapeToName: Map<string, string>;
+  usedNames: Set<string>;
   interfaces: Map<string, string>;
   order: string[];
-  /** Running declaration size, charged as interfaces are added. */
+  /** Running declaration size, charged as interfaces and root type are added. */
   chars: number;
+  reservedRootName: string;
+}
+
+function allocateInterfaceName(
+  baseName: string,
+  canonicalShape: string,
+  body: string,
+  ctx: TsContext,
+  limits: DataLimits,
+  isRoot: boolean,
+): string {
+  const shapeKey = `${baseName}\0${canonicalShape}`;
+  const existing = ctx.shapeToName.get(shapeKey);
+  if (existing && (!isRoot || existing === ctx.reservedRootName)) {
+    return existing;
+  }
+
+  let candidate = baseName;
+  let suffix = 2;
+  while (ctx.usedNames.has(candidate) || (!isRoot && candidate === ctx.reservedRootName)) {
+    candidate = `${baseName}${suffix}`;
+    suffix++;
+  }
+
+  const decl = `export interface ${candidate} {\n${body || '  [key: string]: unknown;'}\n}`;
+  // Charge the output budget as declarations are added — a sample with many
+  // distinct shapes stops immediately instead of allocating the whole output.
+  ctx.chars += (ctx.order.length > 0 ? 2 : 0) + decl.length;
+  if (ctx.chars > limits.maxOutputChars) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `Generated TypeScript exceeds the limit of ${limits.maxOutputChars} characters.`,
+      { details: { outputChars: ctx.chars, maxOutputChars: limits.maxOutputChars } },
+    );
+  }
+
+  ctx.usedNames.add(candidate);
+  ctx.shapeToName.set(shapeKey, candidate);
+  ctx.interfaces.set(candidate, decl);
+  ctx.order.push(candidate);
+  return candidate;
 }
 
 function tsType(
@@ -145,50 +293,37 @@ function tsType(
   name: string,
   ctx: TsContext,
   limits: DataLimits,
-  depth: number,
+  isRoot: boolean,
 ): string {
-  if (depth > limits.maxDepth) {
-    throw new ToolkitError(
-      'LIMIT_EXCEEDED',
-      `JSON nests deeper than the limit of ${limits.maxDepth} levels.`,
-      { details: { depth, maxDepth: limits.maxDepth } },
-    );
-  }
   if (value === null) return 'null';
   if (Array.isArray(value)) {
     if (value.length === 0) return 'unknown[]';
-    const itemName = singular(name);
-    const types = Array.from(
-      new Set(value.map((v) => tsType(v, itemName, ctx, limits, depth + 1))),
-    );
+    let itemName = singular(name);
+    if (isRoot && pascal(itemName, 'Item') === ctx.reservedRootName) {
+      itemName = `${ctx.reservedRootName}Item`;
+    }
+    const types = Array.from(new Set(value.map((v) => tsType(v, itemName, ctx, limits, false))));
     return `${types.length === 1 ? types[0] : `(${types.join(' | ')})`}[]`;
   }
   if (typeof value === 'object') {
-    const iName = pascal(name);
-    const body = Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => {
-        const optional = v === null ? '?' : '';
-        return `  ${safeKey(k)}${optional}: ${tsType(v, k, ctx, limits, depth + 1)};`;
-      })
-      .join('\n');
-    const decl = `export interface ${iName} {\n${body || '  [key: string]: unknown;'}\n}`;
-    // Deduplicate identical shapes under the same name.
-    if (!ctx.interfaces.has(iName)) {
-      // Charge the output budget as declarations are added — a sample with
-      // 100k distinct keys produces 100k interfaces, and build-then-check
-      // would allocate the whole generated file before any limit ran.
-      ctx.chars += decl.length + 2; // +2: blank-line separator between decls
-      if (ctx.chars > limits.maxOutputChars) {
-        throw new ToolkitError(
-          'LIMIT_EXCEEDED',
-          `Generated TypeScript exceeds the limit of ${limits.maxOutputChars} characters.`,
-          { details: { outputChars: ctx.chars, maxOutputChars: limits.maxOutputChars } },
-        );
-      }
-      ctx.interfaces.set(iName, decl);
-      ctx.order.push(iName);
+    const entries = Object.entries(value as Record<string, unknown>);
+    const resolved: Array<[string, string, string]> = [];
+    const lines: string[] = [];
+    for (const [k, v] of entries) {
+      const optional = v === null ? '?' : '';
+      const propType = tsType(v, k, ctx, limits, false);
+      resolved.push([k, optional, propType]);
+      lines.push(`  ${safeKey(k)}${optional}: ${propType};`);
     }
-    return iName;
+    const canonicalShape =
+      resolved.length === 0
+        ? '{}'
+        : [...resolved]
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([k, opt, t]) => `${JSON.stringify(k)}${opt}:${t}`)
+            .join('|');
+    const baseName = isRoot ? ctx.reservedRootName : pascal(name, 'Item');
+    return allocateInterfaceName(baseName, canonicalShape, lines.join('\n'), ctx, limits, isRoot);
   }
   if (typeof value === 'number') return 'number';
   if (typeof value === 'boolean') return 'boolean';
@@ -202,44 +337,67 @@ export interface JsonToTypeScriptOptions {
 }
 
 /**
- * Generate TypeScript interface declarations from a JSON sample.
+ * Generate TypeScript interface and type declarations from a JSON sample.
  *
- * Interfaces are deduplicated by
- * PascalCase name, array item names are naively singularised (trailing 's'
- * dropped), non-identifier keys are JSON-quoted, `null` members become
- * optional, empty arrays become `unknown[]`, and scalars map to
- * number/boolean/string. A sample without objects/arrays yields a single
- * `export type` alias.
+ * Identical shapes sharing a base PascalCase name are deduplicated regardless
+ * of property order; distinct shapes with colliding names are disambiguated
+ * deterministically. Array item names are naively singularised (trailing 's'
+ * dropped), non-identifier keys are escaped as string literals, `null` members
+ * become optional, empty arrays become `unknown[]`, and root arrays or scalars
+ * emit `export type <Root> = ...`.
  *
- * @throws ToolkitError `MALFORMED_INPUT` on invalid JSON, `LIMIT_EXCEEDED`
- *   past the depth or output budgets (the output budget is charged as
- *   interfaces are generated, so an amplifying sample stops instead of
- *   allocating a giant file).
+ * @throws ToolkitError `INVALID_INPUT` on non-string input/rootName,
+ *   `MALFORMED_INPUT` on invalid JSON, `LIMIT_EXCEEDED` past the depth or
+ *   output budgets (the output budget is charged as declarations are
+ *   generated, so an amplifying sample stops instead of allocating a giant file).
  */
 export function jsonToTypeScript(input: string, options: JsonToTypeScriptOptions = {}): string {
   if (typeof input !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `input must be a string, got ${typeof input}.`);
   }
+  assertOptionsObject(options);
+  if (options.rootName !== undefined && typeof options.rootName !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `rootName must be a string, got ${typeof options.rootName}.`,
+    );
+  }
   const limits = resolveLimits(options.limits);
   enforceInputChars(input, limits, 'JSON');
   const parsed = parseJsonForConvert(input);
-  const rootName = options.rootName || 'Root';
-  const ctx: TsContext = { interfaces: new Map(), order: [], chars: 0 };
-  const root = tsType(parsed, rootName, ctx, limits, 1);
+  checkDepth(parsed, limits, 'JSON');
+
+  const rawRootName = options.rootName || 'Root';
+  const rootTypeName = pascal(rawRootName, 'Root');
+  const ctx: TsContext = {
+    shapeToName: new Map(),
+    usedNames: new Set(),
+    interfaces: new Map(),
+    order: [],
+    chars: 0,
+    reservedRootName: rootTypeName,
+  };
+  const isObjectRoot = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
+  const root = tsType(parsed, rawRootName, ctx, limits, true);
+
   let out: string;
-  if (!ctx.order.length) {
-    out = `export type ${pascal(rootName)} = ${root};`;
+  if (isObjectRoot) {
+    out = ctx.order.map((n) => ctx.interfaces.get(n)).join('\n\n');
   } else {
-    // Emit root interface last for readability.
-    const rootPascal = pascal(rootName);
-    const ordered = [
-      ...ctx.order.filter((n) => n !== rootPascal),
-      ...(ctx.order.includes(rootPascal) ? [rootPascal] : []),
-    ];
-    out = ordered.map((n) => ctx.interfaces.get(n)).join('\n\n');
+    const rootDecl = `export type ${rootTypeName} = ${root};`;
+    ctx.chars += (ctx.order.length > 0 ? 2 : 0) + rootDecl.length;
+    if (ctx.chars > limits.maxOutputChars) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Generated TypeScript exceeds the limit of ${limits.maxOutputChars} characters.`,
+        { details: { outputChars: ctx.chars, maxOutputChars: limits.maxOutputChars } },
+      );
+    }
+    out =
+      ctx.order.length > 0
+        ? `${ctx.order.map((n) => ctx.interfaces.get(n)).join('\n\n')}\n\n${rootDecl}`
+        : rootDecl;
   }
-  // Safety net for anything the per-declaration charge cannot see (e.g. a
-  // caller-supplied `rootName` of unbounded length).
   enforceOutputChars(out.length, limits);
   return out;
 }
