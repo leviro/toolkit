@@ -39,22 +39,19 @@ const requireSea = process.env.REQUIRE_SEA === '1';
 const sh = (cmd, args, opts) =>
   execFileSync(cmd, args, { encoding: 'utf8', stdio: 'pipe', ...opts });
 
-function skip(message) {
-  if (requireSea) {
-    console.error(`sea-verify: FAIL (REQUIRE_SEA=1): ${message}`);
-    process.exit(1);
-  }
-  console.log(`sea-verify: SKIPPED (${message})`);
-  process.exit(2);
-}
-
 const postjectBin = join(ROOT, 'node_modules', '.bin', 'postject');
 if (!existsSync(postjectBin)) {
-  skip('postject not installed — run pnpm install');
+  if (requireSea) {
+    console.error('sea-verify: FAIL (REQUIRE_SEA=1): postject not installed — run pnpm install');
+    process.exit(1);
+  }
+  console.log('sea-verify: SKIPPED (postject not installed — run pnpm install)');
+  process.exit(2);
 }
 
 const packDir = mkdtempSync(join(tmpdir(), 'toolkit-sea-pack-'));
 let work = null;
+let stage = 'setup';
 try {
   sh('pnpm', ['-r', 'pack', '--pack-destination', packDir], { cwd: ROOT, stdio: 'pipe' });
   const tarballs = readdirSync(packDir).filter((f) => f.endsWith('.tgz'));
@@ -73,8 +70,7 @@ try {
   for (const name of packageNames) {
     const match = tarballs.find((f) => f.startsWith(`leviro-toolkit-${name}-`));
     if (!match) {
-      console.error(`sea-verify: FAIL (tarball for ${name} not found — run pnpm build first)`);
-      process.exit(1);
+      throw new Error(`tarball for ${name} not found — run pnpm build first`);
     }
     tgz[name] = join(packDir, match);
   }
@@ -216,10 +212,12 @@ const utilsManifest = require('@leviro/toolkit-utils/manifest');
   } catch {
     // No `strings` on this box — the documented constant stands.
   }
+  stage = 'postject';
   sh(postjectBin, [nodeBin, 'NODE_SEA_BLOB', join(app, 'sea-prep.bin'), '--sentinel-fuse', fuse], {
     stdio: 'pipe',
   });
 
+  stage = 'run';
   const out = sh(nodeBin, [], { cwd: app });
   console.log(`sea-verify: ${out.trim()}`);
   console.log(
@@ -227,11 +225,18 @@ const utilsManifest = require('@leviro/toolkit-utils/manifest');
   );
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  if (/permission denied|operation not permitted/i.test(message)) {
-    skip(message.split('\n')[0]);
+  if (stage === 'postject' && /permission denied|operation not permitted/i.test(message)) {
+    if (requireSea) {
+      console.error(`sea-verify: FAIL (REQUIRE_SEA=1): ${message.split('\n')[0]}`);
+      process.exitCode = 1;
+    } else {
+      console.log(`sea-verify: SKIPPED (${message.split('\n')[0]})`);
+      process.exitCode = 2;
+    }
+  } else {
+    console.error(`sea-verify: FAIL\n${message}`);
+    process.exitCode = 1;
   }
-  console.error(`sea-verify: FAIL\n${message}`);
-  process.exitCode = 1;
 } finally {
   rmSync(packDir, { recursive: true, force: true });
   if (work) rmSync(work, { recursive: true, force: true });

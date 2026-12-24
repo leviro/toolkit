@@ -74,7 +74,7 @@ Security: `pnpm audit --audit-level=high` clean on the closure (2026-12-23).
 `dist/index.cjs` via `tsup` `noExternal` (verified zero runtime imports of
 `pdf-lib` in `dist`), so consumers do not install a duplicate `pdf-lib`
 closure at runtime. The root `size-limit` budget was reconciled from `190 kB`
-to `195 kB` (measured local output `189.28 kB` gzipped; subpath limits `8 kB`
+to `195 kB` (measured local output `191.64 kB` gzipped; subpath limits `8 kB`
 / `8 kB` / `4 kB` remain unchanged). Notices ship in
 `packages/pdf/THIRD_PARTY_NOTICES.md` inside the published tarball, asserted
 by `scripts/pack-compliance.mjs`.

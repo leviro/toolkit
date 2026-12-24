@@ -375,6 +375,19 @@ export function buildSbom({ lockText, licenses, publishableImporters, bundledByI
   };
 }
 
+export function stripSbomTimestamp(sbom) {
+  return {
+    ...sbom,
+    metadata: sbom?.metadata ? { ...sbom.metadata, timestamp: undefined } : sbom?.metadata,
+  };
+}
+
+export function sbomsMatch(committed, generated) {
+  return (
+    JSON.stringify(stripSbomTimestamp(committed)) === JSON.stringify(stripSbomTimestamp(generated))
+  );
+}
+
 function main() {
   const lockPath = join(ROOT, 'pnpm-lock.yaml');
   const lockText = readFileSync(lockPath, 'utf8');
@@ -389,8 +402,7 @@ function main() {
 
   if (process.argv.includes('--check')) {
     const fresh = JSON.parse(readFileSync(OUT, 'utf8'));
-    const strip = (s) => JSON.stringify({ ...s, metadata: undefined });
-    if (strip(fresh) === strip(sbom)) {
+    if (sbomsMatch(fresh, sbom)) {
       console.log(`sbom: OK (${sbom.components.length} components match the lockfile)`);
       return;
     }

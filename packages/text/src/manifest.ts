@@ -99,7 +99,11 @@ export const textDescriptors: ToolDescriptor<typeof DEFAULT_LIMITS>[] = [
       required: ['md'],
     },
   }),
-  descriptor('text.removeTashkeel', { inputSchema: legacyInputSchema() }),
+  descriptor('text.removeTashkeel', {
+    inputSchema: legacyInputSchema({
+      tatweel: { type: 'boolean', default: false, description: 'Also strip tatweel/kashida' },
+    }),
+  }),
   descriptor('text.normalizeArabic', { inputSchema: legacyInputSchema() }),
   descriptor('text.normalizeDigits', { inputSchema: legacyInputSchema() }),
   descriptor('text.normalizeForMatching', { inputSchema: legacyInputSchema() }),
@@ -149,8 +153,6 @@ export const textDescriptors: ToolDescriptor<typeof DEFAULT_LIMITS>[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        ignoreWhitespace: { type: 'boolean', default: false },
-        ignoreCase: { type: 'boolean', default: false },
         limits: LIMITS_SCHEMA,
       },
     },

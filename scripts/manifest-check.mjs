@@ -24,7 +24,16 @@
  *      unloaded on default/manifest imports.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -265,6 +274,13 @@ export function validatePackageManifestEntry({
   if (pkg.sideEffects !== false) {
     problems.push(`${label}: package.json sideEffects must be false`);
   }
+  if (dirName === 'core') {
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+      if (Object.keys(pkg[field] ?? {}).length > 0) {
+        problems.push(`${label}: zero-dependency core must not declare ${field}`);
+      }
+    }
+  }
 
   const licensePath = join(pkgDir, 'LICENSE');
   if (!fileExists(licensePath)) {
@@ -427,6 +443,16 @@ export function validateDescriptors({
             problems.push(`${label}: ${d.id} defaultLimits.${k} must be a positive number`);
           }
         }
+        const limitProperties = d.inputSchema?.properties?.limits?.properties;
+        if (isPlainObject(limitProperties)) {
+          for (const key of Object.keys(d.defaultLimits)) {
+            if (!Object.hasOwn(limitProperties, key)) {
+              problems.push(
+                `${label}: ${d.id} defaultLimits.${key} is missing from inputSchema.properties.limits`,
+              );
+            }
+          }
+        }
       }
     }
 
@@ -496,15 +522,53 @@ function resolveImportPath(pkgDir, exportsMap, entry) {
 }
 
 /**
- * Verify in an isolated Node ESM process that importing a package's default
- * entry (and `/manifest` when present) does not load any optional peer engine.
+ * Verify in an isolated Node ESM process that importing every exported entry
+ * does not load any optional peer engine. An ESM resolve hook catches ESM
+ * imports (including ESM-only peers) while a `Module._load` guard catches CJS
+ * requires; the probe also inspects the require cache as a final backstop.
  */
-export function checkPeerImportIsolation(entryFiles) {
+export function checkPeerImportIsolation(entryFiles, peers = OPTIONAL_PEERS) {
+  const temp = mkdtempSync(join(tmpdir(), 'toolkit-peer-isolation-'));
+  const loaderPath = join(temp, 'peer-loader.mjs');
+  const loader = `
+const peers = ${JSON.stringify(peers)};
+function isPeerSpecifier(specifier) {
+  return peers.some((peer) => specifier === peer || specifier.startsWith(peer + '/'));
+}
+function isPeerUrl(url) {
+  return peers.some(
+    (peer) =>
+      url.includes('/node_modules/' + peer + '/') || url.endsWith('/node_modules/' + peer),
+  );
+}
+export async function resolve(specifier, context, nextResolve) {
+  if (isPeerSpecifier(specifier)) {
+    throw new Error('Unexpected peer load at import time: ' + specifier);
+  }
+  const result = await nextResolve(specifier, context);
+  if (result?.url && isPeerUrl(result.url)) {
+    throw new Error('Unexpected peer load at import time: ' + specifier);
+  }
+  return result;
+}
+`;
+  writeFileSync(loaderPath, loader);
   const probe = `
-import { createRequire } from 'node:module';
+import Module, { createRequire, register } from 'node:module';
 const require = createRequire(import.meta.url);
 const files = JSON.parse(process.argv[1]);
 const peers = JSON.parse(process.argv[2]);
+const loaderUrl = process.argv[3];
+register(loaderUrl, import.meta.url);
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  for (const peer of peers) {
+    if (request === peer || request.startsWith(peer + '/')) {
+      throw new Error('Unexpected peer load at import time: ' + request);
+    }
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
 for (const f of files) {
   await import(f);
 }
@@ -520,17 +584,22 @@ if (hits.length > 0) {
   process.exit(1);
 }
 `;
-  execFileSync(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      probe,
-      JSON.stringify(entryFiles),
-      JSON.stringify(OPTIONAL_PEERS),
-    ],
-    { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' },
-  );
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        probe,
+        JSON.stringify(entryFiles),
+        JSON.stringify(peers),
+        pathToFileURL(loaderPath).href,
+      ],
+      { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' },
+    );
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 }
 
 export async function checkAllPackages(rootDir = ROOT) {
@@ -546,15 +615,18 @@ export async function checkAllPackages(rootDir = ROOT) {
   }
 
   const seenIds = new Map();
-  const isolationTargets = [];
+  const isolationTargets = new Set();
   let descriptorCount = 0;
 
   for (const { dirName, pkgDir, pkg } of packages) {
     problems.push(...validatePackageManifestEntry({ dirName, pkg, pkgDir, rootLicense }));
 
-    const rootEntry = resolveImportPath(pkgDir, pkg.exports ?? {}, '.');
-    if (rootEntry && existsSync(rootEntry)) {
-      isolationTargets.push(pathToFileURL(rootEntry).href);
+    for (const subpath of Object.keys(pkg.exports ?? {})) {
+      if (subpath === './package.json') continue;
+      const resolved = resolveImportPath(pkgDir, pkg.exports ?? {}, subpath);
+      if (resolved && existsSync(resolved)) {
+        isolationTargets.add(pathToFileURL(resolved).href);
+      }
     }
 
     if (dirName === 'core') {
@@ -571,7 +643,6 @@ export async function checkAllPackages(rootDir = ROOT) {
       continue;
     }
     const manifestUrl = pathToFileURL(manifestPath).href;
-    isolationTargets.push(manifestUrl);
 
     const manifestMod = await import(manifestUrl);
     const descriptors = extractDescriptors(manifestMod);
@@ -614,9 +685,9 @@ export async function checkAllPackages(rootDir = ROOT) {
     }
   }
 
-  if (isolationTargets.length > 0) {
+  if (isolationTargets.size > 0) {
     try {
-      checkPeerImportIsolation(isolationTargets);
+      checkPeerImportIsolation([...isolationTargets]);
     } catch (err) {
       problems.push(`peer import isolation failed: ${err.stderr || err.message}`);
     }

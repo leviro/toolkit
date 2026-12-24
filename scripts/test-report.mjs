@@ -35,10 +35,16 @@ export function parseVitestJson(json, pkgName) {
           : assertion.status === 'failed'
             ? 'failed'
             : 'skipped';
+      const title = assertion.title ?? assertion.fullName ?? '(unnamed)';
+      const ancestors = Array.isArray(assertion.ancestorTitles)
+        ? assertion.ancestorTitles.filter((part) => typeof part === 'string')
+        : [];
       tests.push({
         package: pkgName,
         file,
-        title: assertion.title ?? assertion.fullName ?? '(unnamed)',
+        title,
+        fullName:
+          assertion.fullName ?? [...ancestors, title].filter((part) => part.length > 0).join(' '),
         status,
       });
     }
@@ -66,9 +72,13 @@ export function evaluateSkipPolicy(summaries, env = process.env) {
           `REQUIRE_REAL_FFMPEG=1 but skipped real-FFmpeg test: ${summary.package} :: ${test.title}`,
         );
       }
-      if (requireSharp && isSharpEngineTest(test.file) && /real engine/i.test(test.title)) {
+      if (
+        requireSharp &&
+        isSharpEngineTest(test.file) &&
+        /real engine/i.test(`${test.fullName ?? ''} ${test.title ?? ''}`)
+      ) {
         problems.push(
-          `REQUIRE_REAL_SHARP=1 but skipped real-Sharp test: ${summary.package} :: ${test.title}`,
+          `REQUIRE_REAL_SHARP=1 but skipped real-Sharp test: ${summary.package} :: ${test.fullName ?? test.title}`,
         );
       }
     }
@@ -123,16 +133,46 @@ export function formatReport(summaries, env = process.env) {
   return lines.join('\n');
 }
 
-function discoverPackages() {
-  const packagesDir = join(ROOT, 'packages');
+export function validatePackageTestScripts(packages) {
+  const problems = [];
+  for (const pkg of packages) {
+    if (typeof pkg?.test !== 'string' || pkg.test.trim().length === 0) {
+      problems.push(`${pkg?.name ?? '(unnamed package)'}: publishable package has no test script`);
+    }
+  }
+  return problems;
+}
+
+export function validateSummaryCoverage(packages, summaries) {
+  const problems = [];
+  const byName = new Map(summaries.map((summary) => [summary.package, summary]));
+  for (const pkg of packages) {
+    const summary = byName.get(pkg.name);
+    if (!summary) {
+      problems.push(`${pkg.name}: missing Vitest summary`);
+      continue;
+    }
+    if (summary.total === 0) {
+      problems.push(`${pkg.name}: Vitest reported zero tests`);
+    }
+  }
+  return problems;
+}
+
+export function discoverPackages(rootDir = ROOT) {
+  const packagesDir = join(rootDir, 'packages');
   return readdirSync(packagesDir)
     .sort()
     .map((dir) => {
       const pkgPath = join(packagesDir, dir, 'package.json');
       if (!existsSync(pkgPath)) return null;
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-      if (pkg.private === true || !pkg.scripts?.test) return null;
-      return { name: pkg.name, dir: join(packagesDir, dir), test: pkg.scripts.test };
+      if (pkg.private === true) return null;
+      return {
+        name: pkg.name,
+        dir: join(packagesDir, dir),
+        test: typeof pkg.scripts?.test === 'string' ? pkg.scripts.test : null,
+      };
     })
     .filter(Boolean);
 }
@@ -142,8 +182,15 @@ function runTests() {
   const tmp = mkdtempSync(join(tmpdir(), 'toolkit-test-report-'));
   const summaries = [];
   let failed = false;
+  const scriptProblems = validatePackageTestScripts(packages);
+  if (scriptProblems.length > 0) {
+    console.error('test-report: FAIL (package test scripts)');
+    for (const problem of scriptProblems) console.error(`  - ${problem}`);
+    failed = true;
+  }
   try {
     for (const pkg of packages) {
+      if (!pkg.test) continue;
       const reportPath = join(tmp, `${pkg.name.replace(/[^a-z0-9]+/gi, '-')}.json`);
       const result = spawnSync(
         'pnpm',
@@ -170,6 +217,15 @@ function runTests() {
       if (result.status !== 0 || summary.failed > 0) failed = true;
     }
     console.log(formatReport(summaries, process.env));
+    const coverageProblems = validateSummaryCoverage(
+      packages.filter((pkg) => typeof pkg.test === 'string' && pkg.test.trim().length > 0),
+      summaries,
+    );
+    if (coverageProblems.length > 0) {
+      console.error('test-report: FAIL (summary coverage)');
+      for (const problem of coverageProblems) console.error(`  - ${problem}`);
+      failed = true;
+    }
     const problems = evaluateSkipPolicy(summaries, process.env);
     if (problems.length > 0) {
       console.error('test-report: FAIL (skip policy)');

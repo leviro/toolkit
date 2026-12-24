@@ -11,6 +11,7 @@ import {
   parseImporterDeps,
   parseLockfile,
   parsePackageKey,
+  sbomsMatch,
 } from './sbom.mjs';
 
 test('parsePackageKey strips peer suffixes before splitting package name and version', () => {
@@ -170,6 +171,13 @@ test('committed sbom/toolkit.cdx.json matches lockfile, package metadata, and ru
   );
   const regenerated = buildSbom({ lockText, licenses, publishableImporters, bundledByImporter });
   assert.deepEqual(regenerated.components, committed.components);
+
+  // Metadata properties (including the lockfile SHA) must be current; only timestamp is ignored.
+  assert.equal(sbomsMatch(committed, regenerated), true);
+  const staleHash = structuredClone(committed);
+  const hashProp = staleHash.metadata.properties.find((p) => p.name === 'leviro:lockfile-sha256');
+  hashProp.value = '0'.repeat(64);
+  assert.equal(sbomsMatch(staleHash, regenerated), false);
 
   // Also ensure parseLockfile resolved snapshot dependencies for peer-suffixed packages like tsup.
   const graph = parseLockfile(lockText);

@@ -27,7 +27,6 @@ import {
 import { createServer } from 'node:http';
 import { join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import { buildPatternPng } from './consumer-fixtures.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const TMP = join(ROOT, 'scripts', '.tmp', 'browser');
@@ -84,13 +83,6 @@ if (requiredDist.some(([pkg, file]) => !existsSync(join(ROOT, 'packages', pkg, '
 
 rmSync(TMP, { recursive: true, force: true });
 mkdirSync(TMP, { recursive: true });
-
-const patternPng = buildPatternPng({ width: 16, height: 16 });
-const transparentPng = buildPatternPng({ width: 16, height: 16, transparent: true });
-const fixtures = {
-  patternPngDataUrl: `data:image/png;base64,${Buffer.from(patternPng).toString('base64')}`,
-  transparentPngDataUrl: `data:image/png;base64,${Buffer.from(transparentPng).toString('base64')}`,
-};
 
 const workerCandidate = join(
   ROOT,
@@ -150,7 +142,6 @@ try {
 
 const html = `<!doctype html><html><head><meta charset="utf-8"><title>RUNNING</title></head>
 <body><ul id="out"></ul>
-<script>window.__BROWSER_FIXTURES__ = ${JSON.stringify(fixtures)};</script>
 <script type="module" src="./smoke.bundle.mjs"></script></body></html>`;
 writeFileSync(join(TMP, 'smoke.html'), html);
 

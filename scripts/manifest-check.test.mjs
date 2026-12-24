@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   checkAllPackages,
+  checkPeerImportIsolation,
   extractDescriptors,
   validateDescriptors,
   validatePackageManifestEntry,
@@ -164,4 +169,128 @@ test('extractDescriptors supports manifest, default, and named descriptor arrays
   assert.equal(extractDescriptors({ DATA_TOOL_DESCRIPTORS: arr }), arr);
   assert.equal(extractDescriptors({ textDescriptors: arr }), arr);
   assert.equal(extractDescriptors({}), null);
+});
+
+test('validateDescriptors rejects default limits missing from the advertised limits schema', () => {
+  const loadedEntries = new Map([['.', { convertData: () => '' }]]);
+  const problems = validateDescriptors({
+    dirName: 'data',
+    pkg: { name: '@leviro/toolkit-data', version: '0.1.0' },
+    descriptors: [
+      {
+        id: 'data.convert',
+        package: '@leviro/toolkit-data',
+        version: '0.1.0',
+        runtimes: ['node'],
+        pure: true,
+        defaultLimits: { maxInputChars: 100 },
+        inputSchema: {
+          type: 'object',
+          properties: {
+            limits: {
+              type: 'object',
+              properties: { maxOutputChars: { type: 'integer' } },
+            },
+          },
+        },
+      },
+    ],
+    seenIds: new Map(),
+    loadedEntries,
+  });
+  assert.ok(
+    problems.some((p) => p.includes('defaultLimits.maxInputChars is missing from inputSchema')),
+  );
+});
+
+test('built text and documents manifest schemas match their runtime option names', async () => {
+  const textManifest = await import(
+    pathToFileURL(join(import.meta.dirname, '..', 'packages', 'text', 'dist', 'manifest.mjs')).href
+  );
+  const docsManifest = await import(
+    pathToFileURL(join(import.meta.dirname, '..', 'packages', 'documents', 'dist', 'manifest.mjs'))
+      .href
+  );
+  const text = extractDescriptors(textManifest);
+  const docs = extractDescriptors(docsManifest);
+  const diffLines = text.find((d) => d.id === 'text.diffLines');
+  assert.equal('ignoreWhitespace' in diffLines.inputSchema.properties, false);
+  assert.equal('ignoreCase' in diffLines.inputSchema.properties, false);
+  const removeTashkeel = text.find((d) => d.id === 'text.removeTashkeel');
+  assert.equal(removeTashkeel.inputSchema.properties.tatweel.type, 'boolean');
+  const pdfText = docs.find((d) => d.id === 'documents.pdf.generate');
+  assert.equal(pdfText.inputSchema.properties.fonts.properties.regular.type, 'object');
+  assert.equal(pdfText.inputSchema.properties.fonts.properties.bold.type, 'object');
+  const limitProps = pdfText.inputSchema.properties.limits.properties;
+  for (const key of Object.keys(pdfText.defaultLimits)) {
+    assert.equal(key in limitProps, true, `missing limits schema key ${key}`);
+  }
+});
+
+test('peer import isolation detects ESM-only peers loaded statically at import time', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'toolkit-peer-isolation-test-'));
+  try {
+    const peerDir = join(dir, 'node_modules', 'fake-esm-peer');
+    mkdirSync(peerDir, { recursive: true });
+    writeFileSync(
+      join(peerDir, 'package.json'),
+      JSON.stringify({
+        name: 'fake-esm-peer',
+        version: '1.0.0',
+        type: 'module',
+        exports: './index.mjs',
+      }),
+    );
+    writeFileSync(join(peerDir, 'index.mjs'), 'export const value = 1;\n');
+    const badEntry = join(dir, 'bad.mjs');
+    writeFileSync(badEntry, "import { value } from 'fake-esm-peer'; export const x = value;\n");
+    assert.throws(
+      () => checkPeerImportIsolation([pathToFileURL(badEntry).href], ['fake-esm-peer']),
+      (error) =>
+        /Unexpected peer load at import time/.test(`${error.message}\n${error.stderr ?? ''}`),
+    );
+    const cleanEntry = join(dir, 'clean.mjs');
+    writeFileSync(cleanEntry, 'export const y = 2;\n');
+    assert.doesNotThrow(() =>
+      checkPeerImportIsolation([pathToFileURL(cleanEntry).href], ['fake-esm-peer']),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('validatePackageManifestEntry rejects runtime dependencies on zero-dependency core', () => {
+  const existing = new Set([
+    '/pkg/README.md',
+    '/pkg/LICENSE',
+    '/pkg/dist/index.cjs',
+    '/pkg/dist/index.mjs',
+    '/pkg/dist/index.d.ts',
+    '/pkg/dist/index.d.cts',
+  ]);
+  const problems = validatePackageManifestEntry({
+    dirName: 'core',
+    pkgDir: '/pkg',
+    pkg: {
+      name: '@leviro/toolkit-core',
+      license: 'MIT',
+      sideEffects: false,
+      main: './dist/index.cjs',
+      module: './dist/index.mjs',
+      types: './dist/index.d.ts',
+      exports: {
+        '.': {
+          import: { types: './dist/index.d.ts', default: './dist/index.mjs' },
+          require: { types: './dist/index.d.cts', default: './dist/index.cjs' },
+        },
+        './package.json': './package.json',
+      },
+      files: ['dist', 'LICENSE', 'README.md'],
+      dependencies: { 'left-pad': '^1.0.0' },
+    },
+    rootLicense: 'MIT',
+    fileExists: (path) => existing.has(path),
+    readText: () => 'MIT',
+  });
+  assert.ok(problems.some((p) => p.includes('zero-dependency core must not declare dependencies')));
 });

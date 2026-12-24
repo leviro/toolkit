@@ -6,6 +6,8 @@ import {
   isFfmpegEngineTest,
   isSharpEngineTest,
   parseVitestJson,
+  validatePackageTestScripts,
+  validateSummaryCoverage,
 } from './test-report.mjs';
 
 const sampleJson = {
@@ -20,8 +22,19 @@ const sampleJson = {
     {
       name: '/repo/packages/image/test/node-sharp.spec.ts',
       assertionResults: [
-        { title: 'fake engine unit', status: 'passed' },
-        { title: 'node-sharp — real engine decodes', status: 'pending' },
+        {
+          title: 'fake engine unit',
+          fullName: 'node-sharp — injected fake engine fake engine unit',
+          ancestorTitles: ['node-sharp — injected fake engine'],
+          status: 'passed',
+        },
+        {
+          title: 'decodes a real PNG: metadata, transparency and a WebP re-encode',
+          fullName:
+            'node-sharp — real engine (when sharp is installed) decodes a real PNG: metadata, transparency and a WebP re-encode',
+          ancestorTitles: ['node-sharp — real engine (when sharp is installed)'],
+          status: 'pending',
+        },
       ],
     },
   ],
@@ -53,6 +66,26 @@ test('skip policy fails closed on skipped real-engine tests when required', () =
   const requireSharp = evaluateSkipPolicy([summary], { REQUIRE_REAL_SHARP: '1' });
   assert.equal(requireSharp.length, 1);
   assert.match(requireSharp[0], /real-Sharp/);
+});
+
+test('report coverage fails closed on publishable packages without test scripts or zero-test summaries', () => {
+  assert.deepEqual(
+    validatePackageTestScripts([
+      { name: '@leviro/toolkit-core', test: 'vitest run' },
+      { name: '@leviro/toolkit-image', test: null },
+    ]),
+    ['@leviro/toolkit-image: publishable package has no test script'],
+  );
+  const packages = [
+    { name: '@leviro/toolkit-core', test: 'vitest run' },
+    { name: '@leviro/toolkit-image', test: 'vitest run' },
+  ];
+  const zeroSummary = parseVitestJson({ testResults: [] }, '@leviro/toolkit-core');
+  assert.equal(zeroSummary.total, 0);
+  assert.deepEqual(validateSummaryCoverage(packages, [zeroSummary]), [
+    '@leviro/toolkit-core: Vitest reported zero tests',
+    '@leviro/toolkit-image: missing Vitest summary',
+  ]);
 });
 
 test('formatReport includes totals, skips, and coverage labels', () => {

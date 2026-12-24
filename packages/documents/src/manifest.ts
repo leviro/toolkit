@@ -18,8 +18,13 @@ const LIMITS_SCHEMA = {
     maxCells: { type: 'integer', minimum: 1 },
     maxOutputCells: { type: 'integer', minimum: 1 },
     maxOutputBytes: { type: 'integer', minimum: 1 },
+    maxCellChars: { type: 'integer', minimum: 1 },
+    maxSharedStrings: { type: 'integer', minimum: 1 },
+    maxSharedStringChars: { type: 'integer', minimum: 1 },
+    maxUncompressedBytes: { type: 'integer', minimum: 1 },
     maxTextChars: { type: 'integer', minimum: 1 },
     maxTextBlocks: { type: 'integer', minimum: 1 },
+    maxOutputPages: { type: 'integer', minimum: 1 },
   },
 };
 
@@ -121,8 +126,15 @@ export const manifest: ToolDescriptor[] = [
         fonts: {
           type: 'object',
           properties: {
-            regular: { type: 'string', description: 'TTF font bytes (Uint8Array)' },
-            bold: { type: 'string', description: 'Optional bold TTF font bytes (Uint8Array)' },
+            regular: {
+              type: 'object',
+              description: 'TTF font bytes: Uint8Array, ArrayBuffer, ArrayBufferView, or Blob',
+            },
+            bold: {
+              type: 'object',
+              description:
+                'Optional bold TTF font bytes: Uint8Array, ArrayBuffer, ArrayBufferView, or Blob',
+            },
           },
         },
         pageSize: { type: 'string', enum: ['a4', 'letter'], default: 'a4' },
