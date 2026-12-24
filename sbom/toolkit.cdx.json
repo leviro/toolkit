@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T23:17:42.669Z",
+    "timestamp": "2026-12-24T21:02:11.405Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "0671d29dc4a65f43f96cc684e443b7d6b2b6ccedf193803b02fd7cd8fa88c777"
+        "value": "14bb603ddbafbc250303f3a93aa808c7d22173c5358e196cc2c4b1938ed33afa"
       },
       {
         "name": "leviro:workspace",
@@ -4863,7 +4863,7 @@
       "properties": [
         {
           "name": "leviro:classification",
-          "value": "runtime"
+          "value": "development"
         },
         {
           "name": "leviro:direct",

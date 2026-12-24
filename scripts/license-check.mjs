@@ -9,12 +9,17 @@
  *
  *     { "MIT": [ { "name": "...", "license": "MIT", "versions": [...] } ], ... }
  *
- * The previous version of this gate iterated those entries as if they were
- * packages, read `.licenses`/`.license` off an array (always undefined), and
- * silently audited zero packages — "PASS (6 production packages audited)" was
- * counting the six license IDs in the output. `evaluateLicenses` is exported
- * so `license-check.test.mjs` can drive it with fixture shapes; the CLI runs
- * only when the file is executed directly.
+ * `evaluateLicenses` is exported so `license-check.test.mjs` can drive it with
+ * fixture shapes; the CLI runs only when the file is executed directly.
+ *
+ * Coverage verifies BOTH:
+ *   1. Direct dependencies of every workspace importer (`importers:` in
+ *      `pnpm-lock.yaml`), skipping `link:`/`workspace:` internal links.
+ *   2. The full resolved transitive dependency graph (`packages:` and
+ *      `snapshots:` in `pnpm-lock.yaml`), skipping ONLY optional
+ *      platform-specific packages whose `os`/`cpu`/`libc` constraints do not
+ *      match the current host (which pnpm does not install or emit in
+ *      `pnpm licenses list --json`).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -32,10 +37,10 @@ const ALLOWED = new Set([
   '0BSD',
   'Unlicense',
   'CC0-1.0',
-  // Audited dual-licence elections (see QUALITY-SECURITY ledger in the plan):
-  '(MIT OR GPL-3.0-or-later)', // jszip → MIT elected
-  '(MPL-2.0 OR Apache-2.0)', // dompurify → Apache-2.0 elected
-  'MIT OR Apache-2.0', // biome → Apache-2.0 elected (dev tooling)
+  // Audited dual-licence elections (docs/LICENSE-POLICY.md §1):
+  '(MIT OR GPL-3.0-or-later)', // jszip -> MIT elected
+  '(MPL-2.0 OR Apache-2.0)', // dompurify -> Apache-2.0 elected
+  'MIT OR Apache-2.0', // biome -> Apache-2.0 elected (dev tooling)
   'MPL-2.0',
   // pako 1.0.11 declares "(MIT AND Zlib)" and BOTH license texts are
   // reproduced in the shipped notices (packages/pdf/THIRD_PARTY_NOTICES.md:
@@ -50,12 +55,12 @@ const ALLOWED = new Set([
   // ships the full BSD-2-Clause (Mozilla) AND MIT (Google) texts, so the AND
   // obligations travel with the package itself. Dev-only transitive
   // dependency of the optional `turndown` peer (its Node DOM fallback);
-  // never bundled into any published Leviro artifact.
-  '(BSD-2-Clause AND MIT)', // @mixmark-io/domino → turndown (dev/test)
+  // never bundled into any published artifact.
+  '(BSD-2-Clause AND MIT)', // @mixmark-io/domino -> turndown (dev/test)
   // PSF-2.0: BSD-3-class permissive. Admitted 2026-12-23 for argparse
   // (transitive of js-yaml, unavoidable). Compliance obligations
   // (docs/LICENSE-POLICY.md §3.2): full license text + PSF copyright notice
-  // reproduced in THIRD_PARTY_NOTICES.md, no PSF marks used in Leviro
+  // reproduced in THIRD_PARTY_NOTICES.md, no PSF marks used in endorsement
   // materials, package bundled unmodified. 'Python-2.0' is the legacy SPDX
   // alias some argparse versions declare in package.json (same license).
   'PSF-2.0',
@@ -77,24 +82,90 @@ const BANNED = [
   /^UNLICENSED/,
 ];
 
+/** Strip pnpm peer suffixes: `1.0.0(foo@2.0.0)` -> `1.0.0`. */
+function baseVersion(value) {
+  const idx = value.indexOf('(');
+  return (idx === -1 ? value : value.slice(0, idx)).trim();
+}
+
+/** Parse a lockfile `packages:` or `snapshots:` key into `{ name, version }`. */
+function parsePackageKey(rawKey) {
+  let key = rawKey.trim().replace(/:$/, '');
+  if ((key.startsWith("'") && key.endsWith("'")) || (key.startsWith('"') && key.endsWith('"'))) {
+    key = key.slice(1, -1);
+  }
+  const stripped = baseVersion(key);
+  const at = stripped.lastIndexOf('@');
+  if (at <= 0) return null;
+  return { name: stripped.slice(0, at), version: stripped.slice(at + 1) };
+}
+
+function unquote(value) {
+  return value.trim().replace(/^['"]|['"]$/g, '');
+}
+
+function detectHostLibc(platform) {
+  if (platform !== 'linux') return null;
+  try {
+    const header = process.report?.getReport?.()?.header;
+    return header?.glibcVersionRuntime ? 'glibc' : 'musl';
+  } catch {
+    return 'glibc';
+  }
+}
+
+function matchesConstraint(list, hostValue) {
+  if (!list || list.length === 0) return true;
+  if (hostValue == null) return false;
+  const negated = list.filter((item) => item.startsWith('!')).map((item) => item.slice(1));
+  const positive = list.filter((item) => !item.startsWith('!'));
+  if (negated.includes(hostValue)) return false;
+  if (positive.length > 0) return positive.includes(hostValue);
+  return true;
+}
+
+/**
+ * Return true iff a resolved lockfile package is an optional platform-specific
+ * package whose `os`/`cpu`/`libc` constraints do NOT match the current host.
+ *
+ * Non-optional packages (even with platform tags) and optional packages without
+ * platform constraints (e.g. `@colors/colors`, `@napi-rs/canvas`) return false
+ * so they remain mandatory in the license audit.
+ */
+export function isNonMatchingOptionalPlatformPackage(pkgMeta, snapshotMeta, host) {
+  if (snapshotMeta?.optionalOnly !== true) return false;
+  const hasPlatformTag =
+    (pkgMeta.os && pkgMeta.os.length > 0) ||
+    (pkgMeta.cpu && pkgMeta.cpu.length > 0) ||
+    (pkgMeta.libc && pkgMeta.libc.length > 0);
+  if (!hasPlatformTag) return false;
+
+  const platform = host?.platform ?? process.platform;
+  const arch = host?.arch ?? process.arch;
+  const libc = host?.libc !== undefined ? host.libc : detectHostLibc(platform);
+
+  if (!matchesConstraint(pkgMeta.os, platform)) return true;
+  if (!matchesConstraint(pkgMeta.cpu, arch)) return true;
+  if (pkgMeta.libc && pkgMeta.libc.length > 0) {
+    if (platform !== 'linux') return true;
+    if (!matchesConstraint(pkgMeta.libc, libc)) return true;
+  }
+  return false;
+}
+
 /**
  * Evaluate a `pnpm licenses list --json` payload.
  *
  * FAILS CLOSED: an empty, missing, or malformed payload is a problem, not a
- * pass. The gate's whole job is auditing dependencies; a payload that yields
- * zero packages means the audit never happened (pnpm changed its output shape,
- * the command errored into stdout, a filter ate everything) and a
- * "PASS (0 packages audited)" is exactly the silent no-op this gate exists to
- * prevent.
+ * pass. Records EVERY version in `pkg.versions` so multi-version packages
+ * cannot hide an unapproved version behind `versions[0]`.
  *
  * @param data the parsed JSON: `{ [licenseId]: Array<{ name, license?, versions?, ... }> }`
- * @returns `{ problems, packageCount, names }` — one problem string per
- *   violation; `names` is the set of audited package names for the coverage
- *   check in `checkCoverage`.
+ * @returns `{ problems, packageCount, names, keys }`
  */
 export function evaluateLicenses(data) {
   const problems = [];
-  /** @type {Map<string, string[]>} package key → license ids */
+  /** @type {Map<string, string[]>} package@version -> license ids */
   const seen = new Map();
 
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
@@ -103,7 +174,7 @@ export function evaluateLicenses(data) {
         data === null ? 'null' : Array.isArray(data) ? 'an array' : typeof data
       }`,
     );
-    return { problems, packageCount: 0, names: new Set() };
+    return { problems, packageCount: 0, names: new Set(), keys: new Set() };
   }
 
   for (const [licKey, pkgs] of Object.entries(data)) {
@@ -111,9 +182,10 @@ export function evaluateLicenses(data) {
     for (const pkg of pkgs) {
       if (typeof pkg !== 'object' || pkg === null) continue;
       const name = typeof pkg.name === 'string' ? pkg.name : '(unnamed)';
-      const version =
-        Array.isArray(pkg.versions) && pkg.versions[0] ? String(pkg.versions[0]) : '?';
-      const key = `${name}@${version}`;
+      const versions =
+        Array.isArray(pkg.versions) && pkg.versions.length > 0
+          ? pkg.versions.map((v) => String(v))
+          : ['?'];
 
       const raw = pkg.license ?? pkg.licenses;
       const list = raw === undefined || raw === null ? [] : Array.isArray(raw) ? raw : [raw];
@@ -121,11 +193,14 @@ export function evaluateLicenses(data) {
         .map((x) => (typeof x === 'string' ? x : x?.id))
         .filter((x) => typeof x === 'string' && x.length > 0);
 
-      const existing = seen.get(key);
-      if (existing) {
-        for (const id of ids) if (!existing.includes(id)) existing.push(id);
-      } else {
-        seen.set(key, ids);
+      for (const version of versions) {
+        const key = `${name}@${version}`;
+        const existing = seen.get(key);
+        if (existing) {
+          for (const id of ids) if (!existing.includes(id)) existing.push(id);
+        } else {
+          seen.set(key, [...ids]);
+        }
       }
       void licKey; // the grouping key is the license; the per-package field is authoritative
     }
@@ -151,35 +226,28 @@ export function evaluateLicenses(data) {
     }
   }
 
+  const keys = new Set(seen.keys());
   const names = new Set();
-  for (const key of seen.keys()) names.add(key.slice(0, key.lastIndexOf('@')));
-  return { problems, packageCount: seen.size, names };
+  for (const key of keys) names.add(key.slice(0, key.lastIndexOf('@')));
+  return { problems, packageCount: seen.size, names, keys };
 }
 
 /**
  * Extract each workspace importer's DIRECT dependencies from pnpm-lock.yaml.
  *
- * `pnpm licenses list --json` covers the whole dependency graph, but "the gate
- * ran" is not "the gate covered this package": if a workspace package's
- * dependencies silently vanished from the audit (a broken importer entry, a
- * filter, a pnpm behaviour change), the license check would pass while that
- * package went unexamined. The lockfile is the authority on what each importer
- * declares, so every direct dependency name must appear in the audited set.
- *
  * Workspace-internal (`workspace:` / `link:`) dependencies are reported with
- * their version so the coverage check can skip them: they are not registry
+ * their raw version so the coverage check can skip them: they are not registry
  * packages and never appear in the licenses output.
  *
- * @returns Map of importer path (e.g. `.`, `packages/core`) →
- *   `Array<{ name, version }>`.
+ * @returns Map of importer path (e.g. `.`, `packages/core`) ->
+ *   `Array<{ name, version, kind? }>`.
  */
 export function extractWorkspaceDependencies(lockText) {
-  /** @type {Map<string, Array<{ name: string, version: string }>>} */
+  /** @type {Map<string, Array<{ name: string, version: string, kind: string }>>} */
   const importers = new Map();
   let inImporters = false;
   let current = null;
-  let inDeps = false;
-  /** Name of the dep whose version line we're waiting for. */
+  let depKind = null;
   let pendingName = null;
 
   for (const line of lockText.split('\n')) {
@@ -188,10 +256,9 @@ export function extractWorkspaceDependencies(lockText) {
       continue;
     }
     if (inImporters && /^\S/.test(line)) {
-      // Next top-level section: importers are done.
       inImporters = false;
       current = null;
-      inDeps = false;
+      depKind = null;
       pendingName = null;
       continue;
     }
@@ -199,28 +266,29 @@ export function extractWorkspaceDependencies(lockText) {
 
     const importer = /^ {2}(\S.*):$/.exec(line);
     if (importer) {
-      current = importer[1].replace(/^['"]|['"]$/g, '');
+      current = unquote(importer[1]);
       importers.set(current, []);
-      inDeps = false;
+      depKind = null;
       pendingName = null;
       continue;
     }
     if (!current) continue;
-    if (/^ {4}(dependencies|devDependencies|optionalDependencies):$/.test(line)) {
-      inDeps = true;
+    const kindMatch = /^ {4}(dependencies|devDependencies|optionalDependencies):$/.exec(line);
+    if (kindMatch) {
+      depKind = kindMatch[1];
       continue;
     }
     if (/^ {4}\S/.test(line)) {
-      inDeps = false;
+      depKind = null;
       pendingName = null;
       continue;
-    } // any other 4-space key ends the section
-    if (!inDeps) continue;
+    }
+    if (!depKind) continue;
 
     const dep = /^ {6}(\S.*):$/.exec(line);
     if (dep) {
-      pendingName = dep[1].replace(/^['"]|['"]$/g, '');
-      importers.get(current).push({ name: pendingName, version: '' });
+      pendingName = unquote(dep[1]);
+      importers.get(current).push({ name: pendingName, version: '', kind: depKind });
       continue;
     }
     const version = /^ {8}version: (.+)$/.exec(line);
@@ -233,27 +301,231 @@ export function extractWorkspaceDependencies(lockText) {
 }
 
 /**
- * Verify every workspace importer's direct dependencies appear in the audit.
- * Name-level, not version-level: the licenses output keys packages by
- * `name@versions[0]`, and a dependency resolved to a different version than
- * the lockfile's first entry would false-positive on an exact match.
- * Workspace-internal links are skipped — they are not registry packages.
+ * Parse `importers:`, `packages:`, and `snapshots:` from `pnpm-lock.yaml`
+ * into the resolved dependency graph so transitive coverage can be verified.
  */
-export function checkCoverage(lockText, auditedNames) {
-  const problems = [];
+export function extractLockfileGraph(lockText) {
   const importers = extractWorkspaceDependencies(lockText);
+  /** @type {Map<string, { key: string, name: string, version: string, os?: string[], cpu?: string[], libc?: string[] }>} */
+  const packages = new Map();
+  /** @type {Map<string, { key: string, name: string, version: string, optionalOnly: boolean, deps: Array<{ name: string, version: string, optional: boolean }> }>} */
+  const snapshots = new Map();
+
+  let section = null;
+  let currentPkgKey = null;
+  let currentSnapKey = null;
+  let currentSnapOptional = false;
+  let snapDepKind = null;
+
+  const finalizeSnapEntry = () => {
+    if (!currentSnapKey) return;
+    const entry = snapshots.get(currentSnapKey);
+    if (entry && !currentSnapOptional) {
+      entry.optionalOnly = false;
+    }
+    currentSnapKey = null;
+    currentSnapOptional = false;
+    snapDepKind = null;
+  };
+
+  for (const line of lockText.split('\n')) {
+    if (/^packages:/.test(line)) {
+      finalizeSnapEntry();
+      section = 'packages';
+      currentPkgKey = null;
+      continue;
+    }
+    if (/^snapshots:/.test(line)) {
+      finalizeSnapEntry();
+      section = 'snapshots';
+      currentPkgKey = null;
+      continue;
+    }
+    if (/^\S/.test(line)) {
+      finalizeSnapEntry();
+      section = null;
+      currentPkgKey = null;
+      continue;
+    }
+
+    if (section === 'packages') {
+      const header = /^ {2}(\S.*):$/.exec(line);
+      if (header) {
+        const parsed = parsePackageKey(header[1]);
+        if (parsed) {
+          currentPkgKey = `${parsed.name}@${parsed.version}`;
+          if (!packages.has(currentPkgKey)) {
+            packages.set(currentPkgKey, {
+              key: currentPkgKey,
+              name: parsed.name,
+              version: parsed.version,
+            });
+          }
+        } else {
+          currentPkgKey = null;
+        }
+        continue;
+      }
+      if (!currentPkgKey) continue;
+      const platformMatch = /^ {4}(os|cpu|libc): \[(.+)\]$/.exec(line);
+      if (platformMatch) {
+        packages.get(currentPkgKey)[platformMatch[1]] = platformMatch[2]
+          .split(',')
+          .map((s) => unquote(s))
+          .filter(Boolean);
+      }
+    } else if (section === 'snapshots') {
+      const header = /^ {2}(\S.*):(?:\s*\{\})?$/.exec(line);
+      if (header) {
+        finalizeSnapEntry();
+        const parsed = parsePackageKey(header[1]);
+        if (parsed) {
+          currentSnapKey = `${parsed.name}@${parsed.version}`;
+          if (!snapshots.has(currentSnapKey)) {
+            snapshots.set(currentSnapKey, {
+              key: currentSnapKey,
+              name: parsed.name,
+              version: parsed.version,
+              optionalOnly: true,
+              deps: [],
+            });
+          }
+          currentSnapOptional = false;
+          snapDepKind = null;
+        }
+        continue;
+      }
+      if (!currentSnapKey) continue;
+      if (/^ {4}optional: true$/.test(line)) {
+        currentSnapOptional = true;
+        continue;
+      }
+      const kindMatch = /^ {4}(dependencies|optionalDependencies):$/.exec(line);
+      if (kindMatch) {
+        snapDepKind = kindMatch[1];
+        continue;
+      }
+      if (/^ {4}\S/.test(line)) {
+        snapDepKind = null;
+        continue;
+      }
+      if (snapDepKind) {
+        const dep = /^ {6}(\S.*?): (.+)$/.exec(line);
+        if (dep) {
+          const depName = unquote(dep[1]);
+          const depVersion = baseVersion(unquote(dep[2]));
+          snapshots.get(currentSnapKey).deps.push({
+            name: depName,
+            version: depVersion,
+            optional: snapDepKind === 'optionalDependencies',
+          });
+        }
+      }
+    }
+  }
+  finalizeSnapEntry();
+
+  return { importers, packages, snapshots };
+}
+
+/**
+ * Verify every workspace importer's direct dependencies AND the full resolved
+ * transitive lockfile graph appear in the license audit.
+ *
+ * Accepts either a `Set<string>` (package names or `name@version` keys) or
+ * `{ names: Set<string>, keys?: Set<string> }` from `evaluateLicenses`.
+ *
+ * Legitimate exceptions (fail-closed):
+ *   - `link:` / `workspace:` dependencies (internal workspace packages, not
+ *     registry packages).
+ *   - `optional: true` packages in `snapshots:` carrying `os`/`cpu`/`libc`
+ *     constraints in `packages:` that do not match the current host platform.
+ */
+export function checkCoverage(lockText, audited, host) {
+  const problems = [];
+  const { importers, packages, snapshots } = extractLockfileGraph(lockText);
   if (importers.size === 0) {
     problems.push('pnpm-lock.yaml has no importers — cannot verify coverage (fail-closed)');
     return problems;
   }
+
+  let auditedNames;
+  let auditedKeys = null;
+  if (audited instanceof Set) {
+    auditedNames = audited;
+  } else {
+    auditedNames = audited?.names ?? new Set();
+    auditedKeys = audited?.keys ?? null;
+  }
+
+  const isAudited = (name, version) => {
+    if (auditedKeys && version) return auditedKeys.has(`${name}@${version}`);
+    return auditedNames.has(name);
+  };
+
+  let registryDirectCount = 0;
+  const directKeys = new Set();
+
   for (const [importer, deps] of importers) {
-    for (const { name, version } of deps) {
+    for (const { name, version, kind } of deps) {
       if (version.startsWith('link:') || version.startsWith('workspace:')) continue;
-      if (!auditedNames.has(name)) {
-        problems.push(`${importer}: dependency ${name} missing from the license audit`);
+      registryDirectCount++;
+      const cleanVersion = baseVersion(version);
+      const key = `${name}@${cleanVersion}`;
+      directKeys.add(key);
+
+      const pkgMeta = packages.get(key);
+      const snapMeta = snapshots.get(key);
+      if (
+        kind === 'optionalDependencies' &&
+        pkgMeta &&
+        isNonMatchingOptionalPlatformPackage(pkgMeta, snapMeta, host)
+      ) {
+        continue;
+      }
+      if (!isAudited(name, cleanVersion)) {
+        problems.push(
+          `${importer}: ${kind === 'devDependencies' ? 'dev ' : ''}dependency ${
+            auditedKeys && cleanVersion ? key : name
+          } missing from the license audit`,
+        );
       }
     }
   }
+
+  if (registryDirectCount > 0 && packages.size === 0) {
+    problems.push(
+      'pnpm-lock.yaml has no packages section — cannot verify transitive coverage (fail-closed)',
+    );
+    return problems;
+  }
+
+  // Verify every resolved package in `packages:` (the full transitive closure)
+  // is audited unless it is an uninstalled non-matching optional platform pkg.
+  for (const [key, pkgMeta] of packages) {
+    if (directKeys.has(key)) continue; // already reported at importer level if missing
+    const snapMeta = snapshots.get(key);
+    if (isNonMatchingOptionalPlatformPackage(pkgMeta, snapMeta, host)) continue;
+    if (!isAudited(pkgMeta.name, pkgMeta.version)) {
+      problems.push(
+        `transitive package ${auditedKeys ? key : pkgMeta.name} missing from the license audit`,
+      );
+    }
+  }
+
+  // Fail-closed check: any edge in `snapshots:` pointing to a package missing
+  // from `packages:` itself signals a broken/truncated lockfile.
+  for (const [snapKey, snap] of snapshots) {
+    for (const edge of snap.deps) {
+      const edgeKey = `${edge.name}@${edge.version}`;
+      if (!packages.has(edgeKey)) {
+        problems.push(
+          `lockfile integrity gap: ${snapKey} depends on ${edgeKey} missing from packages`,
+        );
+      }
+    }
+  }
+
   return problems;
 }
 
@@ -277,11 +549,10 @@ function main() {
     process.exit(1);
   }
   const data = JSON.parse(out.slice(start));
-  const { problems, packageCount, names } = evaluateLicenses(data);
+  const { problems, packageCount, names, keys } = evaluateLicenses(data);
 
-  // Coverage: every workspace importer's direct dependencies must have been
-  // audited. The lockfile is read fail-closed too — an unreadable lockfile
-  // means coverage cannot be proven.
+  // Coverage: every workspace importer's direct dependencies AND the resolved
+  // transitive lockfile graph must have been audited.
   let lockText;
   try {
     lockText = readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8');
@@ -289,7 +560,7 @@ function main() {
     problems.push('pnpm-lock.yaml unreadable — cannot verify coverage (fail-closed)');
   }
   if (lockText !== undefined) {
-    problems.push(...checkCoverage(lockText, names));
+    problems.push(...checkCoverage(lockText, { names, keys }));
   }
 
   if (problems.length > 0) {
@@ -299,7 +570,7 @@ function main() {
   }
   console.log(
     `license gate: PASS (${packageCount} packages audited, ` +
-      `coverage verified for ${lockText === undefined ? 0 : extractWorkspaceDependencies(lockText).size} workspace importers)`,
+      `direct + transitive coverage verified for ${lockText === undefined ? 0 : extractWorkspaceDependencies(lockText).size} workspace importers)`,
   );
 }
 

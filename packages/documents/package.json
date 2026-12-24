@@ -93,19 +93,19 @@
   },
   "size-limit": [
     {
-      "name": "root entry (gzip, fflate+pdf-lib+fontkit inlined)",
+      "name": "root entry (gzip, with fflate+pdf-lib+fontkit deps)",
       "path": "dist/index.mjs",
       "gzip": true,
       "limit": "535 kB"
     },
     {
-      "name": "xlsx subpath (gzip, fflate closure inlined)",
+      "name": "xlsx subpath (gzip, with fflate dep)",
       "path": "dist/xlsx.mjs",
       "gzip": true,
       "limit": "20 kB"
     },
     {
-      "name": "pdf-text subpath (gzip, pdf-lib+fontkit closure inlined)",
+      "name": "pdf-text subpath (gzip, with pdf-lib+fontkit deps)",
       "path": "dist/pdf-text.mjs",
       "gzip": true,
       "limit": "520 kB"
