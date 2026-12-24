@@ -42,7 +42,13 @@ import {
   validateDimension,
 } from '@leviro/toolkit-image';
 import type { SharpEngineLoader } from '@leviro/toolkit-image/node-sharp';
-import { enforceBytes, type PdfLimits, resolveLimits, resolvePositiveSafeInt } from './limits.js';
+import {
+  assertOptionsObject,
+  enforceBytes,
+  type PdfLimits,
+  resolveLimits,
+  resolvePositiveSafeInt,
+} from './limits.js';
 
 export type PdfEmbeddableFormat = 'jpeg' | 'png';
 
@@ -661,6 +667,8 @@ export async function rasterWithinBudget(
   budget: RasterBudget & RasterWithinBudgetOptions = {},
   options: RasterWithinBudgetOptions = {},
 ): Promise<RasterBudgetResult> {
+  assertOptionsObject(budget, false, 'budget must be an object.');
+  assertOptionsObject(options);
   const mergedOptions: RasterWithinBudgetOptions = { ...budget, ...options };
   const limits = resolveLimits(mergedOptions.limits);
   const resolvedBudget = validateBudgetFields(budget, limits.maxPixels);
@@ -765,6 +773,7 @@ export async function rasterWithinBudget(
       try {
         rawResult = await mergedOptions.engine(bytes, request);
       } catch (error) {
+        throwIfAbortedWithContext(ctx.signal);
         if (error instanceof ToolkitError) throw error;
         throw new ToolkitError(
           'PROCESSING_FAILED',

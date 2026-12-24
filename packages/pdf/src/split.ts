@@ -26,7 +26,7 @@ import {
   resolveLimits,
   savePdf,
 } from './internal.js';
-import type { PdfLimits } from './limits.js';
+import { assertOptionsObject, type PdfLimits } from './limits.js';
 import { parsePageRanges } from './ranges.js';
 
 interface SplitBaseOptions {
@@ -60,12 +60,14 @@ export async function splitPdf(
   input: Uint8Array | ArrayBuffer | ArrayBufferView | Blob,
   options: SplitRangesOptions | SplitChunksOptions,
 ): Promise<Uint8Array | Uint8Array[]> {
+  assertOptionsObject(options, true, 'splitPdf requires options with either ranges or chunkPages.');
   const limits = resolveLimits(options.limits);
   const ctx = createAbortContext({ signal: options.signal, timeoutMs: options.timeoutMs });
   try {
     throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'validate' });
-    const bytes = await normalizeInput(input, limits);
+    const bytes = await normalizeInput(input, limits, ctx.signal);
+    throwIfAbortedWithContext(ctx.signal);
     const { doc } = await loadPdf(bytes, limits);
     throwIfAbortedWithContext(ctx.signal);
     const pageCount = doc.getPageCount();
@@ -137,6 +139,7 @@ export async function splitPdf(
     const out = await PDFDocument.create();
     const pages = await out.copyPages(doc, indices);
     for (const page of pages) out.addPage(page);
+    throwIfAbortedWithContext(ctx.signal);
     const bytesOut = await savePdf(out, limits, 'Split PDF');
     // Cancellation after the atomic save, before the result is handed on.
     throwIfAbortedWithContext(ctx.signal);

@@ -27,6 +27,7 @@
  *   the empty result and lets the caller decide).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from './limits.js';
 
 export interface PageRangeOptions {
   /** Total number of pages in the document the spec applies to. */
@@ -73,6 +74,7 @@ export function parsePageRanges(spec: string, options: PageRangeOptions): number
   if (typeof spec !== 'string') {
     throw new ToolkitError('INVALID_INPUT', `spec must be a string, got ${typeof spec}.`);
   }
+  assertOptionsObject(options, true, 'options must be an object with pageCount.');
   const { pageCount } = options;
   validatePageCount(pageCount);
   validateMaxIndices(options.maxIndices);

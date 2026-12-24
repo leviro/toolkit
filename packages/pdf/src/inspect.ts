@@ -33,7 +33,7 @@ import {
   resolveLimits,
   sniffVersion,
 } from './internal.js';
-import type { PdfLimits } from './limits.js';
+import { assertOptionsObject, type PdfLimits } from './limits.js';
 
 export interface PdfPageInfo {
   /** 0-based. */
@@ -83,11 +83,12 @@ export async function inspectPdf(
   input: Uint8Array | ArrayBuffer | ArrayBufferView | Blob,
   options: InspectPdfOptions = {},
 ): Promise<PdfInspection> {
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   const ctx = createAbortContext({ signal: options.signal, timeoutMs: options.timeoutMs });
   try {
     throwIfAbortedWithContext(ctx.signal);
-    const bytes = await normalizeInput(input, limits);
+    const bytes = await normalizeInput(input, limits, ctx.signal);
     throwIfAbortedWithContext(ctx.signal);
     enforceBytes(bytes.byteLength, limits.maxTotalBytes, 'PDF', 'input');
 
@@ -145,6 +146,7 @@ export async function inspectPdf(
     put('creationDate', doc.getCreationDate());
     put('modificationDate', doc.getModificationDate());
 
+    throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'complete', ratio: 1, completed: 1, total: 1 });
     return {
       byteSize: bytes.byteLength,

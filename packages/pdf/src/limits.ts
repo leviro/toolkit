@@ -84,6 +84,18 @@ export function resolvePositiveSafeInt(
   return value;
 }
 
+/** Validate an options/config object argument, failing closed with INVALID_INPUT. */
+export function assertOptionsObject(
+  value: unknown,
+  required = false,
+  message = 'options must be an object.',
+): void {
+  if (value === undefined && !required) return;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ToolkitError('INVALID_INPUT', message);
+  }
+}
+
 /**
  * Validate a partial limit set into a complete one. Fail-closed on junk:
  * every limit must be a POSITIVE SAFE INTEGER — fractional, unsafe

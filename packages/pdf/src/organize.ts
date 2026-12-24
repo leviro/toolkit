@@ -18,7 +18,7 @@ import {
 } from '@leviro/toolkit-core';
 import { degrees, PDFDocument } from 'pdf-lib';
 import { loadPdf, normalizeInput, resolveLimits, savePdf } from './internal.js';
-import type { PdfLimits } from './limits.js';
+import { assertOptionsObject, type PdfLimits } from './limits.js';
 
 export interface OrganizePlan {
   /**
@@ -47,25 +47,27 @@ export async function organizePdf(
   plan: OrganizePlan,
   options: OrganizePdfOptions = {},
 ): Promise<Uint8Array> {
-  if (!plan || !Array.isArray(plan.order) || plan.order.length === 0) {
+  if (!plan || typeof plan !== 'object' || !Array.isArray(plan.order) || plan.order.length === 0) {
     throw new ToolkitError(
       'INVALID_INPUT',
       'organizePdf needs a plan with a non-empty `order` array of 0-based page indices.',
     );
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   enforceOrderBudget(plan.order.length, limits);
   const ctx = createAbortContext({ signal: options.signal, timeoutMs: options.timeoutMs });
   try {
     throwIfAbortedWithContext(ctx.signal);
     reportProgress(options.onProgress, { phase: 'validate' });
-    const bytes = await normalizeInput(input, limits);
+    const bytes = await normalizeInput(input, limits, ctx.signal);
+    throwIfAbortedWithContext(ctx.signal);
     const { doc } = await loadPdf(bytes, limits);
     throwIfAbortedWithContext(ctx.signal);
     const pageCount = doc.getPageCount();
 
     for (const index of plan.order) {
-      if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+      if (!Number.isSafeInteger(index) || index < 0 || index >= pageCount) {
         throw new ToolkitError(
           'INVALID_INPUT',
           `Page index ${String(index)} in the organize plan is outside 0..${pageCount - 1}.`,
@@ -73,11 +75,14 @@ export async function organizePdf(
         );
       }
     }
-    if (plan.rotations) {
+    if (plan.rotations !== undefined) {
+      if (typeof plan.rotations !== 'object' || plan.rotations === null) {
+        throw new ToolkitError('INVALID_INPUT', 'plan.rotations must be an object.');
+      }
       for (const key of Object.keys(plan.rotations)) {
-        const index = Number(key);
-        const delta = plan.rotations[index as number];
-        if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+        const index = /^(0|[1-9]\d*)$/.test(key) ? Number(key) : -1;
+        const delta = (plan.rotations as Record<string, unknown>)[key];
+        if (!Number.isSafeInteger(index) || index < 0 || index >= pageCount) {
           throw new ToolkitError(
             'INVALID_INPUT',
             `Rotation key ${key} is outside 0..${pageCount - 1}.`,

@@ -30,12 +30,19 @@ type PromiseWithResolversFn = <T>() => PromiseWithResolversResult<T>;
 /**
  * pdfjs-dist v6 uses APIs newer than the package's Node 20 floor. The legacy
  * build polyfills most of them itself, but not these two:
- * - `Promise.withResolvers()` is called unconditionally at module evaluation.
+ * - `Promise.withResolvers()` is called unconditionally at module evaluation
+ *   and inside `PDFDocumentLoadingTask`.
  * - `ArrayBuffer.prototype.transferToFixedLength()` is called by the worker
  *   while compiling fonts (`compileFontInfo`), and Node 20 (V8 11.3) lacks it.
- * Installing spec-shaped shims only when the host lacks them keeps the
- * optional subpaths working on Node 20 (both are exercised by tests; CI runs
- * the pdfjs subpaths on Node 20/22/24). No-ops elsewhere.
+ *
+ * ESM dynamic `import('pdfjs-dist/legacy/build/pdf.mjs')` evaluates in the
+ * caller's JS realm, so a scoped non-global polyfill is not possible without
+ * experimental VM loaders or replacing the peer. To minimize side effects:
+ * - Shims are NEVER installed at import time or by the root entry.
+ * - They are installed lazily on first `loadPdfjs()` call, ONLY when the host
+ *   lacks them, as non-enumerable properties, without ever overwriting native
+ *   implementations.
+ * - Failures to install (e.g. frozen globals) map to a typed `ToolkitError`.
  */
 function ensurePromiseWithResolvers(): void {
   const ctor = Promise as unknown as { withResolvers?: PromiseWithResolversFn };
@@ -70,7 +77,7 @@ function toIndex(value: unknown): number {
   if (integer < 0 || integer > Number.MAX_SAFE_INTEGER) {
     throw new RangeError('Invalid array buffer length');
   }
-  return integer;
+  return integer === 0 ? 0 : integer;
 }
 
 function ensureArrayBufferTransfer(): void {
@@ -78,14 +85,18 @@ function ensureArrayBufferTransfer(): void {
   if (typeof proto.transferToFixedLength === 'function') return;
   const byteLengthGetter = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')
     ?.get as ByteLengthGetter | undefined;
-  if (!byteLengthGetter) return;
+  const sliceMethod = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'slice')?.value as
+    | ((this: ArrayBuffer, start?: number, end?: number) => ArrayBuffer)
+    | undefined;
+  if (!byteLengthGetter || typeof sliceMethod !== 'function') return;
   Object.defineProperty(proto, 'transferToFixedLength', {
     value: function transferToFixedLength(this: ArrayBuffer, newLength?: number): ArrayBuffer {
-      // byteLength getter rejects non-ArrayBuffer receivers; slice() rejects
-      // detached buffers and copies the retained prefix.
+      // byteLength getter rejects non-ArrayBuffer receivers (including
+      // SharedArrayBuffer); ArrayBuffer.prototype.slice rejects detached
+      // buffers with TypeError and avoids Symbol.species overrides.
       const current = byteLengthGetter.call(this);
       const length = newLength === undefined ? current : toIndex(newLength);
-      const prefix = this.slice(0, Math.min(current, length));
+      const prefix = sliceMethod.call(this, 0, Math.min(current, length));
       let result = prefix;
       if (prefix.byteLength !== length) {
         result = new ArrayBuffer(length);
@@ -103,6 +114,20 @@ function ensureArrayBufferTransfer(): void {
     configurable: true,
     enumerable: false,
   });
+}
+
+function ensurePdfjsCompatibility(): void {
+  try {
+    ensurePromiseWithResolvers();
+    ensureArrayBufferTransfer();
+  } catch (error) {
+    if (error instanceof ToolkitError) throw error;
+    throw new ToolkitError(
+      'PROCESSING_FAILED',
+      `Could not install runtime compatibility shims for pdfjs-dist: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
 }
 
 export interface PdfjsTextItem {
@@ -151,14 +176,21 @@ export interface PdfjsModule {
 
 export type PdfjsSubpath = 'browser-render' | 'text-extract';
 
+let pendingPdfjsImport: Promise<unknown> | null = null;
+
 /** Load the optional peer, mapping any absence/shape failure to ENGINE_MISSING. */
 export async function loadPdfjs(subpath: PdfjsSubpath): Promise<PdfjsModule> {
-  ensurePromiseWithResolvers();
-  ensureArrayBufferTransfer();
+  ensurePdfjsCompatibility();
   let mod: unknown;
   try {
     // Literal specifier on purpose: bundlers resolve/split the optional peer.
-    mod = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    // Coalesce concurrent in-flight imports without caching rejections.
+    if (!pendingPdfjsImport) {
+      pendingPdfjsImport = import('pdfjs-dist/legacy/build/pdf.mjs').finally(() => {
+        pendingPdfjsImport = null;
+      });
+    }
+    mod = await pendingPdfjsImport;
   } catch (error) {
     throw new ToolkitError(
       'ENGINE_MISSING',
@@ -197,14 +229,22 @@ export function isNodeRuntime(): boolean {
 }
 
 /**
- * Apply an optional caller-supplied PDF.js worker URL and enforce that browser
- * runtimes have one configured. Node disables PDF.js's worker automatically.
+ * Validate and apply an optional caller-supplied PDF.js worker URL in
+ * non-Node runtimes, and enforce that browser runtimes have one configured.
+ *
+ * Node disables Web Workers in PDF.js and uses its fake-worker ESM loader
+ * against `GlobalWorkerOptions.workerSrc` (`./pdf.worker.mjs` by default), so
+ * overwriting it with a browser CDN/asset URL on Node would break ESM import.
+ * In browsers, `GlobalWorkerOptions.workerSrc` is a module-global setting in
+ * `pdfjs-dist`; callers invoke this synchronously immediately before
+ * `getDocument()` so concurrent calls do not interleave worker creation.
  */
 export function configurePdfjsWorker(
   pdfjs: PdfjsModule,
   workerSrc: unknown,
   subpath: PdfjsSubpath,
 ): void {
+  const isNode = isNodeRuntime();
   if (workerSrc !== undefined) {
     if (typeof workerSrc !== 'string' || workerSrc.trim().length === 0) {
       throw new ToolkitError(
@@ -219,10 +259,12 @@ export function configurePdfjsWorker(
         'The installed pdfjs-dist build did not expose GlobalWorkerOptions.',
       );
     }
-    pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+    if (!isNode) {
+      pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+    }
   }
   if (
-    !isNodeRuntime() &&
+    !isNode &&
     !(
       typeof pdfjs.GlobalWorkerOptions?.workerSrc === 'string' &&
       pdfjs.GlobalWorkerOptions.workerSrc.length > 0

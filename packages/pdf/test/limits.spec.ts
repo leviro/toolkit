@@ -117,4 +117,19 @@ describe('splitPdf — cumulative output budget (maxTotalOutputBytes)', () => {
       DEFAULT_PDF_LIMITS.maxOutputBytes,
     );
   });
+
+  it('rejects null options/plans and invalid rotation keys with typed INVALID_INPUT', async () => {
+    const doc = await makeOrderDoc(2);
+    const { parsePageRanges } = await import('../src/ranges.js');
+    expect(() => parsePageRanges('1', null as never)).toThrow(/options/);
+    await expect(splitPdf(doc, null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(mergePdf([doc], null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(organizePdf(doc, { order: [0] }, null as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(inspectPdf(doc, null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      organizePdf(doc, { order: [0], rotations: { '': 90 } as never }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 });

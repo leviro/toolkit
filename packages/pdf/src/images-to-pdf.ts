@@ -24,7 +24,7 @@ import { assertPixelBudget } from '@leviro/toolkit-image';
 import type { SharpEngineLoader } from '@leviro/toolkit-image/node-sharp';
 import { PDFDocument } from 'pdf-lib';
 import { enforceBytes, enforcePages, resolveLimits, savePdf } from './internal.js';
-import { type PdfLimits, resolvePositiveSafeInt } from './limits.js';
+import { assertOptionsObject, type PdfLimits, resolvePositiveSafeInt } from './limits.js';
 import {
   inspectImageHeader,
   type PdfEmbeddableFormat,
@@ -138,6 +138,7 @@ export async function imagesToPdf(
   if (!Array.isArray(inputs) || inputs.length === 0) {
     throw new ToolkitError('INVALID_INPUT', 'imagesToPdf needs at least one input image.');
   }
+  assertOptionsObject(options);
   const limits = resolveLimits(options.limits);
   if (inputs.length > limits.maxFiles) {
     throw new ToolkitError(
@@ -212,6 +213,7 @@ export async function imagesToPdf(
             limits,
           });
         } catch (error) {
+          throwIfAbortedWithContext(ctx.signal);
           if (error instanceof ToolkitError) throw error;
           throw new ToolkitError(
             'PROCESSING_FAILED',
@@ -289,6 +291,7 @@ export async function imagesToPdf(
         embedded =
           embedFormat === 'jpeg' ? await doc.embedJpg(embedBytes) : await doc.embedPng(embedBytes);
       } catch (error) {
+        throwIfAbortedWithContext(ctx.signal);
         if (error instanceof ToolkitError) throw error;
         throw new ToolkitError(
           'MALFORMED_INPUT',
