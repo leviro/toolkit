@@ -24,11 +24,17 @@ npm install turndown      # HTML → Markdown
 
 ## Limits (all functions)
 
-Every 0.2.0 function accepts `options.limits` merged over `DEFAULT_TEXT_LIMITS`
+Every function validates string inputs and options (`ToolkitError('INVALID_INPUT')`)
+and accepts `options.limits` merged over `DEFAULT_TEXT_LIMITS`
 (`maxInputChars: 5_000_000`, `maxOutputChars: 25_000_000`, `maxLines: 200_000`,
-`maxLinesPerSide: 2_000`). Limits must be positive safe integers — anything
-else throws `ToolkitError('INVALID_INPUT')`; oversized inputs throw
-`ToolkitError('LIMIT_EXCEEDED')`. Limits are never silently disabled.
+`maxLinesPerSide: 2_000`; the `0.1.0` helpers also accept `options.maxChars`).
+Limits must be positive safe integers — anything else throws
+`ToolkitError('INVALID_INPUT')`; oversized inputs and outputs throw
+`ToolkitError('LIMIT_EXCEEDED')`. Limits are never silently disabled. Pure
+transforms enforce `maxOutputChars` incrementally during amplification where
+possible; the optional peer adapters (`markdownToHtml`, `htmlToMarkdown`)
+check `maxOutputChars` before returning the string produced atomically by
+`marked`/`turndown`.
 
 ## 0.2.0 API (root entry)
 
@@ -91,10 +97,11 @@ slugify('مرحبا React', { keepArabic: true }); // 'مرحبا-react'
 ### `findReplace(text, options)` — literal only
 
 `{ find, replace = '', caseSensitive = false, all = true }` →
-`{ text, count }`. **There is no regex mode, by design** (DECISIONS.md G1-1:
-user regexes are a ReDoS vector): `find` and `replace` are literal strings and
-`$&`/`$1` are never expanded. `count` always reports every occurrence, even
-when `all: false` replaces only the first.
+`{ text, count }`. **There is no regex mode, by design** (user regexes are
+a ReDoS vector): `text`, `find`, and `replace` are all literal strings bounded
+by `maxInputChars`, `maxOutputChars` is enforced incrementally as segments are
+assembled, and `$&`/`$1` are never expanded. `count` always reports every
+occurrence, even when `all: false` replaces only the first.
 
 ### `minifySql` / `formatSql(sql, options?)`
 

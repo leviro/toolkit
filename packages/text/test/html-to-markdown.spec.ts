@@ -102,6 +102,14 @@ describe('htmlToMarkdown — with the turndown peer installed (real engine)', ()
     expect(
       await codeOf(() => htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 2 } })),
     ).toBe('LIMIT_EXCEEDED');
+    expect(await htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 3 } })).toBe('# x');
+    expect(
+      await codeOf(() => htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 2 } })),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(await codeOf(() => htmlToMarkdown('x', null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => htmlToMarkdown('<p>x</p>', { domParser: {} as never }))).toBe(
+      'INVALID_INPUT',
+    );
   });
 });
 

@@ -16,7 +16,14 @@
  *   so behaviour is identical — the Map just makes the safety structural.
  * - `maxChars` input guard (`LIMIT_EXCEEDED`).
  */
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 const DIGRAMS: ReadonlyMap<string, string> = new Map(
   Object.entries({
@@ -130,28 +137,30 @@ export interface FrancoOptions {
  */
 export function francoToArabic(text: string, options?: FrancoOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'francoToArabic');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'francoToArabic input');
-  let out = '';
+  const chunks: string[] = [];
+  let outChars = 0;
   for (let i = 0; i < text.length; ) {
     const two = text.slice(i, i + 2).toLowerCase();
     const digram = DIGRAMS.get(two);
     if (digram) {
-      out += digram;
+      outChars += digram.length;
+      enforceOutputChars(outChars, limits, 'francoToArabic output');
+      chunks.push(digram);
       i += 2;
       continue;
     }
     const one = text[i]?.toLowerCase() ?? '';
     const single = SINGLES.get(one);
-    if (single) {
-      out += single;
-      i += 1;
-      continue;
-    }
-    out += text[i];
+    const piece = single ?? (text[i] as string);
+    outChars += piece.length;
+    enforceOutputChars(outChars, limits, 'francoToArabic output');
+    chunks.push(piece);
     i += 1;
   }
-  return out;
+  return chunks.join('');
 }
 
 /**
@@ -161,10 +170,17 @@ export function francoToArabic(text: string, options?: FrancoOptions): string {
  */
 export function arabicToFranco(text: string, options?: FrancoOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'arabicToFranco');
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'arabicToFranco input');
   const noTashkeel = text.replace(TASHEEL, '');
-  let out = '';
-  for (const ch of noTashkeel) out += AR_TO_FRANCO.get(ch) ?? ch;
-  return out;
+  const chunks: string[] = [];
+  let outChars = 0;
+  for (const ch of noTashkeel) {
+    const piece = AR_TO_FRANCO.get(ch) ?? ch;
+    outChars += piece.length;
+    enforceOutputChars(outChars, limits, 'arabicToFranco output');
+    chunks.push(piece);
+  }
+  return chunks.join('');
 }

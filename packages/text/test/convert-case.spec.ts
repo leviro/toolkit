@@ -96,5 +96,39 @@ describe('convertCase — errors', () => {
     expect(codeOf(() => convertCase('x', 'upper', { limits: { maxInputChars: 0 } }))).toBe(
       'INVALID_INPUT',
     );
+    expect(codeOf(() => convertCase('x', 'upper', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => convertCase('x', 'upper', [] as never))).toBe('INVALID_INPUT');
+  });
+
+  it('enforces maxOutputChars on Unicode case amplification and exact boundaries', () => {
+    // Turkish dotted I lowercases to 'i\u0307' (2x expansion)
+    expect(convertCase('İİİ', 'lower', { limits: { maxOutputChars: 6 } })).toBe(
+      'i\u0307'.repeat(3),
+    );
+    expect(codeOf(() => convertCase('İİİ', 'lower', { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // Sharp S uppercases to 'SS' (2x), ligature ffi uppercases to 'FFI' (3x)
+    expect(convertCase('ßß', 'upper', { limits: { maxOutputChars: 4 } })).toBe('SSSS');
+    expect(codeOf(() => convertCase('ßß', 'upper', { limits: { maxOutputChars: 3 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(convertCase('ﬃﬃ', 'upper', { limits: { maxOutputChars: 6 } })).toBe('FFIFFI');
+    expect(codeOf(() => convertCase('ﬃﬃ', 'upper', { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // Title / sentence / identifier cases when maxOutputChars < maxInputChars
+    expect(convertCase('hello world', 'snake', { limits: { maxOutputChars: 11 } })).toBe(
+      'hello_world',
+    );
+    expect(
+      codeOf(() => convertCase('hello world', 'snake', { limits: { maxOutputChars: 10 } })),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(codeOf(() => convertCase('İİ', 'title', { limits: { maxOutputChars: 3 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(codeOf(() => convertCase('İİ', 'sentence', { limits: { maxOutputChars: 3 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
   });
 });

@@ -12,7 +12,14 @@
  * `& < > " '` and title text. Tests pin the escaping per field.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 export interface SeoMetaInput {
   siteName: string;
@@ -80,21 +87,74 @@ export interface SeoMetaOptions {
   limits?: LimitsInput;
 }
 
+function escapedHtmlLength(s: string): number {
+  let len = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '&' || ch === "'") len += 5;
+    else if (ch === '<' || ch === '>') len += 4;
+    else if (ch === '"') len += 6;
+    else len += 1;
+  }
+  return len;
+}
+
+const SEO_BOILERPLATE_BASE_LEN = [
+  `<!-- Primary Meta Tags -->`,
+  `<title></title>`,
+  `<meta name="title" content="">`,
+  `<meta name="description" content="">`,
+  `<meta name="keywords" content="">`,
+  `<meta name="author" content="">`,
+  `<!-- Open Graph / Facebook -->`,
+  `<meta property="og:type" content="website">`,
+  `<meta property="og:url" content="">`,
+  `<meta property="og:title" content="">`,
+  `<meta property="og:description" content="">`,
+  `<meta property="og:image" content="">`,
+  `<!-- Twitter -->`,
+  `<meta property="twitter:card" content="summary_large_image">`,
+  `<meta property="twitter:url" content="">`,
+  `<meta property="twitter:title" content="">`,
+  `<meta property="twitter:description" content="">`,
+  `<meta property="twitter:image" content="">`,
+].join('\n').length;
+
+const TWITTER_CREATOR_OVERHEAD = `\n<meta name="twitter:creator" content="">`.length;
+
 /**
  * Build an HTML `<head>` snippet: `<title>`, primary meta tags, Open Graph
  * tags and Twitter Card tags. Every interpolated value is HTML-escaped.
  */
 export function buildSeoMetaTags(data: SeoMetaInput, options?: SeoMetaOptions): string {
-  if (data === null || typeof data !== 'object') {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     throw new ToolkitError('INVALID_INPUT', 'buildSeoMetaTags requires a data object.', {
       details: { type: typeof data },
     });
   }
+  requireOptionsObject(options, 'buildSeoMetaTags');
   for (const field of FIELDS) requireString(data[field], field);
   const limits = resolveTextLimits(options?.limits);
   for (const field of FIELDS) enforceTextChars(data[field] as string, limits, `seo ${field}`);
 
+  const hasTwitter = data.twitterHandle.length > 0;
+  const fixedLen = SEO_BOILERPLATE_BASE_LEN + (hasTwitter ? TWITTER_CREATOR_OVERHEAD : 0);
+  enforceOutputChars(fixedLen, limits, 'buildSeoMetaTags output');
+
+  const preKeywordsLen =
+    fixedLen +
+    escapedHtmlLength(data.pageTitle) * 4 +
+    escapedHtmlLength(data.description) * 3 +
+    escapedHtmlLength(data.url) * 2 +
+    escapedHtmlLength(data.imageUrl) * 2 +
+    escapedHtmlLength(data.author) +
+    (hasTwitter ? escapedHtmlLength(data.twitterHandle) : 0);
+  enforceOutputChars(preKeywordsLen, limits, 'buildSeoMetaTags output');
+
   const keywords = extractKeywords(`${data.description} ${data.siteName}`);
+  const totalLen = preKeywordsLen + escapedHtmlLength(keywords);
+  enforceOutputChars(totalLen, limits, 'buildSeoMetaTags output');
+
   const title = escapeHtml(data.pageTitle);
 
   return [

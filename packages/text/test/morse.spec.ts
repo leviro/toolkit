@@ -71,4 +71,22 @@ describe('morse — errors and limits', () => {
       'LIMIT_EXCEEDED',
     );
   });
+
+  it('enforces maxOutputChars on amplification and exact boundaries', () => {
+    // '$$' -> '...-..- ...-..-' (15 chars)
+    expect(morseEncode('$$', { limits: { maxOutputChars: 15 } })).toBe('...-..- ...-..-');
+    expect(codeOf(() => morseEncode('$$', { limits: { maxOutputChars: 14 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // '... --- ...' -> 'SOS' (3 chars)
+    expect(morseDecode('... --- ...', { limits: { maxOutputChars: 3 } })).toBe('SOS');
+    expect(codeOf(() => morseDecode('... --- ...', { limits: { maxOutputChars: 2 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+  });
+
+  it('rejects malformed options', () => {
+    expect(codeOf(() => morseEncode('a', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => morseDecode('.-', [] as never))).toBe('INVALID_INPUT');
+  });
 });

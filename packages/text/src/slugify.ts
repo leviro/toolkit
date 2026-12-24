@@ -7,10 +7,8 @@
  * collapse repeated separators, trim separators from the ends.
  *
  * Toolkit transformations vs the component:
- * - NO `RegExp` is built from caller input. The component escaped the
- *   separator before interpolating it into a pattern (safe, but one refactor
- *   away from unsafe); the toolkit collapses runs with string logic instead,
- *   so there is no regex-compiler surface at all (the G1-1 posture).
+ * - NO `RegExp` is built from caller input. The separator is collapsed
+ *   with string logic instead, so there is no regex-compiler surface at all.
  * - `transliterate` option (new): map Arabic letters to a documented ASCII
  *   approximation BEFORE the allowed-character pass. Off by default; the
  *   component only offered keep/drop.
@@ -21,7 +19,15 @@
  * URL wants. ع and ء (glottal stops) map to nothing, following common practice.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireBooleanOption,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 /** Latin combining diacritics stripped after NFKD (component: [̀-ͯ]). */
 const COMBINING = /[̀-ͯ]/g;
@@ -95,45 +101,86 @@ function isAllowed(ch: string, keepArabic: boolean): boolean {
   return keepArabic && c >= 0x0600 && c <= 0x06ff;
 }
 
+const SLUG_CHUNK = 16_384;
+
+function isSafeNfkdSplit(text: string, idx: number): boolean {
+  if (idx <= 0 || idx >= text.length) return true;
+  const code = text.charCodeAt(idx);
+  // BMP starters outside combining blocks never reorder across preceding text in NFKD.
+  return code < 0x0300 || (code >= 0x0621 && code <= 0x064a);
+}
+
 export function slugify(text: string, options?: SlugifyOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'slugify');
   const separator = options?.separator ?? '-';
   if (typeof separator !== 'string' || separator.length === 0) {
     throw new ToolkitError('INVALID_INPUT', 'slugify separator must be a non-empty string.', {
       details: { separator },
     });
   }
-  const lower = options?.lower ?? true;
-  const keepArabic = options?.keepArabic ?? false;
-  const transliterate = options?.transliterate ?? false;
+  const lower = requireBooleanOption(options?.lower, 'lower', true);
+  const keepArabic = requireBooleanOption(options?.keepArabic, 'keepArabic', false);
+  const transliterate = requireBooleanOption(options?.transliterate, 'transliterate', false);
 
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'slugify input');
+  enforceTextChars(separator, limits, 'slugify separator');
 
-  let s = text.normalize('NFKD').replace(COMBINING, '');
-  if (lower) s = s.toLowerCase();
-  if (transliterate) {
-    let mapped = '';
-    for (const ch of s) mapped += TRANSLIT.get(ch) ?? ch;
-    s = mapped;
-  }
-
-  // Component semantics: every run of disallowed characters becomes ONE
-  // separator (its `+` quantifier), which is equivalent to "append the
-  // separator unless the output already ends with one, then skip the run".
-  let out = '';
+  const sepHasAllowed = [...separator].some((c) => isAllowed(c, keepArabic));
+  const chunks: string[] = [];
+  let outChars = 0;
   let inRun = false;
-  for (const ch of s) {
-    if (isAllowed(ch, keepArabic)) {
-      out += ch;
-      inRun = false;
-    } else if (!inRun) {
-      if (out.length > 0) out += separator;
-      inRun = true;
+  let pendingSep = false;
+
+  for (let i = 0; i < text.length; ) {
+    let end = Math.min(text.length, i + SLUG_CHUNK);
+    while (end < text.length && !isSafeNfkdSplit(text, end)) end++;
+    let s = text.slice(i, end).normalize('NFKD').replace(COMBINING, '');
+    if (lower) s = s.toLowerCase();
+    i = end;
+
+    if (transliterate) {
+      let mapped = '';
+      for (const ch of s) mapped += TRANSLIT.get(ch) ?? ch;
+      s = mapped;
+    }
+
+    for (const ch of s) {
+      if (isAllowed(ch, keepArabic)) {
+        if (sepHasAllowed) {
+          chunks.push(ch);
+          outChars += ch.length;
+        } else {
+          const prefix = pendingSep ? separator : '';
+          outChars += prefix.length + ch.length;
+          enforceOutputChars(outChars, limits, 'slugify output');
+          if (pendingSep) {
+            chunks.push(separator);
+            pendingSep = false;
+          }
+          chunks.push(ch);
+        }
+        inRun = false;
+      } else if (!inRun) {
+        if (sepHasAllowed) {
+          if (outChars > 0) {
+            chunks.push(separator);
+            outChars += separator.length;
+          }
+        } else if (outChars > 0) {
+          pendingSep = true;
+        }
+        inRun = true;
+      }
     }
   }
-  // Trim separators from both ends (component: `^sep|sep$` removal).
-  while (out.startsWith(separator)) out = out.slice(separator.length);
-  while (out.endsWith(separator)) out = out.slice(0, -separator.length);
+
+  let out = chunks.join('');
+  if (sepHasAllowed) {
+    while (out.startsWith(separator)) out = out.slice(separator.length);
+    while (out.endsWith(separator)) out = out.slice(0, -separator.length);
+    enforceOutputChars(out.length, limits, 'slugify output');
+  }
   return out;
 }

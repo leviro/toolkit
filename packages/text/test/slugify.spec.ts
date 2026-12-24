@@ -57,7 +57,7 @@ describe('slugify — happy paths', () => {
   });
 });
 
-describe('slugify — no user regex, ever (G1-1 posture)', () => {
+describe('slugify — no user regex, ever', () => {
   it('a regex-metacharacter separator is literal string logic, not a pattern', () => {
     // The component interpolated the separator into a RegExp; the toolkit
     // collapses runs with string logic, so these are inert. (Component
@@ -91,5 +91,31 @@ describe('slugify — errors and limits', () => {
     expect(codeOf(() => slugify('a'.repeat(100), { limits: { maxInputChars: 10 } }))).toBe(
       'LIMIT_EXCEEDED',
     );
+    expect(
+      codeOf(() => slugify('a b', { separator: '-'.repeat(20), limits: { maxInputChars: 10 } })),
+    ).toBe('LIMIT_EXCEEDED');
+  });
+
+  it('enforces maxOutputChars on separator, transliterate, and NFKD amplification', () => {
+    // Separator amplification: 'a b c' with '---' -> 'a---b---c' (9 chars)
+    expect(slugify('a b c', { separator: '---', limits: { maxOutputChars: 9 } })).toBe('a---b---c');
+    expect(
+      codeOf(() => slugify('a b c', { separator: '---', limits: { maxOutputChars: 8 } })),
+    ).toBe('LIMIT_EXCEEDED');
+    // Transliterate amplification: 'ششش' -> 'shshsh' (6 chars)
+    expect(slugify('ششش', { transliterate: true, limits: { maxOutputChars: 6 } })).toBe('shshsh');
+    expect(
+      codeOf(() => slugify('ششش', { transliterate: true, limits: { maxOutputChars: 5 } })),
+    ).toBe('LIMIT_EXCEEDED');
+    // NFKD amplification: 'ﬃﬃ' -> 'ffiffi' (6 chars)
+    expect(slugify('ﬃﬃ', { limits: { maxOutputChars: 6 } })).toBe('ffiffi');
+    expect(codeOf(() => slugify('ﬃﬃ', { limits: { maxOutputChars: 5 } }))).toBe('LIMIT_EXCEEDED');
+  });
+
+  it('rejects malformed options and non-boolean flags', () => {
+    expect(codeOf(() => slugify('a', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => slugify('a', { lower: 'yes' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => slugify('a', { keepArabic: 1 as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => slugify('a', { transliterate: 'no' as never }))).toBe('INVALID_INPUT');
   });
 });

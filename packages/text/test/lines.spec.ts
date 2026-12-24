@@ -90,4 +90,29 @@ describe('transformLines — errors and limits', () => {
   it('rejects non-string input', () => {
     expect(codeOf(() => transformLines(7 as never))).toBe('INVALID_INPUT');
   });
+
+  it('enforces exact maxOutputChars boundary, suffix input limit, and option types', () => {
+    expect(
+      transformLines('a\nb', { dedupe: false, numberLines: true, limits: { maxOutputChars: 9 } }),
+    ).toBe('1. a\n2. b');
+    expect(
+      codeOf(() =>
+        transformLines('a\nb', { dedupe: false, numberLines: true, limits: { maxOutputChars: 8 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(
+      codeOf(() =>
+        transformLines('a', {
+          numberLines: { suffix: '.'.repeat(20) },
+          limits: { maxInputChars: 10 },
+        }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(codeOf(() => transformLines('a', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { trim: 'no' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { removeEmpty: 0 as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { dedupe: 'yes' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { numberLines: null as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('a', { numberLines: 123 as never }))).toBe('INVALID_INPUT');
+  });
 });

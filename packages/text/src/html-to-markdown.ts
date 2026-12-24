@@ -25,7 +25,14 @@
  * entry is `async`.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 /** Any DOMParser-compatible parser (domino, jsdom, a polyfill, the browser's). */
 export interface DomParserLike {
@@ -209,14 +216,15 @@ export async function htmlToMarkdown(
   options?: HtmlToMarkdownOptions,
 ): Promise<string> {
   requireString(html, 'html');
+  requireOptionsObject(options, 'htmlToMarkdown');
   const headingStyle = options?.headingStyle ?? 'atx';
-  if (!HEADING_STYLES.includes(headingStyle)) {
+  if (typeof headingStyle !== 'string' || !HEADING_STYLES.includes(headingStyle)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown headingStyle: ${String(headingStyle)}.`, {
       details: { allowed: HEADING_STYLES },
     });
   }
   const bulletListMarker = options?.bulletListMarker ?? '-';
-  if (!BULLET_MARKERS.includes(bulletListMarker)) {
+  if (typeof bulletListMarker !== 'string' || !BULLET_MARKERS.includes(bulletListMarker)) {
     throw new ToolkitError(
       'INVALID_INPUT',
       `Unknown bulletListMarker: ${String(bulletListMarker)}.`,
@@ -226,10 +234,21 @@ export async function htmlToMarkdown(
     );
   }
   const codeBlockStyle = options?.codeBlockStyle ?? 'fenced';
-  if (!CODE_BLOCK_STYLES.includes(codeBlockStyle)) {
+  if (typeof codeBlockStyle !== 'string' || !CODE_BLOCK_STYLES.includes(codeBlockStyle)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown codeBlockStyle: ${String(codeBlockStyle)}.`, {
       details: { allowed: CODE_BLOCK_STYLES },
     });
+  }
+  if (
+    options?.domParser !== undefined &&
+    (options.domParser === null ||
+      typeof options.domParser !== 'object' ||
+      typeof options.domParser.parseFromString !== 'function')
+  ) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      'htmlToMarkdown: domParser must expose parseFromString(markup, type).',
+    );
   }
 
   const limits = resolveTextLimits(options?.limits);
@@ -277,11 +296,9 @@ export async function htmlToMarkdown(
     input = root;
   }
 
+  // Note: turndown produces the Markdown output atomically before maxOutputChars
+  // can be checked on the returned string.
   const out = td.turndown(input);
-  if (out.length > limits.maxOutputChars) {
-    throw new ToolkitError('LIMIT_EXCEEDED', 'htmlToMarkdown output exceeds the output limit.', {
-      details: { chars: out.length, maxOutputChars: limits.maxOutputChars },
-    });
-  }
+  enforceOutputChars(out.length, limits, 'htmlToMarkdown output');
   return out;
 }

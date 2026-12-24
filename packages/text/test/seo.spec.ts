@@ -114,4 +114,18 @@ describe('buildSeoMetaTags — errors and limits', () => {
       ),
     ).toBe('LIMIT_EXCEEDED');
   });
+
+  it('enforces maxOutputChars on escaping and multi-tag amplification', () => {
+    const amplified = { ...base, pageTitle: '"'.repeat(40) };
+    const exact = buildSeoMetaTags(amplified);
+    expect(buildSeoMetaTags(amplified, { limits: { maxOutputChars: exact.length } })).toBe(exact);
+    expect(
+      codeOf(() => buildSeoMetaTags(amplified, { limits: { maxOutputChars: exact.length - 1 } })),
+    ).toBe('LIMIT_EXCEEDED');
+  });
+
+  it('rejects malformed options with INVALID_INPUT', () => {
+    expect(codeOf(() => buildSeoMetaTags(base, null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => buildSeoMetaTags(base, [] as never))).toBe('INVALID_INPUT');
+  });
 });

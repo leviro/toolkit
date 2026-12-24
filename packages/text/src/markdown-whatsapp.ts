@@ -24,6 +24,7 @@
  * cannot blow up.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { requireOptionsObject, requireString } from './limits.js';
 
 /**
  * Placeholder sentinels: U+0001–U+0005, written as escapes.
@@ -58,7 +59,7 @@ const SEPARATOR_CELL = /^:?-+:?$/;
 
 const WS = /\s/;
 
-/** Default input budget for toolkit-text functions (PACKAGE-MATRIX §4). */
+/** Default input budget for toolkit-text functions. */
 export const DEFAULT_MAX_CHARS = 5_000_000;
 
 /**
@@ -101,6 +102,7 @@ export interface MarkdownToWhatsappOptions {
 
 /** Shared input guard: one typed error, one budget, every entry point. */
 export function enforceCharLimit(text: string, maxChars: number = DEFAULT_MAX_CHARS): void {
+  requireString(text, 'text');
   validatePositive('maxChars', maxChars);
   if (text.length > maxChars) {
     throw new ToolkitError(
@@ -112,10 +114,10 @@ export function enforceCharLimit(text: string, maxChars: number = DEFAULT_MAX_CH
 }
 
 function validatePositive(name: string, value: number): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `${name} must be a positive finite number, got ${String(value)}.`,
+      `${name} must be a positive safe integer, got ${String(value)}.`,
       { details: { [name]: value } },
     );
   }
@@ -784,6 +786,8 @@ function convertTables(
 
 /** Convert a Markdown document to WhatsApp-flavoured text. */
 export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptions): string {
+  requireString(md, 'md');
+  requireOptionsObject(options, 'markdownToWhatsapp');
   const { rowLabel = defaultRowLabel, maxChars, maxOutputChars } = options ?? {};
   if (typeof rowLabel !== 'function') {
     throw new ToolkitError('INVALID_INPUT', `rowLabel must be a function, got ${typeof rowLabel}.`);

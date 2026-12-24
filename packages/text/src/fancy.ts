@@ -14,7 +14,15 @@
  * the comments.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+  type TextLimits,
+} from './limits.js';
 
 interface MapCfg {
   upper?: number;
@@ -24,8 +32,9 @@ interface MapCfg {
   combine?: string;
 }
 
-function mapText(text: string, cfg: MapCfg): string {
+function mapText(text: string, cfg: MapCfg, limits: TextLimits): string {
   const out: string[] = [];
+  let outChars = 0;
   for (const ch of text) {
     let mapped = ch;
     const ex = cfg.ex?.[ch];
@@ -39,7 +48,10 @@ function mapText(text: string, cfg: MapCfg): string {
       else if (c >= 48 && c <= 57 && cfg.digit != null)
         mapped = String.fromCodePoint(cfg.digit + (c - 48));
     }
-    out.push(cfg.combine && mapped.trim() ? mapped + cfg.combine : mapped);
+    const piece = cfg.combine && mapped.trim() ? mapped + cfg.combine : mapped;
+    outChars += piece.length;
+    enforceOutputChars(outChars, limits, 'fancyText output');
+    out.push(piece);
   }
   return out.join('');
 }
@@ -54,33 +66,37 @@ const dstruckEx: Readonly<Record<string, string>> = {
   Z: 'ℤ',
 };
 
-// Component: circled — ⓪ then ①-⑨, Ⓐ-Ⓩ / ⓐ-ⓩ.
-function circled(t: string): string {
-  return [...t]
-    .map((ch) => {
-      const c = ch.codePointAt(0) ?? 0;
-      if (c >= 65 && c <= 90) return String.fromCodePoint(0x24b6 + (c - 65));
-      if (c >= 97 && c <= 122) return String.fromCodePoint(0x24d0 + (c - 97));
-      if (c === 48) return '⓪';
-      if (c >= 49 && c <= 57) return String.fromCodePoint(0x2460 + (c - 49));
-      return ch;
-    })
-    .join('');
+// Circled — ⓪ then ①-⑨, Ⓐ-Ⓩ / ⓐ-ⓩ.
+function circled(t: string, limits: TextLimits): string {
+  const out: string[] = [];
+  let outChars = 0;
+  for (const ch of t) {
+    const c = ch.codePointAt(0) ?? 0;
+    let piece = ch;
+    if (c >= 65 && c <= 90) piece = String.fromCodePoint(0x24b6 + (c - 65));
+    else if (c >= 97 && c <= 122) piece = String.fromCodePoint(0x24d0 + (c - 97));
+    else if (c === 48) piece = '⓪';
+    else if (c >= 49 && c <= 57) piece = String.fromCodePoint(0x2460 + (c - 49));
+    outChars += piece.length;
+    enforceOutputChars(outChars, limits, 'fancyText output');
+    out.push(piece);
+  }
+  return out.join('');
 }
 
-const STYLES: Readonly<Record<string, (t: string) => string>> = {
-  bold: (t) => mapText(t, { upper: 0x1d400, lower: 0x1d41a, digit: 0x1d7ce }), // Bold
-  italic: (t) => mapText(t, { upper: 0x1d434, lower: 0x1d44e, ex: { h: 'ℎ' } }), // Italic
-  'bold-italic': (t) => mapText(t, { upper: 0x1d468, lower: 0x1d482 }), // Bold Italic
-  script: (t) => mapText(t, { upper: 0x1d4d0, lower: 0x1d4ea }), // Script
-  'double-struck': (t) =>
-    mapText(t, { upper: 0x1d538, lower: 0x1d552, digit: 0x1d7d8, ex: dstruckEx }), // Double-struck
-  'sans-bold': (t) => mapText(t, { upper: 0x1d5d4, lower: 0x1d5ee, digit: 0x1d7ec }), // Sans Bold
-  monospace: (t) => mapText(t, { upper: 0x1d670, lower: 0x1d68a, digit: 0x1d7f6 }), // Monospace
-  fullwidth: (t) => mapText(t, { upper: 0xff21, lower: 0xff41, digit: 0xff10 }), // Fullwidth
+const STYLES: Readonly<Record<string, (t: string, limits: TextLimits) => string>> = {
+  bold: (t, l) => mapText(t, { upper: 0x1d400, lower: 0x1d41a, digit: 0x1d7ce }, l), // Bold
+  italic: (t, l) => mapText(t, { upper: 0x1d434, lower: 0x1d44e, ex: { h: 'ℎ' } }, l), // Italic
+  'bold-italic': (t, l) => mapText(t, { upper: 0x1d468, lower: 0x1d482 }, l), // Bold Italic
+  script: (t, l) => mapText(t, { upper: 0x1d4d0, lower: 0x1d4ea }, l), // Script
+  'double-struck': (t, l) =>
+    mapText(t, { upper: 0x1d538, lower: 0x1d552, digit: 0x1d7d8, ex: dstruckEx }, l), // Double-struck
+  'sans-bold': (t, l) => mapText(t, { upper: 0x1d5d4, lower: 0x1d5ee, digit: 0x1d7ec }, l), // Sans Bold
+  monospace: (t, l) => mapText(t, { upper: 0x1d670, lower: 0x1d68a, digit: 0x1d7f6 }, l), // Monospace
+  fullwidth: (t, l) => mapText(t, { upper: 0xff21, lower: 0xff41, digit: 0xff10 }, l), // Fullwidth
   circled, // Circled
-  strikethrough: (t) => mapText(t, { combine: '\u0336' }), // Strikethrough
-  underline: (t) => mapText(t, { combine: '\u0332' }), // Underline
+  strikethrough: (t, l) => mapText(t, { combine: '\u0336' }, l), // Strikethrough
+  underline: (t, l) => mapText(t, { combine: '\u0332' }, l), // Underline
 };
 
 export const FANCY_STYLES = Object.keys(STYLES) as Array<keyof typeof STYLES>;
@@ -97,6 +113,7 @@ export interface FancyTextOptions {
  */
 export function fancyText(text: string, style: FancyStyle, options?: FancyTextOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'fancyText');
   if (typeof style !== 'string' || !Object.hasOwn(STYLES, style)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown fancy style: ${String(style)}.`, {
       details: { style, allowed: FANCY_STYLES },
@@ -104,5 +121,5 @@ export function fancyText(text: string, style: FancyStyle, options?: FancyTextOp
   }
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'fancyText input');
-  return (STYLES[style] as (t: string) => string)(text);
+  return (STYLES[style] as (t: string, l: TextLimits) => string)(text, limits);
 }

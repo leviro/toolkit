@@ -122,5 +122,18 @@ describe('diffLines — limits and errors', () => {
     expect(codeOf(() => diffLines('x', 'y', { limits: { maxLinesPerSide: -5 } }))).toBe(
       'INVALID_INPUT',
     );
+    expect(codeOf(() => diffLines('x', 'y', null as never))).toBe('INVALID_INPUT');
+  });
+
+  it('allows exact maxLinesPerSide and enforces maxOutputChars', () => {
+    const exact = Array.from({ length: 50 }, (_, i) => `l${i}`).join('\n');
+    expect(diffLines(exact, exact, { limits: { maxLinesPerSide: 50 } })).toHaveLength(50);
+    expect(diffLines('ab', 'c', { limits: { maxOutputChars: 3 } })).toEqual([
+      { type: 'remove', text: 'ab' },
+      { type: 'add', text: 'c' },
+    ]);
+    expect(codeOf(() => diffLines('ab', 'c', { limits: { maxOutputChars: 2 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
   });
 });

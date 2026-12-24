@@ -65,4 +65,22 @@ describe('countTextStats', () => {
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
   });
+
+  it('rejects non-string input and invalid option types with INVALID_INPUT', () => {
+    expect(() => countTextStats(42 as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => countTextStats('one', null as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => countTextStats('one', { readingWpm: 'fast' as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => countTextStats('one', { readingWpm: Number.NaN })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => countTextStats('x'.repeat(20), { limits: { maxInputChars: 10 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+  });
 });

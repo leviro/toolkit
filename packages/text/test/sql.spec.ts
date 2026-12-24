@@ -94,4 +94,23 @@ describe('sql — errors and limits', () => {
     expect(() => formatSql(sql)).not.toThrow();
     expect(performance.now() - t).toBeLessThan(2000);
   });
+
+  it('enforces exact maxOutputChars boundaries and rejects invalid option types', () => {
+    expect(formatSql('select 1;', { limits: { maxOutputChars: 9 } })).toBe('SELECT 1;');
+    expect(codeOf(() => formatSql('select 1;', { limits: { maxOutputChars: 8 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(codeOf(() => formatSql(';'.repeat(100), { limits: { maxOutputChars: 50 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(minifySql('select a from t', { limits: { maxOutputChars: 15 } })).toBe(
+      'select a from t',
+    );
+    expect(codeOf(() => minifySql('select a from t', { limits: { maxOutputChars: 14 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(codeOf(() => formatSql('select 1', { upper: 'true' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => formatSql('select 1', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => minifySql('select 1', [] as never))).toBe('INVALID_INPUT');
+  });
 });

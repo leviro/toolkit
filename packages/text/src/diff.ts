@@ -20,7 +20,14 @@
  * keeps its `\r` on each line (parity, not a bug fix — QUIRK, see README).
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 export type DiffRowType = 'same' | 'add' | 'remove';
 
@@ -63,6 +70,7 @@ function splitSide(
 export function diffLines(left: string, right: string, options?: DiffLinesOptions): DiffRow[] {
   requireString(left, 'left');
   requireString(right, 'right');
+  requireOptionsObject(options, 'diffLines');
   const limits = resolveTextLimits(options?.limits);
   const a = splitSide(left, 'left', limits);
   const b = splitSide(right, 'right', limits);
@@ -70,7 +78,17 @@ export function diffLines(left: string, right: string, options?: DiffLinesOption
   const n = a.length;
   const m = b.length;
   const width = m + 1;
-  const dp = new Int32Array((n + 1) * width); // row-major dp[i][j]; row n and column m stay 0
+  const cellCount = (n + 1) * width;
+  let dp: Int32Array;
+  try {
+    dp = new Int32Array(cellCount); // row-major dp[i][j]; row n and column m stay 0
+  } catch (cause) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `diffLines LCS table (${cellCount} cells) exceeds available memory.`,
+      { cause, details: { leftLines: n, rightLines: m, cells: cellCount } },
+    );
+  }
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
       dp[i * width + j] =
@@ -81,22 +99,28 @@ export function diffLines(left: string, right: string, options?: DiffLinesOption
   }
 
   const out: DiffRow[] = [];
+  let outChars = 0;
+  const pushRow = (type: DiffRowType, rowText: string) => {
+    outChars += rowText.length;
+    enforceOutputChars(outChars, limits, 'diffLines output');
+    out.push({ type, text: rowText });
+  };
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
     if (a[i] === b[j]) {
-      out.push({ type: 'same', text: a[i] ?? '' });
+      pushRow('same', a[i] ?? '');
       i++;
       j++;
     } else if ((dp[(i + 1) * width + j] ?? 0) >= (dp[i * width + (j + 1)] ?? 0)) {
-      out.push({ type: 'remove', text: a[i] ?? '' });
+      pushRow('remove', a[i] ?? '');
       i++;
     } else {
-      out.push({ type: 'add', text: b[j] ?? '' });
+      pushRow('add', b[j] ?? '');
       j++;
     }
   }
-  while (i < n) out.push({ type: 'remove', text: a[i++] ?? '' });
-  while (j < m) out.push({ type: 'add', text: b[j++] ?? '' });
+  while (i < n) pushRow('remove', a[i++] ?? '');
+  while (j < m) pushRow('add', b[j++] ?? '');
   return out;
 }

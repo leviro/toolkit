@@ -47,6 +47,15 @@ describe('resolveTextLimits', () => {
     );
   });
 
+  it('rejects non-object limits containers with INVALID_INPUT', () => {
+    for (const bad of [null, '100', 42, true, []]) {
+      expect(
+        codeOf(() => resolveTextLimits(bad as never)),
+        String(bad),
+      ).toBe('INVALID_INPUT');
+    }
+  });
+
   it('ignores unknown keys (a polluted options object cannot widen a budget)', () => {
     const polluted = JSON.parse('{"maxInputChars": 5, "__proto__": {"maxLines": 1}}');
     const r = resolveTextLimits(polluted);

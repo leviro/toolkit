@@ -10,7 +10,15 @@
  * stable); equal lines deduped by `Set` keep first occurrence.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { enforceTextChars, type LimitsInput, requireString, resolveTextLimits } from './limits.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LimitsInput,
+  requireBooleanOption,
+  requireOptionsObject,
+  requireString,
+  resolveTextLimits,
+} from './limits.js';
 
 export type LineSort = 'none' | 'asc' | 'desc' | 'len' | 'reverse';
 export type LineCase = 'none' | 'lower' | 'upper';
@@ -51,21 +59,57 @@ const CASES: LineCase[] = ['none', 'lower', 'upper'];
  */
 export function transformLines(text: string, options?: TransformLinesOptions): string {
   requireString(text, 'text');
+  requireOptionsObject(options, 'transformLines');
+  const trim = requireBooleanOption(options?.trim, 'trim', true);
+  const removeEmpty = requireBooleanOption(options?.removeEmpty, 'removeEmpty', true);
+  const dedupe = requireBooleanOption(options?.dedupe, 'dedupe', true);
+
   const sort = options?.sort ?? 'none';
-  if (!SORTS.includes(sort)) {
+  if (typeof sort !== 'string' || !SORTS.includes(sort)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown sort mode: ${String(sort)}.`, {
       details: { sort, allowed: SORTS },
     });
   }
   const caseMode = options?.case ?? 'none';
-  if (!CASES.includes(caseMode)) {
+  if (typeof caseMode !== 'string' || !CASES.includes(caseMode)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown case mode: ${String(caseMode)}.`, {
       details: { case: caseMode, allowed: CASES },
     });
   }
 
+  const numbering = options?.numberLines;
+  let numStart = 1;
+  let numSuffix = '. ';
+  let useNumbering = false;
+  if (numbering !== undefined && numbering !== false) {
+    if (
+      numbering !== true &&
+      (numbering === null || typeof numbering !== 'object' || Array.isArray(numbering))
+    ) {
+      throw new ToolkitError('INVALID_INPUT', 'numberLines must be a boolean or options object.', {
+        details: { type: typeof numbering },
+      });
+    }
+    useNumbering = true;
+    numStart = numbering === true ? 1 : (numbering.start ?? 1);
+    if (typeof numStart !== 'number' || !Number.isSafeInteger(numStart) || numStart < 0) {
+      throw new ToolkitError('INVALID_INPUT', `numberLines.start must be a non-negative integer.`, {
+        details: { start: numStart },
+      });
+    }
+    numSuffix = numbering === true ? '. ' : (numbering.suffix ?? '. ');
+    if (typeof numSuffix !== 'string') {
+      throw new ToolkitError('INVALID_INPUT', 'numberLines.suffix must be a string.', {
+        details: { suffix: typeof numSuffix },
+      });
+    }
+  }
+
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(text, limits, 'transformLines input');
+  if (useNumbering) {
+    enforceTextChars(numSuffix, limits, 'transformLines numberLines.suffix');
+  }
 
   let lines = text.split('\n');
   if (lines.length > limits.maxLines) {
@@ -75,40 +119,25 @@ export function transformLines(text: string, options?: TransformLinesOptions): s
       { details: { lines: lines.length, maxLines: limits.maxLines } },
     );
   }
-  if (options?.trim !== false) lines = lines.map((l) => l.trim());
+  if (trim) lines = lines.map((l) => l.trim());
   if (caseMode === 'lower') lines = lines.map((l) => l.toLowerCase());
   else if (caseMode === 'upper') lines = lines.map((l) => l.toUpperCase());
-  if (options?.removeEmpty !== false) lines = lines.filter((l) => l.trim() !== '');
-  if (options?.dedupe !== false) lines = [...new Set(lines)];
+  if (removeEmpty) lines = lines.filter((l) => l.trim() !== '');
+  if (dedupe) lines = [...new Set(lines)];
   if (sort === 'asc') lines = [...lines].sort((a, b) => a.localeCompare(b));
   else if (sort === 'desc') lines = [...lines].sort((a, b) => b.localeCompare(a));
   else if (sort === 'len') lines = [...lines].sort((a, b) => a.length - b.length);
   else if (sort === 'reverse') lines = [...lines].reverse();
 
-  const numbering = options?.numberLines;
-  if (numbering !== undefined && numbering !== false) {
-    const start = numbering === true ? 1 : (numbering.start ?? 1);
-    if (!Number.isSafeInteger(start) || start < 0) {
-      throw new ToolkitError('INVALID_INPUT', `numberLines.start must be a non-negative integer.`, {
-        details: { start },
-      });
-    }
-    const suffix = numbering === true ? '. ' : (numbering.suffix ?? '. ');
-    if (typeof suffix !== 'string') {
-      throw new ToolkitError('INVALID_INPUT', 'numberLines.suffix must be a string.', {
-        details: { suffix: typeof suffix },
-      });
-    }
-    lines = lines.map((l, i) => `${start + i}${suffix}${l}`);
+  let outChars = 0;
+  const outLines: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    const prefix = useNumbering ? `${numStart + i}${numSuffix}` : '';
+    outChars += (i > 0 ? 1 : 0) + prefix.length + line.length;
+    enforceOutputChars(outChars, limits, 'transformLines output');
+    outLines.push(useNumbering ? `${prefix}${line}` : line);
   }
 
-  const output = lines.join('\n');
-  if (output.length > limits.maxOutputChars) {
-    throw new ToolkitError(
-      'LIMIT_EXCEEDED',
-      `transformLines output exceeds the limit of ${limits.maxOutputChars} characters.`,
-      { details: { chars: output.length, maxOutputChars: limits.maxOutputChars } },
-    );
-  }
-  return output;
+  return outLines.join('\n');
 }

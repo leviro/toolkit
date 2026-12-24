@@ -93,4 +93,24 @@ describe('fancyText — errors and limits', () => {
       codeOf(() => fancyText('x'.repeat(100), 'bold', { limits: { maxInputChars: 10 } })),
     ).toBe('LIMIT_EXCEEDED');
   });
+
+  it('enforces maxOutputChars on surrogate-pair and combining-mark amplification', () => {
+    // 'abc' bold -> 6 UTF-16 code units
+    expect(fancyText('abc', 'bold', { limits: { maxOutputChars: 6 } })).toBe('𝐚𝐛𝐜');
+    expect(codeOf(() => fancyText('abc', 'bold', { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // 'abc' underline -> 6 UTF-16 code units
+    expect(fancyText('abc', 'underline', { limits: { maxOutputChars: 6 } })).toBe(
+      'a\u0332b\u0332c\u0332',
+    );
+    expect(codeOf(() => fancyText('abc', 'underline', { limits: { maxOutputChars: 5 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+  });
+
+  it('rejects malformed options', () => {
+    expect(codeOf(() => fancyText('a', 'bold', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => fancyText('a', 'bold', [] as never))).toBe('INVALID_INPUT');
+  });
 });

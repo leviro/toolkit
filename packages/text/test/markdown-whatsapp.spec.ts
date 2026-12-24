@@ -247,4 +247,21 @@ describe('markdownToWhatsapp — Toolkit additions', () => {
     expect(out).toContain('*البند 2*');
     expect(out).not.toMatch(/Item/);
   });
+
+  it('rejects non-string md, malformed options, and non-integer limits with INVALID_INPUT', () => {
+    for (const bad of [null, undefined, 42, {}]) {
+      expect(() => markdownToWhatsapp(bad as never)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+    expect(() => markdownToWhatsapp('x', 'bad' as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { maxChars: 1.5 })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { maxOutputChars: 1.5 })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
 });

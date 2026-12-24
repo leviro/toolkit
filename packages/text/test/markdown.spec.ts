@@ -97,6 +97,28 @@ describe('markdownToHtml — with the marked peer installed (real engine)', () =
     expect(await codeOf(() => markdownToHtml('x', { limits: { maxInputChars: 0 } }))).toBe(
       'INVALID_INPUT',
     );
+    expect(await codeOf(() => markdownToHtml('x', null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => markdownToHtml('x', { allowRawHtml: 'false' as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => markdownToHtml('x', { gfm: 'true' as never }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => markdownToHtml('x', { breaks: 1 as never }))).toBe('INVALID_INPUT');
+    expect(
+      await codeOf(() =>
+        markdownToHtml('x', { allowRawHtml: true, sanitize: (() => 42) as never }),
+      ),
+    ).toBe('INVALID_INPUT');
+  });
+
+  it('escapeHtml validates input and enforces limits', async () => {
+    const { escapeHtml } = await import('../src/markdown.js');
+    expect(() => escapeHtml(42 as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => escapeHtml('"""', { limits: { maxOutputChars: 18 } })).not.toThrow();
+    expect(() => escapeHtml('"""', { limits: { maxOutputChars: 17 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
   });
 });
 

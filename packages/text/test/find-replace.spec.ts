@@ -10,7 +10,7 @@ const codeOf = (fn: () => unknown): string => {
   throw new Error('expected a throw');
 };
 
-describe('findReplace — literal semantics (G1-1: no regex, ever)', () => {
+describe('findReplace — literal semantics (no regex, ever)', () => {
   it('replaces every occurrence by default and counts them', () => {
     expect(findReplace('a b a', { find: 'a', replace: 'X' })).toEqual({ text: 'X b X', count: 2 });
   });
@@ -125,5 +125,98 @@ describe('findReplace — errors and limits', () => {
     expect(
       codeOf(() => findReplace('x', { find: 'y'.repeat(100), limits: { maxInputChars: 10 } })),
     ).toBe('LIMIT_EXCEEDED');
+  });
+
+  it('enforces the input budget on replace', () => {
+    expect(
+      codeOf(() =>
+        findReplace('a', { find: 'a', replace: 'y'.repeat(11), limits: { maxInputChars: 10 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(
+      findReplace('a', { find: 'a', replace: 'y'.repeat(10), limits: { maxInputChars: 10 } }),
+    ).toEqual({ text: 'y'.repeat(10), count: 1 });
+  });
+
+  it('rejects output amplification past maxOutputChars with LIMIT_EXCEEDED and details', () => {
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      findReplace('aa', { find: 'a', replace: 'abc', limits: { maxOutputChars: 3 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.maxOutputChars).toBe(3);
+    expect(caught?.details?.outputChars).toBeGreaterThan(3);
+  });
+
+  it('enforces exact maxOutputChars boundary across global, tail, all:false, and empty find', () => {
+    // Global exact boundary: 6 allowed, 5 rejected
+    expect(findReplace('aa', { find: 'a', replace: 'abc', limits: { maxOutputChars: 6 } })).toEqual(
+      { text: 'abcabc', count: 2 },
+    );
+    expect(
+      codeOf(() => findReplace('aa', { find: 'a', replace: 'abc', limits: { maxOutputChars: 5 } })),
+    ).toBe('LIMIT_EXCEEDED');
+
+    // Prefix + replacement + tail: 'xx' + 'bbb' + 'yy' = 7
+    expect(
+      findReplace('xxayy', { find: 'a', replace: 'bbb', limits: { maxOutputChars: 7 } }),
+    ).toEqual({ text: 'xxbbbyy', count: 1 });
+    expect(
+      codeOf(() =>
+        findReplace('xxayy', { find: 'a', replace: 'bbb', limits: { maxOutputChars: 6 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+
+    // First-only (all:false) keeps accurate count at boundary and rejects above it
+    expect(
+      findReplace('a b a', {
+        find: 'a',
+        replace: 'ZZ',
+        all: false,
+        limits: { maxOutputChars: 6 },
+      }),
+    ).toEqual({ text: 'ZZ b a', count: 2 });
+    expect(
+      codeOf(() =>
+        findReplace('a b a', {
+          find: 'a',
+          replace: 'ZZ',
+          all: false,
+          limits: { maxOutputChars: 5 },
+        }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+
+    // Empty find pass-through obeys maxOutputChars
+    expect(findReplace('abcde', { find: '', limits: { maxOutputChars: 5 } })).toEqual({
+      text: 'abcde',
+      count: 0,
+    });
+    expect(codeOf(() => findReplace('abcde', { find: '', limits: { maxOutputChars: 4 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+  });
+
+  it('rejects malformed options and invalid boolean/limit types with INVALID_INPUT', () => {
+    expect(codeOf(() => findReplace('a', null as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => findReplace('a', [] as never))).toBe('INVALID_INPUT');
+    expect(codeOf(() => findReplace('a', { find: 'a', caseSensitive: 'false' as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(() => findReplace('a', { find: 'a', all: 0 as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => findReplace('a', { find: 'a', limits: 'bad' as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(() => findReplace('a', { find: 'a', limits: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(() => findReplace('a', { find: 'a', limits: { maxOutputChars: 0 } }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(() => findReplace('a', { find: 'a', limits: { maxOutputChars: 1.5 } }))).toBe(
+      'INVALID_INPUT',
+    );
   });
 });

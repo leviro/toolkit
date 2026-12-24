@@ -73,6 +73,19 @@ describe('decodeUnicodeEscapes', () => {
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
   });
+
+  it('enforces maxOutputChars and rejects non-string input with INVALID_INPUT', () => {
+    expect(decodeUnicodeEscapes('\\u0041\\u0042', { limits: { maxOutputChars: 2 } })).toBe('AB');
+    expect(() =>
+      decodeUnicodeEscapes('\\u0041\\u0042', { limits: { maxOutputChars: 1 } }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    expect(() => decodeUnicodeEscapes('plain', { limits: { maxOutputChars: 4 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(() => decodeUnicodeEscapes(42 as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
 });
 
 describe('countUnicodeEscapes / hasUnicodeEscapes', () => {
@@ -94,5 +107,17 @@ describe('countUnicodeEscapes / hasUnicodeEscapes', () => {
     // Naive semantics, pinned: the regex matches at the second backslash.
     expect(hasUnicodeEscapes('a\\\\u0627b')).toBe(true);
     expect(hasUnicodeEscapes('plain')).toBe(false);
+  });
+
+  it('countUnicodeEscapes and hasUnicodeEscapes reject non-string input and enforce limits', () => {
+    expect(() => countUnicodeEscapes(null as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => hasUnicodeEscapes(null as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => hasUnicodeEscapes('a'.repeat(100), { maxChars: 10 })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
   });
 });

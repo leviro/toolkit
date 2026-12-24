@@ -8,7 +8,15 @@
  * those scores as though it contained no words, no dates, and no quantified
  * achievements — a confident, specific, entirely wrong number.
  */
-import { enforceCharLimit } from './markdown-whatsapp.js';
+import {
+  enforceOutputChars,
+  enforceTextChars,
+  type LegacyLimitOptions,
+  type LimitsInput,
+  requireBooleanOption,
+  requireString,
+  resolveLegacyLimits,
+} from './limits.js';
 
 const LETTER = /\p{L}/u;
 const ARABIC = /\p{Script=Arabic}/u;
@@ -24,7 +32,10 @@ const EXTENDED_INDIC_START = 0x06f0;
  * Only letters count. Digits and punctuation are script-neutral, and counting
  * them would make a table of numbers look like a language.
  */
-export function arabicLetterRatio(text: string): number | null {
+export function arabicLetterRatio(text: string, options?: LegacyLimitOptions): number | null {
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'arabicLetterRatio');
+  enforceTextChars(text, limits, 'arabicLetterRatio input');
   let arabic = 0;
   let other = 0;
   for (const ch of text) {
@@ -45,9 +56,8 @@ export type TextScript = 'ar' | 'en' | 'mixed' | 'unknown';
  * Arabic prose over Latin technology names, and treating that as either
  * language alone gives the wrong heuristics.
  */
-export function detectScript(text: string, options?: { maxChars?: number }): TextScript {
-  enforceCharLimit(text, options?.maxChars);
-  const ratio = arabicLetterRatio(text);
+export function detectScript(text: string, options?: LegacyLimitOptions): TextScript {
+  const ratio = arabicLetterRatio(text, options);
   if (ratio === null) return 'unknown';
   if (ratio >= 0.7) return 'ar';
   if (ratio <= 0.15) return 'en';
@@ -62,20 +72,23 @@ export function detectScript(text: string, options?: { maxChars?: number }): Tex
  * see them that way, or Arabic content silently fails checks English passes.
  * Covers both Arabic-Indic (٠-٩) and Extended/Persian (۰-۹) digits.
  */
-export function normalizeDigits(text: string, options?: { maxChars?: number }): string {
-  enforceCharLimit(text, options?.maxChars);
-  let out = '';
+export function normalizeDigits(text: string, options?: LegacyLimitOptions): string {
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'normalizeDigits');
+  enforceTextChars(text, limits, 'normalizeDigits input');
+  enforceOutputChars(text.length, limits, 'normalizeDigits output');
+  const chunks: string[] = [];
   for (const ch of text) {
     const code = ch.codePointAt(0)!;
     if (code >= ARABIC_INDIC_START && code <= ARABIC_INDIC_START + 9) {
-      out += String(code - ARABIC_INDIC_START);
+      chunks.push(String(code - ARABIC_INDIC_START));
     } else if (code >= EXTENDED_INDIC_START && code <= EXTENDED_INDIC_START + 9) {
-      out += String(code - EXTENDED_INDIC_START);
+      chunks.push(String(code - EXTENDED_INDIC_START));
     } else {
-      out += ch;
+      chunks.push(ch);
     }
   }
-  return out;
+  return chunks.join('');
 }
 
 /**
@@ -89,13 +102,17 @@ export function normalizeDigits(text: string, options?: { maxChars?: number }): 
  * Variant folding: أإآٱ → ا, ى → ي, ة → ه. Tatweel (ـ) is removed here
  * because this function exists for matching, where a stretching dash is noise.
  */
-export function normalizeArabic(text: string, options?: { maxChars?: number }): string {
-  enforceCharLimit(text, options?.maxChars);
-  return text
+export function normalizeArabic(text: string, options?: LegacyLimitOptions): string {
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'normalizeArabic');
+  enforceTextChars(text, limits, 'normalizeArabic input');
+  const out = text
     .replace(/[ً-ْٰـ]/g, '') // tashkeel and tatweel
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ى/g, 'ي')
     .replace(/ة/g, 'ه');
+  enforceOutputChars(out.length, limits, 'normalizeArabic output');
+  return out;
 }
 
 // Arabic diacritics: harakat, tanwin, shadda, sukun, superscript alif, Quranic
@@ -111,9 +128,40 @@ const TATWEEL = /ـ/g;
  * (normalizeArabic(normalizeDigits(text)).toLowerCase()) — one pass, no
  * alphabet assumptions.
  */
-export function normalizeForMatching(text: string, options?: { maxChars?: number }): string {
-  enforceCharLimit(text, options?.maxChars);
-  return normalizeArabic(normalizeDigits(text)).toLowerCase();
+export function normalizeForMatching(text: string, options?: LegacyLimitOptions): string {
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'normalizeForMatching');
+  enforceTextChars(text, limits, 'normalizeForMatching input');
+  const folded = normalizeArabic(normalizeDigits(text, options), options);
+  enforceOutputChars(folded.length, limits, 'normalizeForMatching output');
+  if (folded.length * 2 <= limits.maxOutputChars) {
+    const out = folded.toLowerCase();
+    enforceOutputChars(out.length, limits, 'normalizeForMatching output');
+    return out;
+  }
+  const chunks: string[] = [];
+  let outChars = 0;
+  for (let i = 0; i < folded.length; ) {
+    let end = Math.min(folded.length, i + 16_384);
+    while (end < folded.length) {
+      const prev = folded.charCodeAt(end - 1);
+      const curr = folded.charCodeAt(end);
+      if (
+        (prev >= 0xd800 && prev <= 0xdbff) ||
+        (prev >= 0x0370 && prev <= 0x03ff && curr >= 0x0370 && curr <= 0x03ff)
+      ) {
+        end++;
+      } else {
+        break;
+      }
+    }
+    const piece = folded.slice(i, end).toLowerCase();
+    outChars += piece.length;
+    enforceOutputChars(outChars, limits, 'normalizeForMatching output');
+    chunks.push(piece);
+    i = end;
+  }
+  return chunks.join('');
 }
 
 /**
@@ -139,8 +187,7 @@ function stripEdgeDots(w: string): string {
   return start === 0 && end === w.length ? w : w.slice(start, end);
 }
 
-export function tokenize(text: string, options?: { maxChars?: number }): string[] {
-  enforceCharLimit(text, options?.maxChars);
+export function tokenize(text: string, options?: LegacyLimitOptions): string[] {
   return normalizeForMatching(text, options)
     .split(/[^\p{L}\p{N}+#.]+/u)
     .map(stripEdgeDots)
@@ -151,6 +198,7 @@ export interface RemoveTashkeelOptions {
   /** Also strip the tatweel/kashida stretching dash (ـ). Default false. */
   tatweel?: boolean;
   maxChars?: number;
+  limits?: LimitsInput;
 }
 
 /**
@@ -161,8 +209,12 @@ export interface RemoveTashkeelOptions {
  * of the words is preserved.
  */
 export function removeTashkeel(text: string, options?: RemoveTashkeelOptions): string {
-  enforceCharLimit(text, options?.maxChars);
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'removeTashkeel');
+  const tatweel = requireBooleanOption(options?.tatweel, 'tatweel', false);
+  enforceTextChars(text, limits, 'removeTashkeel input');
   let out = text.replace(TASHKEEL, '');
-  if (options?.tatweel) out = out.replace(TATWEEL, '');
+  if (tatweel) out = out.replace(TATWEEL, '');
+  enforceOutputChars(out.length, limits, 'removeTashkeel output');
   return out;
 }
