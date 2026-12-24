@@ -248,8 +248,7 @@ published tarball via the package `files` list) and are never redistributed.
 - exceljs was EVALUATED AND REJECTED for the documents package: its
   transitive `unzipper` dependency carries a Zip Slip advisory and it adds
   ~1.5 MB; `fflate` + a minimal OOXML reader/writer with the core
-  `assertOfficeArchive` guards replaces it (approved fallback,
-  `docs/DECISIONS.md`).
+  `assertOfficeArchive` guards replaces it (approved fallback).
 
 No GPL, AGPL, LGPL, SSPL, BSL, or non-commercial-licensed code or binaries
 are bundled or directly depended upon by any package in this repository.
