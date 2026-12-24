@@ -48,8 +48,14 @@ const CRF: Record<VideoFormat, Record<VideoQuality, string>> = {
 const DEFAULT_AUDIO_BITRATE: Record<VideoFormat, string> = { mp4: '128k', webm: '96k' };
 
 function requireOptions(value: unknown, fn: string): asserts value is object {
-  if (value === null || typeof value !== 'object') {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new ToolkitError('INVALID_INPUT', `${fn} expects an options object.`);
+  }
+}
+
+function assertOptionalBoolean(value: unknown, label: string): void {
+  if (value !== undefined && typeof value !== 'boolean') {
+    throw new ToolkitError('INVALID_INPUT', `${label} must be a boolean.`);
   }
 }
 
@@ -120,6 +126,13 @@ export interface MuteVideoOptions {
  */
 export function muteVideo(options: MuteVideoOptions = {}): FfmpegPlan {
   requireOptions(options, 'muteVideo');
+  assertOptionalBoolean(options.copy, 'copy');
+  if (options.copy === false) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      'muteVideo always stream-copies video; copy: false is invalid.',
+    );
+  }
   return { args: ['-i', INPUT_TOKEN, '-an', '-c:v', 'copy', OUTPUT_TOKEN] };
 }
 
@@ -143,32 +156,55 @@ export interface TrimVideoOptions {
 /**
  * Trim video. Default: re-encode (frame-accurate) to mp4/H.264 with the
  * veryfast preset and medium-quality CRF.
+ *
+ * Uses input seeking (`-ss` before `-i`). When `endSec` is given, `-to` is
+ * placed before `-i` as well so FFmpeg evaluates it in input timestamps
+ * (`[startSec, endSec]`); when `durationSec` is given, `-t` is placed after
+ * `-i` for the output duration.
  */
 export function trimVideo(options: TrimVideoOptions): FfmpegPlan {
   requireOptions(options, 'trimVideo');
+  assertOptionalBoolean(options.copy, 'copy');
   const startSec = assertSeconds(options.startSec, 'startSec');
   const hasEnd = options.endSec !== undefined;
   const hasDuration = options.durationSec !== undefined;
   if (hasEnd === hasDuration) {
     throw new ToolkitError('INVALID_INPUT', 'Provide exactly one of endSec or durationSec.');
   }
-  const args: string[] = ['-i', INPUT_TOKEN];
-  if (startSec > 0) args.push('-ss', num(startSec));
+  let endSec: number | undefined;
+  let durationSec: number | undefined;
   if (hasEnd) {
-    const endSec = assertSeconds(options.endSec, 'endSec');
+    endSec = assertSeconds(options.endSec, 'endSec');
     if (endSec <= startSec) {
       throw new ToolkitError('INVALID_INPUT', 'endSec must be greater than startSec.', {
         details: { startSec, endSec },
       });
     }
-    args.push('-to', num(endSec));
   } else {
-    args.push('-t', num(assertSeconds(options.durationSec, 'durationSec')));
+    durationSec = assertSeconds(options.durationSec, 'durationSec');
   }
 
-  if (options.copy === true && options.format === undefined) {
-    args.push('-c', 'copy');
-    args.push(OUTPUT_TOKEN);
+  if (options.copy === true) {
+    if (
+      options.format !== undefined ||
+      options.quality !== undefined ||
+      options.maxHeightPx !== undefined
+    ) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        'copy: true cannot be combined with format, quality, or maxHeightPx.',
+      );
+    }
+  }
+
+  const args: string[] = [];
+  if (startSec > 0) args.push('-ss', num(startSec));
+  if (endSec !== undefined) args.push('-to', num(endSec));
+  args.push('-i', INPUT_TOKEN);
+  if (durationSec !== undefined) args.push('-t', num(durationSec));
+
+  if (options.copy === true) {
+    args.push('-c', 'copy', OUTPUT_TOKEN);
     return { args };
   }
 

@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -13,7 +13,8 @@ const execFileAsync = promisify(execFile);
 /**
  * REAL-ENGINE tests. These spawn the FFmpeg binary that exists on the machine
  * (never bundled, never downloaded) and run actual transcodes through
- * createNodeFfmpegRunner. The whole suite skips when no binary is present.
+ * createNodeFfmpegRunner. When REQUIRE_REAL_FFMPEG=1 (or REQUIRE_REAL_ENGINES=1),
+ * a missing binary fails loudly instead of silently skipping.
  */
 async function ffmpegAvailable(): Promise<boolean> {
   return await new Promise((resolve) => {
@@ -27,9 +28,35 @@ async function ffmpegAvailable(): Promise<boolean> {
   });
 }
 
+const requireRealFfmpeg =
+  process.env.REQUIRE_REAL_FFMPEG === '1' ||
+  process.env.REQUIRE_REAL_FFMPEG === 'true' ||
+  process.env.REQUIRE_REAL_ENGINES === '1' ||
+  process.env.REQUIRE_REAL_ENGINES === 'true';
+
 const available = await ffmpegAvailable();
 
-describe.skipIf(!available)(
+interface ProbeInfo {
+  format: { duration?: string; format_name?: string };
+  streams: Array<{ codec_type?: string; codec_name?: string; height?: number; channels?: number }>;
+}
+
+async function probeBytes(dir: string, name: string, bytes: Uint8Array): Promise<ProbeInfo> {
+  const filePath = join(dir, name);
+  await writeFile(filePath, bytes);
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'format=duration,format_name:stream=codec_type,codec_name,height,channels',
+    '-of',
+    'json',
+    filePath,
+  ]);
+  return JSON.parse(stdout) as ProbeInfo;
+}
+
+describe.skipIf(!available && !requireRealFfmpeg)(
   'node-ffmpeg runner (real engine)',
   () => {
     let dir = '';
@@ -37,9 +64,14 @@ describe.skipIf(!available)(
     let longClip: Uint8Array;
 
     beforeAll(async () => {
+      if (!available) {
+        throw new Error(
+          'REQUIRE_REAL_FFMPEG is set, but no working "ffmpeg" binary was found on PATH.',
+        );
+      }
       dir = await mkdtemp(join(tmpdir(), 'leviro-video-test-'));
       // 6s 320x240 with an audio track — cheap to generate, slow enough for
-      // progress events.
+      // progress events and trim duration checks.
       await execFileAsync('ffmpeg', [
         '-y',
         '-f',
@@ -82,21 +114,90 @@ describe.skipIf(!available)(
 
     const runner = createNodeFfmpegRunner();
 
-    it('mutes a video (stream copy) and returns real MP4 bytes', async () => {
+    it('mutes a video (stream copy) and strips the audio stream', async () => {
       const out = await runner.run({ plan: muteVideo(), input: smallClip, inputExt: 'mp4' });
       expect(out.byteLength).toBeGreaterThan(1024);
-      // ISO BMFF: bytes 4..8 are 'ftyp'.
       expect(Buffer.from(out.slice(4, 8)).toString()).toBe('ftyp');
+      const info = await probeBytes(dir, 'muted.mp4', out);
+      expect(info.streams.some((s) => s.codec_type === 'video')).toBe(true);
+      expect(info.streams.some((s) => s.codec_type === 'audio')).toBe(false);
     }, 60_000);
 
-    it('trims with re-encode and produces a shorter file', async () => {
+    it('trims with startSec > 0 and endSec accurately using input seek', async () => {
       const out = await runner.run({
-        plan: trimVideo({ startSec: 0, endSec: 2 }),
+        plan: trimVideo({ startSec: 1.5, endSec: 4 }),
         input: smallClip,
         inputExt: 'mp4',
       });
-      expect(out.byteLength).toBeGreaterThan(512);
+      const info = await probeBytes(dir, 'trim-end.mp4', out);
+      const duration = Number(info.format.duration);
+      expect(duration).toBeGreaterThan(2.3);
+      expect(duration).toBeLessThan(2.7);
+    }, 60_000);
+
+    it('trims with startSec > 0 and durationSec accurately', async () => {
+      const out = await runner.run({
+        plan: trimVideo({ startSec: 1, durationSec: 2.5 }),
+        input: smallClip,
+        inputExt: 'mp4',
+      });
+      const info = await probeBytes(dir, 'trim-dur.mp4', out);
+      const duration = Number(info.format.duration);
+      expect(duration).toBeGreaterThan(2.3);
+      expect(duration).toBeLessThan(2.7);
+    }, 60_000);
+
+    it('trims with stream copy (copy: true)', async () => {
+      const out = await runner.run({
+        plan: trimVideo({ startSec: 0, durationSec: 3, copy: true }),
+        input: smallClip,
+        inputExt: 'mp4',
+      });
       expect(Buffer.from(out.slice(4, 8)).toString()).toBe('ftyp');
+      const info = await probeBytes(dir, 'trim-copy.mp4', out);
+      expect(Number(info.format.duration)).toBeGreaterThan(2.5);
+    }, 60_000);
+
+    it('converts to webm with maxHeightPx downscale', async () => {
+      const out = await runner.run({
+        plan: convertVideo({ format: 'webm', quality: 'low', maxHeightPx: 144 }),
+        input: smallClip,
+        inputExt: 'mp4',
+      });
+      // EBML magic bytes
+      expect(Array.from(out.slice(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+      const info = await probeBytes(dir, 'converted.webm', out);
+      const video = info.streams.find((s) => s.codec_type === 'video');
+      const audio = info.streams.find((s) => s.codec_type === 'audio');
+      expect(video?.codec_name).toBe('vp9');
+      expect(video?.height).toBe(144);
+      expect(audio?.codec_name).toBe('opus');
+    }, 60_000);
+
+    it('executes audio extraction and voice-note plans through node-ffmpeg', async () => {
+      const mp3Out = await runner.run({
+        plan: {
+          args: ['-i', '%input%', '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '%output%'],
+          outputExt: 'mp3',
+        },
+        input: smallClip,
+        inputExt: 'mp4',
+      });
+      const mp3Info = await probeBytes(dir, 'extracted.mp3', mp3Out);
+      expect(mp3Info.streams.every((s) => s.codec_type === 'audio')).toBe(true);
+      expect(mp3Info.streams[0]?.codec_name).toBe('mp3');
+
+      const voiceOut = await runner.run({
+        plan: {
+          args: ['-i', '%input%', '-vn', '-c:a', 'libopus', '-b:a', '32k', '-ac', '1', '%output%'],
+          outputExt: 'ogg',
+        },
+        input: smallClip,
+        inputExt: 'mp4',
+      });
+      const voiceInfo = await probeBytes(dir, 'voice.ogg', voiceOut);
+      expect(voiceInfo.streams[0]?.codec_name).toBe('opus');
+      expect(voiceInfo.streams[0]?.channels).toBe(1);
     }, 60_000);
 
     it('emits progress events from -progress pipe:1', async () => {
@@ -105,13 +206,16 @@ describe.skipIf(!available)(
         plan: trimVideo({ startSec: 0, durationSec: 6 }),
         input: smallClip,
         inputExt: 'mp4',
-        onProgress: (event) => events.push(event as { phase: string; completed?: number }),
+        onProgress: (event) => {
+          events.push(event as { phase: string; completed?: number });
+        },
       });
       expect(events.length).toBeGreaterThan(0);
       for (const e of events) {
         expect(e.phase).toBe('process');
         expect(typeof e.completed).toBe('number');
         expect(Number.isFinite(e.completed)).toBe(true);
+        expect(e.completed).toBeGreaterThanOrEqual(0);
       }
     }, 60_000);
 
@@ -162,7 +266,6 @@ describe.skipIf(!available)(
     });
 
     it('maps a failing transcode to PROCESSING_FAILED with a sanitized stderr tail', async () => {
-      // A "plan" no engine can satisfy: ask for a codec-less remux of garbage.
       const garbage = new Uint8Array([0x00, 0x01, 0x02, 0x03]);
       let err: unknown;
       try {
@@ -178,7 +281,10 @@ describe.skipIf(!available)(
       expect((err as { code: string }).code).toBe('PROCESSING_FAILED');
     });
 
-    it('ABORTED: cancelling mid-transcode kills the child (VP9 is slow enough to be deterministic)', async () => {
+    it('ABORTED: cancelling mid-transcode kills the child and removes temp dir', async () => {
+      const before = new Set(
+        (await readdir(tmpdir())).filter((n) => n.startsWith('leviro-media-')),
+      );
       const controller = new AbortController();
       const runPromise = runner.run({
         plan: convertVideo({ format: 'webm' }),
@@ -195,6 +301,9 @@ describe.skipIf(!available)(
       }
       expect(isToolkitError(err)).toBe(true);
       expect((err as { code: string }).code).toBe('ABORTED');
+
+      const after = (await readdir(tmpdir())).filter((n) => n.startsWith('leviro-media-'));
+      expect(after.filter((n) => !before.has(n))).toEqual([]);
     }, 60_000);
 
     it('TIMEOUT: an expired budget maps to TIMEOUT, not ABORTED', async () => {

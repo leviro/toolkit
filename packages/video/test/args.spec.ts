@@ -18,18 +18,24 @@ describe('muteVideo', () => {
     expect(plan.args).toEqual(['-i', INPUT_TOKEN, '-an', '-c:v', 'copy', OUTPUT_TOKEN]);
     expectSafeArgs(plan.args);
   });
+
+  it('rejects copy:false and invalid options', () => {
+    expect(() => muteVideo({ copy: false })).toThrow(/copy: false/);
+    expect(() => muteVideo({ copy: 'yes' as never })).toThrow();
+    expect(() => muteVideo([] as never)).toThrow();
+  });
 });
 
 describe('trimVideo', () => {
-  it('re-encodes by default (frame-accurate; copy would snap to keyframes)', () => {
+  it('re-encodes by default using input seek (-ss and -to before -i)', () => {
     const plan = trimVideo({ startSec: 2, endSec: 10 });
     expect(plan.args).toEqual([
-      '-i',
-      INPUT_TOKEN,
       '-ss',
       '2',
       '-to',
       '10',
+      '-i',
+      INPUT_TOKEN,
       '-c:v',
       'libx264',
       '-preset',
@@ -48,10 +54,30 @@ describe('trimVideo', () => {
     expectSafeArgs(plan.args);
   });
 
-  it('copy:true skips the re-encode', () => {
+  it('places -ss before -i and -t after -i when durationSec is given', () => {
+    const plan = trimVideo({ startSec: 1.5, durationSec: 3.5 });
+    expect(plan.args.slice(0, 6)).toEqual(['-ss', '1.5', '-i', INPUT_TOKEN, '-t', '3.5']);
+    expectSafeArgs(plan.args);
+  });
+
+  it('omits -ss when startSec is 0', () => {
+    const plan = trimVideo({ startSec: 0, endSec: 5, copy: true });
+    expect(plan.args).toEqual(['-to', '5', '-i', INPUT_TOKEN, '-c', 'copy', OUTPUT_TOKEN]);
+  });
+
+  it('copy:true skips the re-encode and rejects conflicting re-encode options', () => {
     const plan = trimVideo({ startSec: 0, durationSec: 5, copy: true });
     expect(plan.args).toContain('copy');
     expect(plan.args).not.toContain('libx264');
+    expect(() => trimVideo({ startSec: 0, durationSec: 5, copy: true, format: 'webm' })).toThrow(
+      /copy: true/,
+    );
+    expect(() => trimVideo({ startSec: 0, durationSec: 5, copy: true, quality: 'high' })).toThrow(
+      /copy: true/,
+    );
+    expect(() => trimVideo({ startSec: 0, durationSec: 5, copy: true, maxHeightPx: 720 })).toThrow(
+      /copy: true/,
+    );
   });
 
   it('quality maps to the CRF tables', () => {

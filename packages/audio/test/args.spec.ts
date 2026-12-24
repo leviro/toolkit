@@ -25,15 +25,15 @@ function expectSafeArgs(args: readonly string[]): void {
 }
 
 describe('trimAudio', () => {
-  it('defaults to stream copy with input seek', () => {
+  it('defaults to stream copy with input seek (-ss and -to before -i)', () => {
     const plan = trimAudio({ startSec: 5, endSec: 20 });
     expect(plan.args).toEqual([
-      '-i',
-      INPUT_TOKEN,
       '-ss',
       '5',
       '-to',
       '20',
+      '-i',
+      INPUT_TOKEN,
       '-c',
       'copy',
       OUTPUT_TOKEN,
@@ -41,20 +41,46 @@ describe('trimAudio', () => {
     expectSafeArgs(plan.args);
   });
 
-  it('accepts durationSec instead of endSec', () => {
+  it('accepts durationSec instead of endSec and omits -ss at 0', () => {
     const plan = trimAudio({ startSec: 0, durationSec: 7.5 });
-    expect(plan.args).toContain('-t');
-    expect(plan.args).toContain('7.5');
+    expect(plan.args).toEqual(['-i', INPUT_TOKEN, '-t', '7.5', '-c', 'copy', OUTPUT_TOKEN]);
     expectSafeArgs(plan.args);
   });
 
-  it('re-encodes when a format is given', () => {
+  it('places -ss before -i and -t after -i when both startSec > 0 and durationSec are given', () => {
+    const plan = trimAudio({ startSec: 2, durationSec: 4 });
+    expect(plan.args).toEqual([
+      '-ss',
+      '2',
+      '-i',
+      INPUT_TOKEN,
+      '-t',
+      '4',
+      '-c',
+      'copy',
+      OUTPUT_TOKEN,
+    ]);
+    expectSafeArgs(plan.args);
+  });
+
+  it('re-encodes with -vn when a format is given', () => {
     const plan = trimAudio({ startSec: 1, durationSec: 2, format: 'mp3', bitrateKbps: 128 });
     expect(plan.outputExt).toBe('mp3');
+    expect(plan.args).toContain('-vn');
     expect(plan.args).toContain('libmp3lame');
     expect(plan.args).toContain('128k');
     expect(plan.args).not.toContain('copy');
     expectSafeArgs(plan.args);
+  });
+
+  it('rejects stream-copy trim combined with re-encode options', () => {
+    expect(() => trimAudio({ startSec: 0, durationSec: 2, bitrateKbps: 128 })).toThrow(
+      /Stream-copy/,
+    );
+    expect(() => trimAudio({ startSec: 0, durationSec: 2, copy: true, channels: 1 })).toThrow(
+      /Stream-copy/,
+    );
+    expect(() => trimAudio({ startSec: 0, durationSec: 2, copy: 'no' as never })).toThrow();
   });
 
   it('rejects both or neither of endSec/durationSec', () => {
@@ -148,6 +174,11 @@ describe('convertAudio', () => {
   it('rejects bitrate on lossless targets instead of dropping it silently', () => {
     expect(() => convertAudio({ format: 'wav', bitrateKbps: 128 })).toThrow(/lossless/);
     expect(() => convertAudio({ format: 'flac', bitrateKbps: 128 })).toThrow(/lossless/);
+    expect(() => convertAudio({ format: 'aiff', bitrateKbps: 128 })).toThrow(/lossless/);
+    expect(() => extractAudio({ format: 'wav', bitrateKbps: 128 })).toThrow(/lossless/);
+    expect(() =>
+      trimAudio({ startSec: 0, durationSec: 1, format: 'flac', bitrateKbps: 128 }),
+    ).toThrow(/lossless/);
   });
 
   it('covers every whitelisted format with an internal codec', () => {
@@ -195,16 +226,19 @@ describe('toVoiceNote', () => {
     expect(plan.args).toContain('2');
   });
 
-  it('mono:false keeps the source channel layout', () => {
+  it('mono:false keeps the source channel layout and rejects mono:true with channels !== 1', () => {
     const plan = toVoiceNote({ mono: false });
     expect(plan.args).not.toContain('-ac');
+    expect(() => toVoiceNote({ mono: true, channels: 2 })).toThrow(/conflicts/);
+    expect(() => toVoiceNote({ mono: 'true' as never })).toThrow();
   });
 });
 
 describe('options validation', () => {
-  it('rejects non-object options', () => {
+  it('rejects non-object and array options', () => {
     const call = (fn: unknown, value: unknown): unknown => (fn as (v: unknown) => unknown)(value);
     expect(() => call(trimAudio, null)).toThrow();
+    expect(() => call(trimAudio, [])).toThrow();
     expect(() => call(trimAudio, 'nope')).toThrow();
     expect(() => call(extractAudio, null)).toThrow();
     expect(() => call(toVoiceNote, 42)).toThrow();

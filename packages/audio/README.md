@@ -41,12 +41,12 @@ const runner = createNodeFfmpegRunner({ ffmpegPath: process.env.FFMPEG_PATH ?? '
 const bytes = await runner.run({ plan: mp3, input: fileBytes, inputExt: 'mp4' });
 ```
 
-| Builder        | What it does                                                                                                      |                                           |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `trimAudio`    | Cut a span (input seek, `-to`/`-t`). Default stream copy; `format` re-encodes.                                    | `AudioTrimmer.tsx` argument order         |
-| `extractAudio` | Drop the video track (`-vn`), default target mp3.                                                                 | `ExtractAudio.tsx`                        |
-| `convertAudio` | Convert between audio formats (`format` required; bitrate on lossless targets is rejected, not silently dropped). | `AudioConverter.tsx`                      |
-| `toVoiceNote`  | Mono Opus in Ogg — the messaging-app voice-note preset (32 kbps default).                                         | New (plan requirement; Levix voice notes) |
+| Builder        | What it does                                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `trimAudio`    | Cut a span (`-ss`/`-to` before `-i`, `-t` after `-i`). Default stream copy; `format` or `copy: false` re-encodes with `-vn`. |
+| `extractAudio` | Drop the video track (`-vn`), default target mp3.                                                                            |
+| `convertAudio` | Convert between audio formats (`format` required; bitrate on lossless targets `wav`/`flac`/`aiff` is rejected).              |
+| `toVoiceNote`  | Mono Opus in Ogg — voice-note preset (32 kbps default).                                                                      |
 
 Formats: `mp3 wav ogg opus flac aac m4a wma amr aiff`. Codecs are an internal
 map — a caller can only select a format key, never supply a codec string.

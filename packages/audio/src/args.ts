@@ -89,13 +89,26 @@ export interface VoiceNoteOptions extends EncodeOptions {
   mono?: boolean;
 }
 
+const LOSSLESS_FORMATS = new Set(['wav', 'flac', 'aiff']);
+
 function requireOptions(value: unknown, fn: string): asserts value is object {
-  if (value === null || typeof value !== 'object') {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new ToolkitError('INVALID_INPUT', `${fn} expects an options object.`);
   }
 }
 
-function encodeTail(options: EncodeOptions, codec: string): string[] {
+function assertOptionalBoolean(value: unknown, label: string): void {
+  if (value !== undefined && typeof value !== 'boolean') {
+    throw new ToolkitError('INVALID_INPUT', `${label} must be a boolean.`);
+  }
+}
+
+function encodeTail(options: EncodeOptions, codec: string, format: string): string[] {
+  if (options.bitrateKbps !== undefined && LOSSLESS_FORMATS.has(format)) {
+    throw new ToolkitError('INVALID_INPUT', `${format} is lossless; bitrateKbps does not apply.`, {
+      details: { format },
+    });
+  }
   const args = ['-c:a', codec];
   if (options.bitrateKbps !== undefined) {
     args.push('-b:a', `${num(assertBitrateKbps(options.bitrateKbps))}k`);
@@ -111,38 +124,61 @@ function encodeTail(options: EncodeOptions, codec: string): string[] {
 
 /**
  * Trim audio. Default: stream copy (fast, no re-encode, frame-boundary
- * exact). Pass `format` to re-encode.
+ * exact). Pass `format` (or `copy: false`) to re-encode.
  *
- * `-ss` before `-i` (input seek) and `-to`/`-t` for the span
- * — the same argument order `AudioTrimmer.tsx` builds.
+ * Uses input seeking (`-ss` before `-i`). When `endSec` is given, `-to` is
+ * placed before `-i` as well so FFmpeg evaluates it in input timestamps
+ * (`[startSec, endSec]`); when `durationSec` is given, `-t` is placed after
+ * `-i` for the output duration.
  */
 export function trimAudio(options: TrimAudioOptions): FfmpegPlan {
   requireOptions(options, 'trimAudio');
+  assertOptionalBoolean(options.copy, 'copy');
   const startSec = assertSeconds(options.startSec, 'startSec');
   const hasEnd = options.endSec !== undefined;
   const hasDuration = options.durationSec !== undefined;
   if (hasEnd === hasDuration) {
     throw new ToolkitError('INVALID_INPUT', 'Provide exactly one of endSec or durationSec.');
   }
-  const args: string[] = ['-i', INPUT_TOKEN];
-  if (startSec > 0) args.push('-ss', num(startSec));
+
+  let endSec: number | undefined;
+  let durationSec: number | undefined;
   if (hasEnd) {
-    const endSec = assertSeconds(options.endSec, 'endSec');
+    endSec = assertSeconds(options.endSec, 'endSec');
     if (endSec <= startSec) {
       throw new ToolkitError('INVALID_INPUT', 'endSec must be greater than startSec.', {
         details: { startSec, endSec },
       });
     }
-    args.push('-to', num(endSec));
   } else {
-    args.push('-t', num(assertSeconds(options.durationSec, 'durationSec')));
+    durationSec = assertSeconds(options.durationSec, 'durationSec');
   }
 
-  if (options.format !== undefined || options.copy === false) {
+  const shouldReencode = options.format !== undefined || options.copy === false;
+  if (!shouldReencode) {
+    if (
+      options.bitrateKbps !== undefined ||
+      options.sampleRateHz !== undefined ||
+      options.channels !== undefined
+    ) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        'Stream-copy trim cannot be combined with bitrateKbps, sampleRateHz, or channels; specify format or copy: false to re-encode.',
+      );
+    }
+  }
+
+  const args: string[] = [];
+  if (startSec > 0) args.push('-ss', num(startSec));
+  if (endSec !== undefined) args.push('-to', num(endSec));
+  args.push('-i', INPUT_TOKEN);
+  if (durationSec !== undefined) args.push('-t', num(durationSec));
+
+  if (shouldReencode) {
     // An explicit format always goes through the whitelist — null and junk
     // fail instead of silently defaulting to mp3.
     const format = options.format === undefined ? 'mp3' : options.format;
-    args.push(...encodeTail(options, codecFor(format)));
+    args.push('-vn', ...encodeTail(options, codecFor(format), format));
     args.push(OUTPUT_TOKEN);
     return { args, outputExt: format };
   }
@@ -161,7 +197,7 @@ export function extractAudio(options: ExtractAudioOptions = {}): FfmpegPlan {
   const format: string = options.format === undefined ? 'mp3' : options.format;
   const codec = codecFor(format);
   const args: string[] = ['-i', INPUT_TOKEN, '-vn'];
-  args.push(...encodeTail(options, codec));
+  args.push(...encodeTail(options, codec, format));
   args.push(OUTPUT_TOKEN);
   return { args, outputExt: format };
 }
@@ -171,36 +207,28 @@ export function extractAudio(options: ExtractAudioOptions = {}): FfmpegPlan {
  * a target is a no-op the caller almost certainly mistyped.
  *
  * `-vn` (audio-only containers), `-c:a <codec>`, `-b:a Nk`
- * for lossy targets; wav is lossless (bitrate not applicable, and passing
- * one for wav is rejected rather than silently dropped).
+ * for lossy targets; lossless formats (wav, flac, aiff) reject `bitrateKbps`
+ * rather than silently dropping it.
  */
 export function convertAudio(options: ConvertAudioOptions): FfmpegPlan {
   requireOptions(options, 'convertAudio');
   const codec = codecFor(options.format);
-  if (
-    options.bitrateKbps !== undefined &&
-    (options.format === 'wav' || options.format === 'flac')
-  ) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `${options.format} is lossless; bitrateKbps does not apply.`,
-      { details: { format: options.format } },
-    );
-  }
   const args: string[] = ['-i', INPUT_TOKEN, '-vn'];
-  args.push(...encodeTail(options, codec));
+  args.push(...encodeTail(options, codec, options.format));
   args.push(OUTPUT_TOKEN);
   return { args, outputExt: options.format };
 }
 
 /**
  * Voice-note preset: mono Opus in an Ogg container — the format messaging
- * apps expect (the plan's `toVoiceNote`, Opus/OGG for Levix).
- *
- * The preset encodes the voice-note requirement as validated constants.
+ * apps commonly expect (32 kbps default).
  */
 export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
   requireOptions(options, 'toVoiceNote');
+  assertOptionalBoolean(options.mono, 'mono');
+  if (options.mono === true && options.channels !== undefined && options.channels !== 1) {
+    throw new ToolkitError('INVALID_INPUT', 'mono: true conflicts with channels !== 1.');
+  }
   const args: string[] = ['-i', INPUT_TOKEN, '-vn', '-c:a', 'libopus'];
   args.push('-b:a', `${num(assertBitrateKbps(options.bitrateKbps ?? 32))}k`);
   if (options.channels !== undefined) {
@@ -212,6 +240,6 @@ export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
     args.push('-ar', num(assertSampleRateHz(options.sampleRateHz)));
   }
   args.push(OUTPUT_TOKEN);
-  // Voice notes live in an Ogg container — Opus-in-MP4 is not a thing.
+  // Voice notes use an Ogg container (Opus-in-Ogg).
   return { args, outputExt: 'ogg' };
 }

@@ -39,8 +39,8 @@ import { manifest } from '@leviro/toolkit-video/manifest';
 // Stream-copy mute: ['-i', in, '-an', '-c:v', 'copy', out].
 muteVideo();
 
-// Re-encode by default (frame-accurate). copy:true accepts keyframe-snapped
-// cuts — video stream-copy snaps to keyframes, which can be a second away.
+// Input seek (`-ss`/`-to` before `-i`), re-encoded by default (frame-accurate).
+// `copy: true` accepts keyframe-snapped cuts (cannot combine with format/quality/maxHeightPx).
 trimVideo({ startSec: 2, endSec: 10 });
 
 // Convert: mp4 → libx264 veryfast + CRF table + aac +
@@ -66,8 +66,8 @@ between the two packages is needed.
 ```ts
 import { createNodeFfmpegRunner } from '@leviro/toolkit-video/node-ffmpeg';
 
-// Levix passes its checksum-pinned FFMPEG_PATH; the binary is the CALLER's
-// responsibility (its GPL/LGPL obligations travel with it, not with this MIT
+// Pass the caller's FFMPEG_PATH; the external binary is the caller's
+// responsibility (any GPL/LGPL obligations travel with it, not this MIT
 // package).
 const runner = createNodeFfmpegRunner({ ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg' });
 const bytes = await runner.run({
@@ -81,14 +81,20 @@ const bytes = await runner.run({
 
 Security model: `spawn(path, args, { shell: false })` — no shell anywhere;
 temp directories and file names are runner-generated (`randomBytes`), never
-caller strings; `inputExt`/`outputExt` validated to `/^[A-Za-z0-9]{1,5}$/`;
-input size checked before the temp write, output size before the read; stderr
-capped at 64 KB with a control-character-stripped tail in errors.
+caller strings; `inputExt`/`outputExt` validated to `/^[A-Za-z0-9]{1,5}$/`
+(and conflicting `outputExt` vs `plan.outputExt` is rejected); input size is
+checked before the temp write; output size injects `-fs <maxOutputBytes>`
+before the output path, checks `stat()` before reading, and re-verifies the
+read length (note: FFmpeg muxer buffering/trailers can still exceed `-fs` on
+disk before `stat()` rejects it, and `readFile()` allocates the validated
+output buffer up to `maxOutputBytes`); stderr is capped at 64 KB with a
+control-character-stripped tail in errors.
 
 Cancellation honesty: a timeout never
 interrupts the engine by itself. Abort (and timeout — it composes into the
 same signal) sends SIGTERM, then SIGKILL after `killGraceMs` (default 2 s).
-The kill is asynchronous; the promise settles when the process has exited.
+The kill is asynchronous; the promise settles once the process exits and
+temp directory cleanup is awaited.
 
 ### Browser — `/browser-ffmpeg`
 
@@ -98,21 +104,33 @@ import { createBrowserFfmpegRunner, readDeviceHints } from '@leviro/toolkit-vide
 import { maxInputBytes } from '@leviro/toolkit-video';
 
 const ffmpeg = new FFmpeg();
-// SELF-HOSTED core URLs — no CDN (the core is GPL-2.0; caller's obligation).
-await ffmpeg.load({ coreURL: '/ffmpeg/ffmpeg-core.js', wasmURL: '/ffmpeg/ffmpeg-core.wasm' });
-
 const runner = createBrowserFfmpegRunner({
   ffmpeg,
+  // SELF-HOSTED core URLs — no CDN (caller satisfies core obligations).
+  loadConfig: { coreURL: '/ffmpeg/ffmpeg-core.js', wasmURL: '/ffmpeg/ffmpeg-core.wasm' },
   defaults: { maxInputBytes: maxInputBytes(readDeviceHints()) },
 });
 ```
 
-The wrapper adds hard-won guards: token/
-extension validation, runner-generated virtual-FS names, input/output caps
-checked before the work / before the read (exceeding a WASM heap does not
-fail gracefully — it kills the tab), and cancellation by `terminate()` — the
-only reliable interrupt for an in-flight WASM transcode. **A terminated
-instance is not reusable**; the next run pays the load cost again.
+Lifecycle & concurrency model:
+
+- **Serialized per runner:** operations on one `createBrowserFfmpegRunner`
+  instance run one at a time in FIFO order so concurrent calls cannot
+  overwrite, delete, or terminate each other's virtual files or worker.
+  Queued runs honor their own `AbortSignal`/`timeoutMs` without disturbing
+  the active run. Distinct runner instances remain independent.
+- **Recovery & reload:** failed `load()` is not cached (the next run retries
+  initialization). Cancelling or timing out an active run calls `terminate()`
+  to interrupt the WASM worker, resets loaded state, and invalidates stale load
+  generations so the next run calls `load()` again cleanly.
+- **Output & progress:** injects `-fs <maxOutputBytes>` before the output
+  path, rejects non-zero/non-numeric exit codes without reading output,
+  deletes stale output names before `exec`, and verifies non-empty output and
+  `bytes.byteLength <= maxOutputBytes` before returning. Note that
+  `ffmpeg.readFile()` may still allocate output bytes in browser memory before
+  the post-read check runs. If the peer exposes `on('progress', ...)` /
+  `off(...)`, progress events are forwarded and the listener is always removed
+  in `finally`.
 
 ### Media tiers
 
@@ -133,8 +151,10 @@ runner or per call.
 
 - The `/browser-ffmpeg` wrapper is contract-verified against a structural
   fake in the test suite; the real WASM engine runs only in a real browser
-  and is verified by the consumer. The `/node-ffmpeg` runner IS verified
-  against a real FFmpeg binary in the test suite (skipped when none exists).
+  and requires manual consumer verification with a self-hosted `@ffmpeg/ffmpeg`
+  core. The `/node-ffmpeg` runner is verified against a real FFmpeg binary in
+  the test suite (set `REQUIRE_REAL_FFMPEG=1` to fail instead of skipping when
+  `ffmpeg` is absent).
 - Single-threaded WASM core: no SharedArrayBuffer, no COOP/COEP needed —
   but also no multi-core speed.
 - `avi`/`mkv`/`mov` containers are not in the convert whitelist; stream-copy operations preserve any input
