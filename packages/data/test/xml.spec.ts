@@ -279,4 +279,10 @@ describe('serializeXml — build', () => {
       /output/,
     );
   });
+
+  it('rejects invalid BigInt rootName with INVALID_INPUT instead of raw TypeError', () => {
+    expect(() => serializeXml({ a: 1 }, { rootName: 1n as unknown as string })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
 });

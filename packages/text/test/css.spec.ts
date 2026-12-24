@@ -86,6 +86,27 @@ describe('css — errors and limits', () => {
     expect(performance.now() - t).toBeLessThan(3000);
   });
 
+  it('adversarial: repeated opening braces stay linear (<50ms) and enforce incremental budget before indent allocation', () => {
+    const braces = '{'.repeat(25_000);
+    beautifyCss('{'); // warm-up
+    const t = performance.now();
+    const out = beautifyCss(braces);
+    const ms = performance.now() - t;
+    expect(out.length).toBe(49_999);
+    expect(ms).toBeLessThan(50);
+
+    // Budget checked before materializing large pending indent on first content char.
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      beautifyCss(`${'{'.repeat(1_000)}a`, { limits: { maxOutputChars: 2_500 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.outputChars).toBeGreaterThan(2_500);
+    expect(caught?.details?.outputChars).toBeLessThan(5_000);
+  });
+
   it('enforces exact maxOutputChars boundaries and rejects quadratic brace amplification', () => {
     // 'a{b:c;}' -> 'a {\n  b:c;\n}' (12 chars)
     expect(beautifyCss('a{b:c;}', { limits: { maxOutputChars: 12 } })).toBe('a {\n  b:c;\n}');

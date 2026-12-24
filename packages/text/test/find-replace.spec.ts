@@ -107,6 +107,9 @@ describe('findReplace — errors and limits', () => {
     expect(codeOf(() => findReplace('a', { find: 'a', replace: 5 as never }))).toBe(
       'INVALID_INPUT',
     );
+    expect(codeOf(() => findReplace('a', { find: 'a', replace: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
     // A JSON-parsed options object with a nested object replace value (the
     // prototype-pollution shape) is rejected, not stringified.
     expect(
@@ -148,6 +151,22 @@ describe('findReplace — errors and limits', () => {
     expect(caught?.code).toBe('LIMIT_EXCEEDED');
     expect(caught?.details?.maxOutputChars).toBe(3);
     expect(caught?.details?.outputChars).toBeGreaterThan(3);
+
+    // High-amplification input stops incrementally near maxOutputChars rather than
+    // materializing the full 500M amplified output.
+    let ampCaught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      findReplace('a'.repeat(50_000), {
+        find: 'a',
+        replace: 'x'.repeat(10_000),
+        limits: { maxOutputChars: 50_000 },
+      });
+    } catch (err) {
+      ampCaught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(ampCaught?.code).toBe('LIMIT_EXCEEDED');
+    expect(ampCaught?.details?.maxOutputChars).toBe(50_000);
+    expect(ampCaught?.details?.outputChars).toBe(60_000);
   });
 
   it('enforces exact maxOutputChars boundary across global, tail, all:false, and empty find', () => {

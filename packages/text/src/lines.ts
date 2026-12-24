@@ -64,13 +64,13 @@ export function transformLines(text: string, options?: TransformLinesOptions): s
   const removeEmpty = requireBooleanOption(options?.removeEmpty, 'removeEmpty', true);
   const dedupe = requireBooleanOption(options?.dedupe, 'dedupe', true);
 
-  const sort = options?.sort ?? 'none';
+  const sort = options?.sort === undefined ? 'none' : options.sort;
   if (typeof sort !== 'string' || !SORTS.includes(sort)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown sort mode: ${String(sort)}.`, {
       details: { sort, allowed: SORTS },
     });
   }
-  const caseMode = options?.case ?? 'none';
+  const caseMode = options?.case === undefined ? 'none' : options.case;
   if (typeof caseMode !== 'string' || !CASES.includes(caseMode)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown case mode: ${String(caseMode)}.`, {
       details: { case: caseMode, allowed: CASES },
@@ -91,13 +91,13 @@ export function transformLines(text: string, options?: TransformLinesOptions): s
       });
     }
     useNumbering = true;
-    numStart = numbering === true ? 1 : (numbering.start ?? 1);
+    numStart = numbering === true || numbering.start === undefined ? 1 : numbering.start;
     if (typeof numStart !== 'number' || !Number.isSafeInteger(numStart) || numStart < 0) {
       throw new ToolkitError('INVALID_INPUT', `numberLines.start must be a non-negative integer.`, {
         details: { start: numStart },
       });
     }
-    numSuffix = numbering === true ? '. ' : (numbering.suffix ?? '. ');
+    numSuffix = numbering === true || numbering.suffix === undefined ? '. ' : numbering.suffix;
     if (typeof numSuffix !== 'string') {
       throw new ToolkitError('INVALID_INPUT', 'numberLines.suffix must be a string.', {
         details: { suffix: typeof numSuffix },

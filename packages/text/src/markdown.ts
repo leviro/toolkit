@@ -52,20 +52,21 @@ export interface MarkdownToHtmlOptions {
   limits?: LimitsInput;
 }
 
+function escapeHtmlRaw(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /** Escape the five characters that can break out of HTML text or a quoted
  * attribute. */
 export function escapeHtml(s: string, options?: { limits?: LimitsInput }): string {
   requireString(s, 's');
-  if (options === undefined) {
-    return s
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
   requireOptionsObject(options, 'escapeHtml');
-  const limits = resolveTextLimits(options.limits);
+  const limits = resolveTextLimits(options?.limits);
   enforceTextChars(s, limits, 'escapeHtml input');
   let escapedLen = 0;
   for (let i = 0; i < s.length; i++) {
@@ -76,12 +77,7 @@ export function escapeHtml(s: string, options?: { limits?: LimitsInput }): strin
     else escapedLen += 1;
     enforceOutputChars(escapedLen, limits, 'escapeHtml output');
   }
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return escapeHtmlRaw(s);
 }
 
 /** `safeUrl`: scheme whitelist over the trimmed URL. */
@@ -161,7 +157,7 @@ export async function markdownToHtml(
       renderer: {
         // Safe mode: every raw HTML token becomes escaped text.
         html({ text }: { text: string }) {
-          return escapeHtml(text);
+          return escapeHtmlRaw(text);
         },
         link(
           this: { parser: { parseInline(tokens: unknown): string } },
@@ -174,8 +170,8 @@ export async function markdownToHtml(
           const label = this.parser.parseInline(token.tokens);
           const safe = safeUrl(token.href);
           if (safe === null) return label; // unsafe href → text only
-          const href = escapeHtml(safe);
-          const title = token.title ? ` title="${escapeHtml(String(token.title))}"` : '';
+          const href = escapeHtmlRaw(safe);
+          const title = token.title ? ` title="${escapeHtmlRaw(String(token.title))}"` : '';
           return `<a href="${href}"${title} target="_blank" rel="noopener noreferrer nofollow">${label}</a>`;
         },
         image(
@@ -183,10 +179,10 @@ export async function markdownToHtml(
           token: { href: string; title?: string | null; text: string },
         ) {
           const safe = safeUrl(token.href);
-          if (safe === null) return escapeHtml(token.text); // dangerous src → alt text
-          const src = escapeHtml(safe);
-          const alt = escapeHtml(token.text);
-          const title = token.title ? ` title="${escapeHtml(String(token.title))}"` : '';
+          if (safe === null) return escapeHtmlRaw(token.text); // dangerous src → alt text
+          const src = escapeHtmlRaw(safe);
+          const alt = escapeHtmlRaw(token.text);
+          const title = token.title ? ` title="${escapeHtmlRaw(String(token.title))}"` : '';
           return `<img src="${src}" alt="${alt}"${title}>`;
         },
       },

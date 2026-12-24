@@ -24,7 +24,7 @@
  * cannot blow up.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { requireOptionsObject, requireString } from './limits.js';
+import { type LimitsInput, requireString, resolveLegacyLimits } from './limits.js';
 
 /**
  * Placeholder sentinels: U+0001–U+0005, written as escapes.
@@ -98,6 +98,8 @@ export interface MarkdownToWhatsappOptions {
    * bulk of the allocation, not after) and once more at the end.
    */
   maxOutputChars?: number;
+  /** Shared resource budgets (merged via `Math.min` when legacy limits are also given). */
+  limits?: LimitsInput;
 }
 
 /** Shared input guard: one typed error, one budget, every entry point. */
@@ -787,17 +789,23 @@ function convertTables(
 /** Convert a Markdown document to WhatsApp-flavoured text. */
 export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptions): string {
   requireString(md, 'md');
-  requireOptionsObject(options, 'markdownToWhatsapp');
-  const { rowLabel = defaultRowLabel, maxChars, maxOutputChars } = options ?? {};
+  const limits = resolveLegacyLimits(options, 'markdownToWhatsapp');
+  const rowLabel = options?.rowLabel === undefined ? defaultRowLabel : options.rowLabel;
   if (typeof rowLabel !== 'function') {
     throw new ToolkitError('INVALID_INPUT', `rowLabel must be a function, got ${typeof rowLabel}.`);
   }
-  validatePositive('maxChars', maxChars ?? DEFAULT_MAX_CHARS);
-  const outputBudget = maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
-  validatePositive('maxOutputChars', outputBudget);
+  if (options?.maxOutputChars !== undefined) {
+    validatePositive('maxOutputChars', options.maxOutputChars);
+  }
+  const outputBudget =
+    options?.maxOutputChars !== undefined
+      ? options.limits?.maxOutputChars !== undefined
+        ? Math.min(limits.maxOutputChars, options.maxOutputChars)
+        : options.maxOutputChars
+      : limits.maxOutputChars;
 
   if (!md) return '';
-  enforceCharLimit(md, maxChars);
+  enforceCharLimit(md, limits.maxInputChars);
 
   // 0. Strip sentinel-range control characters from the input so a pasted
   // U+0001–U+0005 cannot flip the parity of the placeholders below.

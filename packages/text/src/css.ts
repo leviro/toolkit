@@ -92,16 +92,40 @@ export function beautifyCss(css: string, options?: CssOptions): string {
   const limits = resolveTextLimits(options?.limits);
   enforceTextChars(css, limits, 'beautifyCss input');
 
-  // Incremental trailing-trim buffer so brace/semicolon trimming stays O(1)
-  // amortised and output length is checked before quadratic indent growth.
+  // Incremental trailing-trim buffer with deferred indent materialisation so
+  // repeated braces/whitespace do not allocate O(n²) spaces before trimming,
+  // and output length is checked before allocating indentation.
   const chunks: string[] = [];
   let totalLen = 0;
   let lastNonWsLen = 0;
+  let pendingNewlines = 0;
+  let pendingIndent = 0;
+  let pendingSpaces = 0;
   const pushChunk = (s: string) => {
     chunks.push(s);
     totalLen += s.length;
   };
+  const clearPendingWs = () => {
+    pendingNewlines = 0;
+    pendingIndent = 0;
+    pendingSpaces = 0;
+  };
+  const flushPendingWs = () => {
+    if (pendingNewlines > 0) {
+      pushChunk('\n'.repeat(pendingNewlines));
+      pendingNewlines = 0;
+    }
+    if (pendingIndent > 0) {
+      pushChunk('  '.repeat(pendingIndent));
+      pendingIndent = 0;
+    }
+    if (pendingSpaces > 0) {
+      pushChunk(' '.repeat(pendingSpaces));
+      pendingSpaces = 0;
+    }
+  };
   const trimTrailing = () => {
+    clearPendingWs();
     while (chunks.length > 0) {
       const last = chunks[chunks.length - 1] as string;
       const trimmed = last.trimEnd();
@@ -114,7 +138,6 @@ export function beautifyCss(css: string, options?: CssOptions): string {
     }
   };
   let indent = 0;
-  const t = (n: number): string => '  '.repeat(n);
 
   const compact = css.replace(/\s+/g, ' ').trim();
   const leadingWsLen = compact.startsWith('{') || compact.startsWith('}') ? 1 : 0;
@@ -122,30 +145,37 @@ export function beautifyCss(css: string, options?: CssOptions): string {
     const c = compact[i] as string;
     if (c === '{') {
       trimTrailing();
-      pushChunk(' {\n');
-      lastNonWsLen = totalLen - 1 - leadingWsLen;
+      pushChunk(' {');
+      lastNonWsLen = totalLen - leadingWsLen;
       enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
-      pushChunk(t(indent + 1));
       indent++;
+      pendingNewlines = 1;
+      pendingIndent = indent;
     } else if (c === '}') {
       indent = Math.max(0, indent - 1);
       trimTrailing();
-      const closePrefix = `\n${t(indent)}}`;
-      pushChunk(closePrefix);
-      lastNonWsLen = totalLen - leadingWsLen;
+      const closeLen = 1 + indent * 2 + 1;
+      lastNonWsLen = totalLen + closeLen - leadingWsLen;
       enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
-      pushChunk(`\n${indent === 0 ? '\n' : t(indent)}`);
+      pushChunk(`\n${'  '.repeat(indent)}}`);
+      pendingNewlines = indent === 0 ? 2 : 1;
+      pendingIndent = indent === 0 ? 0 : indent;
     } else if (c === ';') {
-      pushChunk(';\n');
-      lastNonWsLen = totalLen - 1 - leadingWsLen;
+      const wsLen = pendingNewlines + pendingIndent * 2 + pendingSpaces;
+      lastNonWsLen = totalLen + wsLen + 1 - leadingWsLen;
       enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
-      pushChunk(t(indent));
+      flushPendingWs();
+      pushChunk(';');
+      pendingNewlines = 1;
+      pendingIndent = indent;
+    } else if (c === ' ') {
+      pendingSpaces++;
     } else {
+      const wsLen = pendingNewlines + pendingIndent * 2 + pendingSpaces;
+      lastNonWsLen = totalLen + wsLen + 1 - leadingWsLen;
+      enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
+      flushPendingWs();
       pushChunk(c);
-      if (c !== ' ') {
-        lastNonWsLen = totalLen - leadingWsLen;
-        enforceOutputChars(lastNonWsLen, limits, 'beautifyCss output');
-      }
     }
   }
 

@@ -110,9 +110,18 @@ describe('convertData — round-trip pairs', () => {
     );
   });
 
-  it('rejects unknown formats', () => {
+  it('rejects unknown formats (including BigInt/Symbol) with INVALID_INPUT', () => {
     expect(() => convertData('{}', 'json', 'toml')).toThrow(/Unknown to format/);
     expect(() => convertData('{}', 'json5', 'json')).toThrow(/Unknown from format/);
+    expect(() => convertData('{}', 1n as unknown as string, 'json')).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => convertData('{}', 'json', Symbol('x') as unknown as string)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() =>
+      convertData('{}', 'json', 'xml', { xmlRootName: 1n as unknown as string }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
 
   it('propagates source parse errors', () => {

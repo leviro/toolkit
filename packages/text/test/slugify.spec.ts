@@ -78,8 +78,9 @@ describe('slugify — no user regex, ever', () => {
 });
 
 describe('slugify — errors and limits', () => {
-  it('rejects an empty separator with INVALID_INPUT', () => {
+  it('rejects an empty, null, or non-string separator with INVALID_INPUT', () => {
     expect(codeOf(() => slugify('x', { separator: '' }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => slugify('x', { separator: null as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => slugify('x', { separator: 5 as never }))).toBe('INVALID_INPUT');
   });
 
@@ -110,6 +111,47 @@ describe('slugify — errors and limits', () => {
     // NFKD amplification: 'ﬃﬃ' -> 'ffiffi' (6 chars)
     expect(slugify('ﬃﬃ', { limits: { maxOutputChars: 6 } })).toBe('ffiffi');
     expect(codeOf(() => slugify('ﬃﬃ', { limits: { maxOutputChars: 5 } }))).toBe('LIMIT_EXCEEDED');
+  });
+
+  it('enforces maxOutputChars incrementally when separator contains allowed chars and bounds NFKD expansion', () => {
+    let caughtSep: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      slugify('a '.repeat(100_000), {
+        separator: 'x'.repeat(500),
+        limits: { maxOutputChars: 100 },
+      });
+    } catch (err) {
+      caughtSep = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caughtSep?.code).toBe('LIMIT_EXCEEDED');
+    expect(caughtSep?.details?.outputChars).toBeLessThan(2_000);
+
+    // Trailing separator is trimmed before exact output check.
+    expect(slugify('a ', { separator: 'x'.repeat(500), limits: { maxOutputChars: 100 } })).toBe(
+      'a',
+    );
+    expect(
+      codeOf(() => slugify('a b', { separator: 'x'.repeat(500), limits: { maxOutputChars: 100 } })),
+    ).toBe('LIMIT_EXCEEDED');
+
+    // High-expansion NFKD runs (ligatures like U+FDFA / U+FB03) chunk cleanly and abort near limit.
+    let caughtNfkd: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      slugify('\ufdfa'.repeat(10_000), { keepArabic: true, limits: { maxOutputChars: 100 } });
+    } catch (err) {
+      caughtNfkd = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caughtNfkd?.code).toBe('LIMIT_EXCEEDED');
+    expect(caughtNfkd?.details?.outputChars).toBe(101);
+
+    expect(
+      codeOf(() =>
+        slugify('\ufdfa'.repeat(20_000), { transliterate: true, limits: { maxOutputChars: 100 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(codeOf(() => slugify('ﬃ'.repeat(20_000), { limits: { maxOutputChars: 100 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
   });
 
   it('rejects malformed options and non-boolean flags', () => {

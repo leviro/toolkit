@@ -17,6 +17,7 @@ import { ToolkitError } from '@leviro/toolkit-core';
 import {
   assertOptionsObject,
   enforceInputChars,
+  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
   stripBom,
@@ -38,7 +39,7 @@ export function validateCsvDelimiter(raw: unknown): string {
   ) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `delimiter must be a single character other than \\n, \\r, ", or \\0, got ${JSON.stringify(delimiter)}.`,
+      `delimiter must be a single character other than \\n, \\r, ", or \\0, got ${formatInvalidValue(delimiter)}.`,
     );
   }
   return delimiter;
@@ -49,7 +50,7 @@ export function validateCsvLineEnding(raw: unknown): '\n' | '\r\n' {
   if (lineEnding !== '\n' && lineEnding !== '\r\n') {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `lineEnding must be '\\n' or '\\r\\n', got ${JSON.stringify(lineEnding)}.`,
+      `lineEnding must be '\\n' or '\\r\\n', got ${formatInvalidValue(lineEnding)}.`,
     );
   }
   return lineEnding;
@@ -265,7 +266,7 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
       raw = '';
     } else if (typeof v === 'object') {
       try {
-        raw = JSON.stringify(v);
+        raw = JSON.stringify(v) ?? '';
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new ToolkitError('INVALID_INPUT', `Could not serialize CSV cell: ${message}`);
@@ -297,13 +298,16 @@ export function serializeCsv(data: unknown, options: SerializeCsvOptions = {}): 
   const joiner = lineEnding;
   const lines: string[] = [];
   if (keys.length === 0) {
-    for (const v of arr) lines.push(esc(v));
+    for (const v of arr) {
+      if (lines.length > 0) charge(joiner.length);
+      lines.push(esc(v));
+    }
   } else {
     lines.push(lineFor((k) => k)); // header row: escaped + neutralised like any cell
     for (const o of arr) {
+      charge(joiner.length);
       lines.push(lineFor((k) => ownCell(o, k)));
     }
   }
-  if (lines.length > 1) charge((lines.length - 1) * joiner.length);
   return lines.join(joiner);
 }

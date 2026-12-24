@@ -28,6 +28,7 @@ import {
   type DataLimits,
   enforceInputChars,
   enforceOutputChars,
+  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
   stripBom,
@@ -395,7 +396,7 @@ export function serializeXml(value: unknown, options: SerializeXmlOptions = {}):
   ) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `rootName must be a non-empty string, got ${JSON.stringify(options.rootName)}.`,
+      `rootName must be a non-empty string, got ${formatInvalidValue(options.rootName)}.`,
     );
   }
   checkDepth(value, limits, 'XML value');

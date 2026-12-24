@@ -79,10 +79,16 @@ describe('formatJson — limits', () => {
     expect(() => formatJson(deep, { limits: { maxDepth: 400 } })).not.toThrow();
   });
 
-  it('rejects invalid limit values', () => {
+  it('rejects invalid limit values (including unsafe integers like 1e20)', () => {
     expect(() => formatJson('{}', { limits: { maxDepth: 0 } })).toThrow(/positive integer/);
     expect(() => formatJson('{}', { limits: { maxDepth: 1.5 } })).toThrow(/positive integer/);
     expect(() => formatJson('{}', { limits: { maxDepth: -3 } })).toThrow(/positive integer/);
+    expect(() => formatJson('{}', { limits: { maxInputChars: 1e20 } })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() =>
+      formatJson('{}', { limits: { maxInputChars: Number.MAX_SAFE_INTEGER + 2 } }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
 });
 
@@ -201,22 +207,57 @@ describe('jsonToTypeScript — interface generation', () => {
     expect(jsonToTypeScript(sample)).toContain('export interface');
   });
 
-  it('caps the scalar-root output (unbounded rootName)', () => {
+  it('caps the scalar-root output and enforces maxInputChars on rootName', () => {
     // The per-declaration charge cannot see a caller-supplied rootName; the
-    // final output check must catch a giant `export type` alias.
+    // final output check must catch a giant `export type` alias, and huge
+    // rootName strings must fail maxInputChars before processing.
     expect(() =>
       jsonToTypeScript('1', {
         rootName: 'x'.repeat(1000),
         limits: { maxOutputChars: 100 },
       }),
     ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    expect(() =>
+      jsonToTypeScript('1', {
+        rootName: ' '.repeat(1_000_000),
+        limits: { maxInputChars: 10 },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+  });
+
+  it('charges property lines incrementally for a single wide object', () => {
+    const wide = JSON.stringify(
+      Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`prop_${i}`, i])),
+    );
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      jsonToTypeScript(wide, { limits: { maxOutputChars: 200 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.outputChars).toBeGreaterThan(200);
+    expect(caught?.details?.outputChars).toBeLessThan(300);
   });
 });
 
-const generatedTypeScript: string[] = [];
+interface QueuedTsSource {
+  label: string;
+  source: string;
+}
 
-function assertStrictTypeScriptCompiles(source: string): void {
-  generatedTypeScript.push(source);
+const generatedTypeScript: QueuedTsSource[] = [];
+
+function assertStrictTypeScriptCompiles(source: string, label = 'case'): void {
+  generatedTypeScript.push({ label, source });
+}
+
+function assertUniqueDeclarationNames(source: string): string[] {
+  const names = [...source.matchAll(/^export (?:interface|type) ([A-Za-z_$][A-Za-z0-9_$]*)/gm)].map(
+    (m) => m[1] as string,
+  );
+  expect(new Set(names).size, `duplicate TS declarations in:\n${source}`).toBe(names.length);
+  return names;
 }
 
 afterAll(() => {
@@ -231,9 +272,10 @@ afterAll(() => {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
       skipLibCheck: true,
     };
-    const files = generatedTypeScript.map((source, index) => {
-      const file = join(dir, `generated-${index}.ts`);
-      writeFileSync(file, source, 'utf8');
+    const files = generatedTypeScript.map((entry, index) => {
+      const slug = entry.label.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40) || 'case';
+      const file = join(dir, `generated-${index}-${slug}.ts`);
+      writeFileSync(file, entry.source, 'utf8');
       return file;
     });
     const program = ts.createProgram(files, options);
@@ -251,6 +293,7 @@ afterAll(() => {
       `TypeScript diagnostics for ${generatedTypeScript.length} declarations`,
     ).toEqual([]);
   } finally {
+    generatedTypeScript.length = 0;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -331,17 +374,52 @@ describe('jsonToTypeScript — root arrays, heterogeneous shapes, collisions', (
 });
 
 describe('jsonToTypeScript — valid TypeScript identifiers and property keys', () => {
-  it('sanitizes numeric-leading, punctuation, Unicode, and empty/Pascal-empty type names', () => {
-    const samples = [
-      '{"123":{"v":1}}',
-      '{"123abc":{"v":1},"123-def":{"w":2}}',
-      '{"---":{"a":1},"...":{"b":2},"🔥":{"c":3}}',
-      '{"مرحبا":{"a":1},"日本語":{"b":2}}',
-      '{"":{"a":1}}',
+  it('sanitizes numeric-leading, punctuation, Unicode, and empty/Pascal-empty type names with unique declarations', () => {
+    const samples: Array<{
+      label: string;
+      json: string;
+      expectedNames: string[];
+      snippets: string[];
+    }> = [
+      {
+        label: 'numeric-only',
+        json: '{"123":{"v":1}}',
+        expectedNames: ['T123', 'Root'],
+        snippets: ['"123": T123;'],
+      },
+      {
+        label: 'numeric-prefixed',
+        json: '{"123abc":{"v":1},"123-def":{"w":2}}',
+        expectedNames: ['T123abc', 'T123Def', 'Root'],
+        snippets: ['v: number;', 'w: number;'],
+      },
+      {
+        label: 'punctuation-collision',
+        json: '{"---":{"a":1},"...":{"b":2},"🔥":{"c":3}}',
+        expectedNames: ['Item', 'Item2', 'Item3', 'Root'],
+        snippets: ['a: number;', 'b: number;', 'c: number;'],
+      },
+      {
+        label: 'unicode-collision',
+        json: '{"مرحبا":{"a":1},"日本語":{"b":2}}',
+        expectedNames: ['Item', 'Item2', 'Root'],
+        snippets: ['a: number;', 'b: number;'],
+      },
+      {
+        label: 'empty-key',
+        json: '{"":{"a":1}}',
+        expectedNames: ['Item', 'Root'],
+        snippets: ['"": Item;'],
+      },
     ];
     for (const sample of samples) {
-      const out = jsonToTypeScript(sample);
-      assertStrictTypeScriptCompiles(out);
+      const out = jsonToTypeScript(sample.json);
+      const names = assertUniqueDeclarationNames(out);
+      expect(names).toEqual(sample.expectedNames);
+      for (const snippet of sample.snippets) {
+        expect(out).toContain(snippet);
+      }
+      assertStrictTypeScriptCompiles(out, sample.label);
     }
   });
 

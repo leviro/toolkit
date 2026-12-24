@@ -102,18 +102,30 @@ function isAllowed(ch: string, keepArabic: boolean): boolean {
 }
 
 const SLUG_CHUNK = 16_384;
+const MAX_NFKD_LOOKAHEAD = 1024;
+const COMBINING_MARK = /^\p{M}/u;
 
 function isSafeNfkdSplit(text: string, idx: number): boolean {
   if (idx <= 0 || idx >= text.length) return true;
   const code = text.charCodeAt(idx);
-  // BMP starters outside combining blocks never reorder across preceding text in NFKD.
-  return code < 0x0300 || (code >= 0x0621 && code <= 0x064a);
+  if (code < 0x0300) return true;
+  // Never split inside a UTF-16 surrogate pair.
+  if (code >= 0xdc00 && code <= 0xdfff) return false;
+  // Never split before Hangul Jamo conjoining/compat characters.
+  if (
+    (code >= 0x1100 && code <= 0x11ff) ||
+    (code >= 0xa960 && code <= 0xa97f) ||
+    (code >= 0xd7b0 && code <= 0xd7ff)
+  ) {
+    return false;
+  }
+  return !COMBINING_MARK.test(text.slice(idx, idx + 2));
 }
 
 export function slugify(text: string, options?: SlugifyOptions): string {
   requireString(text, 'text');
   requireOptionsObject(options, 'slugify');
-  const separator = options?.separator ?? '-';
+  const separator = options?.separator === undefined ? '-' : options.separator;
   if (typeof separator !== 'string' || separator.length === 0) {
     throw new ToolkitError('INVALID_INPUT', 'slugify separator must be a non-empty string.', {
       details: { separator },
@@ -128,6 +140,9 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   enforceTextChars(separator, limits, 'slugify separator');
 
   const sepHasAllowed = [...separator].some((c) => isAllowed(c, keepArabic));
+  // One trailing separator may be trimmed after joining; allow up to
+  // maxOutputChars + separator.length before cutting off amplification.
+  const sepOutputCeiling = limits.maxOutputChars + separator.length;
   const chunks: string[] = [];
   let outChars = 0;
   let inRun = false;
@@ -135,43 +150,51 @@ export function slugify(text: string, options?: SlugifyOptions): string {
 
   for (let i = 0; i < text.length; ) {
     let end = Math.min(text.length, i + SLUG_CHUNK);
-    while (end < text.length && !isSafeNfkdSplit(text, end)) end++;
+    const maxEnd = Math.min(text.length, end + MAX_NFKD_LOOKAHEAD);
+    while (end < maxEnd && !isSafeNfkdSplit(text, end)) end++;
+    if (end < text.length) {
+      const code = text.charCodeAt(end);
+      if (code >= 0xdc00 && code <= 0xdfff) end++;
+    }
     let s = text.slice(i, end).normalize('NFKD').replace(COMBINING, '');
     if (lower) s = s.toLowerCase();
     i = end;
 
-    if (transliterate) {
-      let mapped = '';
-      for (const ch of s) mapped += TRANSLIT.get(ch) ?? ch;
-      s = mapped;
-    }
-
-    for (const ch of s) {
-      if (isAllowed(ch, keepArabic)) {
-        if (sepHasAllowed) {
-          chunks.push(ch);
-          outChars += ch.length;
-        } else {
-          const prefix = pendingSep ? separator : '';
-          outChars += prefix.length + ch.length;
-          enforceOutputChars(outChars, limits, 'slugify output');
-          if (pendingSep) {
-            chunks.push(separator);
-            pendingSep = false;
+    for (const rawCh of s) {
+      const piece = transliterate ? (TRANSLIT.get(rawCh) ?? rawCh) : rawCh;
+      for (const ch of piece) {
+        if (isAllowed(ch, keepArabic)) {
+          if (sepHasAllowed) {
+            outChars += ch.length;
+            if (outChars > sepOutputCeiling) {
+              enforceOutputChars(outChars, limits, 'slugify output');
+            }
+            chunks.push(ch);
+          } else {
+            const prefix = pendingSep ? separator : '';
+            outChars += prefix.length + ch.length;
+            enforceOutputChars(outChars, limits, 'slugify output');
+            if (pendingSep) {
+              chunks.push(separator);
+              pendingSep = false;
+            }
+            chunks.push(ch);
           }
-          chunks.push(ch);
-        }
-        inRun = false;
-      } else if (!inRun) {
-        if (sepHasAllowed) {
-          if (outChars > 0) {
-            chunks.push(separator);
-            outChars += separator.length;
+          inRun = false;
+        } else if (!inRun) {
+          if (sepHasAllowed) {
+            if (outChars > 0) {
+              outChars += separator.length;
+              if (outChars > sepOutputCeiling) {
+                enforceOutputChars(outChars, limits, 'slugify output');
+              }
+              chunks.push(separator);
+            }
+          } else if (outChars > 0) {
+            pendingSep = true;
           }
-        } else if (outChars > 0) {
-          pendingSep = true;
+          inRun = true;
         }
-        inRun = true;
       }
     }
   }

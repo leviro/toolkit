@@ -217,13 +217,13 @@ export async function htmlToMarkdown(
 ): Promise<string> {
   requireString(html, 'html');
   requireOptionsObject(options, 'htmlToMarkdown');
-  const headingStyle = options?.headingStyle ?? 'atx';
+  const headingStyle = options?.headingStyle === undefined ? 'atx' : options.headingStyle;
   if (typeof headingStyle !== 'string' || !HEADING_STYLES.includes(headingStyle)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown headingStyle: ${String(headingStyle)}.`, {
       details: { allowed: HEADING_STYLES },
     });
   }
-  const bulletListMarker = options?.bulletListMarker ?? '-';
+  const bulletListMarker = options?.bulletListMarker === undefined ? '-' : options.bulletListMarker;
   if (typeof bulletListMarker !== 'string' || !BULLET_MARKERS.includes(bulletListMarker)) {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -233,7 +233,7 @@ export async function htmlToMarkdown(
       },
     );
   }
-  const codeBlockStyle = options?.codeBlockStyle ?? 'fenced';
+  const codeBlockStyle = options?.codeBlockStyle === undefined ? 'fenced' : options.codeBlockStyle;
   if (typeof codeBlockStyle !== 'string' || !CODE_BLOCK_STYLES.includes(codeBlockStyle)) {
     throw new ToolkitError('INVALID_INPUT', `Unknown codeBlockStyle: ${String(codeBlockStyle)}.`, {
       details: { allowed: CODE_BLOCK_STYLES },

@@ -64,7 +64,7 @@ export function findReplace(text: string, options: FindReplaceOptions): FindRepl
     });
   }
   requireString(options.find, 'find');
-  const replace = options.replace ?? '';
+  const replace = options.replace === undefined ? '' : options.replace;
   requireString(replace, 'replace');
   const caseSensitive = requireBooleanOption(options.caseSensitive, 'caseSensitive', false);
   const all = requireBooleanOption(options.all, 'all', true);

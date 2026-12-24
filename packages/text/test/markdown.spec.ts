@@ -110,15 +110,35 @@ describe('markdownToHtml — with the marked peer installed (real engine)', () =
     ).toBe('INVALID_INPUT');
   });
 
-  it('escapeHtml validates input and enforces limits', async () => {
+  it('escapeHtml validates input and enforces default and custom limits consistently', async () => {
     const { escapeHtml } = await import('../src/markdown.js');
     expect(() => escapeHtml(42 as never)).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => escapeHtml('x', null as never)).toThrowError(
       expect.objectContaining({ code: 'INVALID_INPUT' }),
     );
     expect(() => escapeHtml('"""', { limits: { maxOutputChars: 18 } })).not.toThrow();
     expect(() => escapeHtml('"""', { limits: { maxOutputChars: 17 } })).toThrowError(
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
+
+    // Default options match `{}`: default 5M input and 25M output caps apply even when omitted.
+    expect(() => escapeHtml('a'.repeat(5_000_001))).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(() => escapeHtml('a'.repeat(5_000_001), {})).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      escapeHtml('"'.repeat(5_000_000));
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.maxOutputChars).toBe(25_000_000);
+    expect(caught?.details?.outputChars).toBeLessThan(25_000_010);
   });
 });
 

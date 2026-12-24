@@ -185,5 +185,15 @@ describe('arabic — type validation and bounded output', () => {
     expect(() => normalizeDigits('12345', { limits: { maxOutputChars: 4 } })).toThrowError(
       expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
     );
+    // Tashkeel/tatweel stripping reduces output length below raw input length:
+    // exact output boundary must pass for both normalizeForMatching and tokenize.
+    expect(normalizeForMatching('السَّلَامُ', { limits: { maxOutputChars: 6 } })).toBe('السلام');
+    expect(() => normalizeForMatching('السَّلَامُ', { limits: { maxOutputChars: 5 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
+    expect(tokenize('السَّلَامُ', { limits: { maxOutputChars: 6 } })).toEqual(['السلام']);
+    expect(() => tokenize('السَّلَامُ', { limits: { maxOutputChars: 5 } })).toThrowError(
+      expect.objectContaining({ code: 'LIMIT_EXCEEDED' }),
+    );
   });
 });

@@ -27,6 +27,7 @@ import {
   type DataLimits,
   enforceInputChars,
   enforceOutputChars,
+  formatInvalidValue,
   type LimitsInput,
   resolveLimits,
 } from './limits.js';
@@ -41,7 +42,7 @@ function assertFormat(format: string, which: 'from' | 'to'): DataFormat {
   if (!FORMATS.includes(format as DataFormat)) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `Unknown ${which} format ${JSON.stringify(format)}; expected one of ${FORMATS.join(', ')}.`,
+      `Unknown ${which} format ${formatInvalidValue(format)}; expected one of ${FORMATS.join(', ')}.`,
       { details: { [which]: format } },
     );
   }
@@ -174,7 +175,7 @@ export function convertData(
   ) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `xmlRootName must be a non-empty string, got ${JSON.stringify(options.xmlRootName)}.`,
+      `xmlRootName must be a non-empty string, got ${formatInvalidValue(options.xmlRootName)}.`,
     );
   }
   enforceInputChars(input, limits, source.toUpperCase());

@@ -311,8 +311,8 @@ describe('serializeCsv — own-property semantics & prototype safety', () => {
 });
 
 describe('parseCsv & serializeCsv — delimiter validation & round-trip boundaries', () => {
-  it('rejects structurally incompatible or invalid delimiters consistently in both parseCsv and serializeCsv', () => {
-    const badDelimiters: unknown[] = ['', 'ab', '\n', '\r', '"', '\0', null, 42, {}];
+  it('rejects structurally incompatible or invalid delimiters consistently in both parseCsv and serializeCsv (including BigInt)', () => {
+    const badDelimiters: unknown[] = ['', 'ab', '\n', '\r', '"', '\0', null, 42, 1n, {}];
     for (const delimiter of badDelimiters) {
       expect(() => parseCsv('a,b\n1,2', { delimiter: delimiter as string })).toThrow(
         expect.objectContaining({ code: 'INVALID_INPUT' }),
@@ -321,6 +321,25 @@ describe('parseCsv & serializeCsv — delimiter validation & round-trip boundari
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
     }
+  });
+
+  it('handles object cells whose toJSON returns undefined and rejects BigInt lineEnding cleanly', () => {
+    expect(serializeCsv([{ a: { toJSON: () => undefined } }])).toBe('a\n');
+    expect(() => serializeCsv([{ a: 1 }], { lineEnding: 1n as unknown as '\n' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+
+  it('charges line endings per row so many empty rows stop incrementally', () => {
+    const emptyRows = Array.from({ length: 50_000 }, () => null);
+    let caught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      serializeCsv(emptyRows, { lineEnding: '\r\n', limits: { maxOutputChars: 100 } });
+    } catch (err) {
+      caught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(caught?.code).toBe('LIMIT_EXCEEDED');
+    expect(caught?.details?.outputChars).toBe(102);
   });
 
   it('rejects invalid options fail-closed', () => {

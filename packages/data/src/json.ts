@@ -137,81 +137,6 @@ export function validateJson(
 
 // ── JSON → TypeScript interfaces ────────
 
-const TS_RESERVED = new Set([
-  'any',
-  'as',
-  'asserts',
-  'async',
-  'await',
-  'bigint',
-  'boolean',
-  'break',
-  'case',
-  'catch',
-  'class',
-  'const',
-  'continue',
-  'debugger',
-  'declare',
-  'default',
-  'delete',
-  'do',
-  'else',
-  'enum',
-  'export',
-  'extends',
-  'false',
-  'finally',
-  'for',
-  'function',
-  'if',
-  'implements',
-  'import',
-  'in',
-  'infer',
-  'instanceof',
-  'interface',
-  'intrinsic',
-  'is',
-  'keyof',
-  'let',
-  'module',
-  'namespace',
-  'never',
-  'null',
-  'number',
-  'object',
-  'out',
-  'override',
-  'package',
-  'private',
-  'protected',
-  'public',
-  'readonly',
-  'return',
-  'satisfies',
-  'static',
-  'string',
-  'super',
-  'switch',
-  'symbol',
-  'this',
-  'throw',
-  'true',
-  'try',
-  'type',
-  'typeof',
-  'undefined',
-  'unique',
-  'unknown',
-  'using',
-  'var',
-  'void',
-  'while',
-  'with',
-  'yield',
-]);
-
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 const pascal = (s: string, fallback = 'Item'): string => {
@@ -223,7 +148,7 @@ const pascal = (s: string, fallback = 'Item'): string => {
   let name = words.map(cap).join('');
   if (!name) name = fallback;
   if (/^[0-9]/.test(name)) name = `T${name}`;
-  if (TS_RESERVED.has(name) || !/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) {
+  if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) {
     name = `${name}Type`;
   }
   return name;
@@ -307,13 +232,31 @@ function tsType(
   }
   if (typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>);
+    const baseName = isRoot ? ctx.reservedRootName : pascal(name, 'Item');
+    const headerMinLen = `export interface ${baseName} {\n`.length;
+    const mayDeduplicate = ctx.usedNames.has(baseName);
     const resolved: Array<[string, string, string]> = [];
     const lines: string[] = [];
+    let pendingLineChars = 0;
     for (const [k, v] of entries) {
       const optional = v === null ? '?' : '';
       const propType = tsType(v, k, ctx, limits, false);
+      const line = `  ${safeKey(k)}${optional}: ${propType};`;
+      pendingLineChars += (lines.length > 0 ? 1 : 0) + line.length;
+      const projected =
+        (mayDeduplicate ? 0 : ctx.chars + (ctx.order.length > 0 ? 2 : 0)) +
+        headerMinLen +
+        pendingLineChars +
+        2;
+      if (projected > limits.maxOutputChars) {
+        throw new ToolkitError(
+          'LIMIT_EXCEEDED',
+          `Generated TypeScript exceeds the limit of ${limits.maxOutputChars} characters.`,
+          { details: { outputChars: projected, maxOutputChars: limits.maxOutputChars } },
+        );
+      }
       resolved.push([k, optional, propType]);
-      lines.push(`  ${safeKey(k)}${optional}: ${propType};`);
+      lines.push(line);
     }
     const canonicalShape =
       resolved.length === 0
@@ -322,7 +265,6 @@ function tsType(
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
             .map(([k, opt, t]) => `${JSON.stringify(k)}${opt}:${t}`)
             .join('|');
-    const baseName = isRoot ? ctx.reservedRootName : pascal(name, 'Item');
     return allocateInterfaceName(baseName, canonicalShape, lines.join('\n'), ctx, limits, isRoot);
   }
   if (typeof value === 'number') return 'number';
@@ -364,6 +306,9 @@ export function jsonToTypeScript(input: string, options: JsonToTypeScriptOptions
   }
   const limits = resolveLimits(options.limits);
   enforceInputChars(input, limits, 'JSON');
+  if (options.rootName !== undefined) {
+    enforceInputChars(options.rootName, limits, 'rootName');
+  }
   const parsed = parseJsonForConvert(input);
   checkDepth(parsed, limits, 'JSON');
 

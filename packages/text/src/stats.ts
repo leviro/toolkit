@@ -45,16 +45,16 @@ export function countTextStats(text: string, options?: CountTextStatsOptions): T
   requireString(text, 'text');
   const limits = resolveLegacyLimits(options, 'countTextStats');
   enforceTextChars(text, limits, 'countTextStats input');
+  const rawWpm = options?.readingWpm;
   if (
-    options?.readingWpm !== undefined &&
-    (typeof options.readingWpm !== 'number' || !Number.isFinite(options.readingWpm))
+    rawWpm !== undefined &&
+    (typeof rawWpm !== 'number' || !Number.isFinite(rawWpm) || rawWpm <= 0)
   ) {
-    throw new ToolkitError('INVALID_INPUT', 'readingWpm must be a finite number.', {
-      details: { readingWpm: options.readingWpm },
+    throw new ToolkitError('INVALID_INPUT', 'readingWpm must be a positive finite number.', {
+      details: { readingWpm: rawWpm },
     });
   }
-  const wpm =
-    options?.readingWpm && options.readingWpm > 0 ? options.readingWpm : DEFAULT_READING_WPM;
+  const wpm = rawWpm === undefined ? DEFAULT_READING_WPM : rawWpm;
 
   const characters = text.length;
   const words = text

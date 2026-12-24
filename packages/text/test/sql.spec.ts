@@ -100,6 +100,31 @@ describe('sql — errors and limits', () => {
     expect(codeOf(() => formatSql('select 1;', { limits: { maxOutputChars: 8 } }))).toBe(
       'LIMIT_EXCEEDED',
     );
+    // Leading INDENT_AFTER keywords trim their leading indent on the first line.
+    for (const kw of ['and', 'or', 'on', 'when']) {
+      const expected = `${kw.toUpperCase()} x`;
+      expect(formatSql(`${kw} x`, { limits: { maxOutputChars: expected.length } })).toBe(expected);
+      expect(
+        codeOf(() => formatSql(`${kw} x`, { limits: { maxOutputChars: expected.length - 1 } })),
+      ).toBe('LIMIT_EXCEEDED');
+    }
+    // Subsequent lines keep their 2-space indent and semicolon blank line.
+    expect(formatSql('select 1; and x', { limits: { maxOutputChars: 18 } })).toBe(
+      'SELECT 1;\n\n  AND x',
+    );
+    expect(codeOf(() => formatSql('select 1; and x', { limits: { maxOutputChars: 17 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    // Long parenthesized line aborts incrementally instead of buffering unboundedly.
+    let parenCaught: { code?: string; details?: Record<string, unknown> } | undefined;
+    try {
+      formatSql(`(${'x '.repeat(50_000)})`, { limits: { maxOutputChars: 100 } });
+    } catch (err) {
+      parenCaught = err as { code?: string; details?: Record<string, unknown> };
+    }
+    expect(parenCaught?.code).toBe('LIMIT_EXCEEDED');
+    expect(parenCaught?.details?.outputChars).toBeLessThanOrEqual(105);
+
     expect(codeOf(() => formatSql(';'.repeat(100), { limits: { maxOutputChars: 50 } }))).toBe(
       'LIMIT_EXCEEDED',
     );

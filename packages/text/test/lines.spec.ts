@@ -58,17 +58,25 @@ describe('transformLines — pipeline', () => {
 });
 
 describe('transformLines — errors and limits', () => {
-  it('rejects unknown sort/case modes with INVALID_INPUT', () => {
+  it('rejects unknown or null sort/case modes with INVALID_INPUT', () => {
     expect(codeOf(() => transformLines('x', { sort: 'random' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('x', { sort: null as never }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { case: 'Title' as never }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => transformLines('x', { case: null as never }))).toBe('INVALID_INPUT');
   });
 
-  it('rejects negative/NaN numberLines.start and non-string suffix', () => {
+  it('rejects negative/NaN/null numberLines.start and non-string/null suffix', () => {
     expect(codeOf(() => transformLines('x', { numberLines: { start: -1 } }))).toBe('INVALID_INPUT');
     expect(codeOf(() => transformLines('x', { numberLines: { start: 1.5 } }))).toBe(
       'INVALID_INPUT',
     );
+    expect(codeOf(() => transformLines('x', { numberLines: { start: null as never } }))).toBe(
+      'INVALID_INPUT',
+    );
     expect(codeOf(() => transformLines('x', { numberLines: { suffix: 5 as never } }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(() => transformLines('x', { numberLines: { suffix: null as never } }))).toBe(
       'INVALID_INPUT',
     );
   });

@@ -72,11 +72,7 @@ export function detectScript(text: string, options?: LegacyLimitOptions): TextSc
  * see them that way, or Arabic content silently fails checks English passes.
  * Covers both Arabic-Indic (٠-٩) and Extended/Persian (۰-۹) digits.
  */
-export function normalizeDigits(text: string, options?: LegacyLimitOptions): string {
-  requireString(text, 'text');
-  const limits = resolveLegacyLimits(options, 'normalizeDigits');
-  enforceTextChars(text, limits, 'normalizeDigits input');
-  enforceOutputChars(text.length, limits, 'normalizeDigits output');
+function normalizeDigitsRaw(text: string): string {
   const chunks: string[] = [];
   for (const ch of text) {
     const code = ch.codePointAt(0)!;
@@ -91,6 +87,14 @@ export function normalizeDigits(text: string, options?: LegacyLimitOptions): str
   return chunks.join('');
 }
 
+export function normalizeDigits(text: string, options?: LegacyLimitOptions): string {
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'normalizeDigits');
+  enforceTextChars(text, limits, 'normalizeDigits input');
+  enforceOutputChars(text.length, limits, 'normalizeDigits output');
+  return normalizeDigitsRaw(text);
+}
+
 /**
  * Strip Arabic diacritics (tashkeel) and normalise the alef/ya/ta-marbuta
  * variants that carry no meaning for matching.
@@ -102,15 +106,19 @@ export function normalizeDigits(text: string, options?: LegacyLimitOptions): str
  * Variant folding: أإآٱ → ا, ى → ي, ة → ه. Tatweel (ـ) is removed here
  * because this function exists for matching, where a stretching dash is noise.
  */
-export function normalizeArabic(text: string, options?: LegacyLimitOptions): string {
-  requireString(text, 'text');
-  const limits = resolveLegacyLimits(options, 'normalizeArabic');
-  enforceTextChars(text, limits, 'normalizeArabic input');
-  const out = text
+function normalizeArabicRaw(text: string): string {
+  return text
     .replace(/[ً-ْٰـ]/g, '') // tashkeel and tatweel
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ى/g, 'ي')
     .replace(/ة/g, 'ه');
+}
+
+export function normalizeArabic(text: string, options?: LegacyLimitOptions): string {
+  requireString(text, 'text');
+  const limits = resolveLegacyLimits(options, 'normalizeArabic');
+  enforceTextChars(text, limits, 'normalizeArabic input');
+  const out = normalizeArabicRaw(text);
   enforceOutputChars(out.length, limits, 'normalizeArabic output');
   return out;
 }
@@ -132,7 +140,7 @@ export function normalizeForMatching(text: string, options?: LegacyLimitOptions)
   requireString(text, 'text');
   const limits = resolveLegacyLimits(options, 'normalizeForMatching');
   enforceTextChars(text, limits, 'normalizeForMatching input');
-  const folded = normalizeArabic(normalizeDigits(text, options), options);
+  const folded = normalizeArabicRaw(normalizeDigitsRaw(text));
   enforceOutputChars(folded.length, limits, 'normalizeForMatching output');
   if (folded.length * 2 <= limits.maxOutputChars) {
     const out = folded.toLowerCase();

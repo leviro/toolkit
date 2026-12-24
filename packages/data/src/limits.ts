@@ -47,6 +47,16 @@ export type LimitsInput = Partial<DataLimits>;
 
 const LIMIT_KEYS = Object.keys(DEFAULT_DATA_LIMITS) as Array<keyof DataLimits>;
 
+/** Format an untrusted value for error messages without throwing on BigInt, Symbol, or null-prototype objects. */
+export function formatInvalidValue(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value);
+  try {
+    return String(value);
+  } catch {
+    return `[${typeof value}]`;
+  }
+}
+
 /** Reject non-object option bags fail-closed instead of leaking raw TypeErrors. */
 export function assertOptionsObject(options: unknown, name = 'options'): void {
   if (
@@ -66,13 +76,13 @@ export function resolveLimits(limits?: LimitsInput): DataLimits {
     const value = resolved[key];
     if (
       typeof value !== 'number' ||
-      !Number.isInteger(value) ||
+      !Number.isSafeInteger(value) ||
       value <= 0 ||
       !Number.isFinite(value)
     ) {
       throw new ToolkitError(
         'INVALID_INPUT',
-        `limit ${key} must be a positive integer, got ${String(value)}.`,
+        `limit ${key} must be a positive integer, got ${formatInvalidValue(value)}.`,
         { details: { [key]: value } },
       );
     }

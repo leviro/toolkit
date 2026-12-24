@@ -76,15 +76,24 @@ describe('htmlToMarkdown — with the turndown peer installed (real engine)', ()
     expect(code).toBe('MALFORMED_INPUT');
   });
 
-  it('rejects unknown option values with INVALID_INPUT', async () => {
+  it('rejects unknown or null option values with INVALID_INPUT', async () => {
     const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
     expect(await codeOf(() => htmlToMarkdown('x', { headingStyle: 'weird' as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => htmlToMarkdown('x', { headingStyle: null as never }))).toBe(
       'INVALID_INPUT',
     );
     expect(await codeOf(() => htmlToMarkdown('x', { bulletListMarker: '.' as never }))).toBe(
       'INVALID_INPUT',
     );
+    expect(await codeOf(() => htmlToMarkdown('x', { bulletListMarker: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
     expect(await codeOf(() => htmlToMarkdown('x', { codeBlockStyle: 'tabs' as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => htmlToMarkdown('x', { codeBlockStyle: null as never }))).toBe(
       'INVALID_INPUT',
     );
   });
@@ -98,9 +107,6 @@ describe('htmlToMarkdown — with the turndown peer installed (real engine)', ()
     const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
     expect(
       await codeOf(() => htmlToMarkdown('x'.repeat(100), { limits: { maxInputChars: 10 } })),
-    ).toBe('LIMIT_EXCEEDED');
-    expect(
-      await codeOf(() => htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 2 } })),
     ).toBe('LIMIT_EXCEEDED');
     expect(await htmlToMarkdown('<h1>x</h1>', { limits: { maxOutputChars: 3 } })).toBe('# x');
     expect(

@@ -49,15 +49,26 @@ describe('countTextStats', () => {
     expect(stats.readingTimeSec).toBe(Math.ceil((26 / DEFAULT_READING_WPM) * 60)); // 8
   });
 
-  it('honours a custom reading rate', () => {
+  it('honours a custom reading rate (including fractional positive rates)', () => {
     const stats = countTextStats('one two three four', { readingWpm: 60 });
     expect(stats.readingTimeSec).toBe(4);
+    expect(countTextStats('one', { readingWpm: 0.5 }).readingTimeSec).toBe(120);
   });
 
-  it('rejects non-positive rates instead of dividing by zero', () => {
-    expect(countTextStats('one two', { readingWpm: 0 }).readingTimeSec).toBe(
-      Math.ceil((2 / DEFAULT_READING_WPM) * 60),
-    );
+  it('rejects non-positive, null, NaN, and infinite readingWpm fail-closed with INVALID_INPUT', () => {
+    for (const bad of [
+      0,
+      -10,
+      null,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      'fast',
+    ]) {
+      expect(() => countTextStats('one two', { readingWpm: bad as never })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
   });
 
   it('enforces the input limit', () => {

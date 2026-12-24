@@ -198,25 +198,36 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
   const tokens = tokenize(sql);
   const lines: string[] = [];
   let cur = '';
+  let curTrimmedEndLen = 0;
   let paren = 0;
   let committedChars = 0;
   let hadLine = false;
   let pendingBlank = false;
 
+  const checkPending = () => {
+    if (curTrimmedEndLen === 0) return;
+    const leadingTrim = !hadLine && cur.startsWith('  ') ? 2 : 0;
+    const projected =
+      (hadLine ? committedChars + (pendingBlank ? 2 : 1) : 0) + (curTrimmedEndLen - leadingTrim);
+    enforceOutputChars(projected, limits, 'formatSql output');
+  };
+
   const push = () => {
     const trimmed = cur.trimEnd();
     if (cur.trim()) {
+      const lineText = hadLine ? trimmed : trimmed.trimStart();
       if (hadLine) {
-        committedChars += (pendingBlank ? 2 : 1) + trimmed.length;
+        committedChars += (pendingBlank ? 2 : 1) + lineText.length;
       } else {
-        committedChars = trimmed.length;
+        committedChars = lineText.length;
         hadLine = true;
       }
       pendingBlank = false;
       enforceOutputChars(committedChars, limits, 'formatSql output');
-      lines.push(trimmed);
+      lines.push(lineText);
     }
     cur = '';
+    curTrimmedEndLen = 0;
   };
 
   for (let i = 0; i < tokens.length; i++) {
@@ -240,21 +251,28 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
 
     if (rawTok === '(') {
       cur += '(';
+      curTrimmedEndLen = cur.length;
+      checkPending();
       paren++;
       continue;
     }
     if (rawTok === ')') {
       cur = `${cur.trimEnd()})`;
+      curTrimmedEndLen = cur.length;
+      checkPending();
       paren = Math.max(0, paren - 1);
       continue;
     }
     if (rawTok === ',') {
       cur = `${cur.trimEnd()},`;
+      curTrimmedEndLen = cur.length;
+      checkPending();
       if (paren === 0) push();
       continue;
     }
     if (rawTok === ';') {
       cur = `${cur.trimEnd()};`;
+      curTrimmedEndLen = cur.length;
       push();
       if (hadLine) pendingBlank = true;
       lines.push('');
@@ -264,14 +282,21 @@ function formatSqlImpl(sql: string, upper: boolean, limits: TextLimits): string 
     if (isKw && paren === 0 && NEWLINE_BEFORE.has(kw as string)) {
       push();
       cur = `${display} `;
+      curTrimmedEndLen = display.length;
+      checkPending();
       continue;
     }
     if (isKw && paren === 0 && INDENT_AFTER.has(kw as string)) {
       push();
       cur = `  ${display} `;
+      curTrimmedEndLen = 2 + display.length;
+      checkPending();
       continue;
     }
+    const dTrimEnd = display.startsWith('--') ? display.trimEnd().length : display.length;
     cur += `${display} `;
+    curTrimmedEndLen = cur.length - 1 - (display.length - dTrimEnd);
+    checkPending();
   }
   push();
   const out = lines
