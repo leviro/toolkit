@@ -108,22 +108,38 @@ DOM-shaped is reached through an injectable `options.dom` (tests, exotic hosts)
 and defaults to `globalThis`; a genuinely Canvas-less runtime is a typed
 `RUNTIME_UNSUPPORTED`, not an import crash.
 
-- **Pixel-bomb guard:** the decoded bitmap's `width × height` is checked before
-  any canvas exists; the ceiling also bounds every computed output.
+- **Resource protection:** pre-decode header inspection (PNG IHDR, JPEG SOF,
+  GIF header, WebP VP8/VP8L/VP8X) rejects malformed headers (`MALFORMED_INPUT`)
+  and oversized dimensions (`PIXEL_LIMIT_EXCEEDED`, default 40 MP) before
+  `createImageBitmap` is called; post-decode validation also verifies decoded
+  bitmap dimensions and ceiling before any canvas exists. Decoded bitmaps are
+  closed via `bitmap.close()` in `try/finally` across all outcomes.
+- **Output & MIME guards:** `options.maxOutputBytes` (default 25 MB, positive
+  safe integer) is checked against `blob.size` before allocating the output
+  `ArrayBuffer` and re-checked after reading (`LIMIT_EXCEEDED`). Actual encoded
+  `blob.type` is verified against the requested format — silent browser
+  fallback to another format (e.g. WebP → PNG) fails with `UNSUPPORTED_FORMAT`,
+  and unlabeled or mismatched bytes fail with `PROCESSING_FAILED`.
 - `compressImage` reports `{ bytes, originalBytes, ratio }` — a re-encode can
   legitimately GROW a file (PNG→PNG, high-quality JPEG); the ratio is the
   truth, not a bug to hide.
+- `resizeImage` supports `'fit'` (contain), `'cover'` (centred crop to fill
+  target without stretching), and `'exact'` (stretch), plus `rotate`/`flipH`/`flipV`.
 - JPEG output gets a matte fill (`options.background`, default white) so
-  transparency never turns black.
+  transparency never turns black; PNG and WebP preserve alpha transparency.
 - `stripImageMetadata` re-encodes: lossy, but works for every decodable format
   and always succeeds — the route for rotated-Exif/ICC JPEGs the lossless
   strip refuses.
 
 ## `/node-sharp` — bounded native decode (optional `sharp` peer)
 
-Every decode goes through `openImage` with
-`limitInputPixels` (default 40 MP) and `failOn: 'error'` — a 40 KB PNG can
-declare 30,000×30,000 pixels, so the byte cap alone measures the wrong thing.
+Every decode goes through `openImage` with pre-decode header inspection for
+PNG/JPEG/GIF/WebP, `limitInputPixels` (default 40 MP), `limitOutputPixels`
+(default `limitInputPixels`), `maxOutputBytes` (default 25 MB), and
+`failOn: 'error'` — a 40 KB PNG can declare 30,000×30,000 pixels, so the byte
+cap alone measures the wrong thing. One-shot helpers (`readImageMetadata`,
+`hasTransparency`, `transformImage`) dispose the underlying handle via
+`image.close()` in `finally`.
 
 ```ts
 import { readImageMetadata, transformImage } from '@leviro/toolkit-image/node-sharp';

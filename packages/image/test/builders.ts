@@ -364,30 +364,93 @@ export function findMarker(bytes: Uint8Array, marker: number): number {
   return -1;
 }
 
-/** A 1×1 opaque PNG (signature + IHDR stand-in); enough for magic-byte gates. */
-export function fakePng(): Uint8Array {
-  return Uint8Array.of(
-    0x89,
-    0x50,
-    0x4e,
-    0x47,
-    0x0d,
-    0x0a,
-    0x1a,
-    0x0a,
-    0x00,
-    0x00,
-    0x00,
-    0x0d,
-    0x49,
-    0x48,
-    0x44,
-    0x52,
-    1,
-    2,
-    3,
-    4,
-  );
+/** A valid PNG signature + 13-byte IHDR + CRC (defaults to 1×1); enough for header & magic-byte gates. */
+export function fakePng(width = 1, height = 1): Uint8Array {
+  const out = new Uint8Array(33);
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(8, 13, false); // IHDR length
+  out.set([0x49, 0x48, 0x44, 0x52], 12); // "IHDR"
+  dv.setUint32(16, width >>> 0, false);
+  dv.setUint32(20, height >>> 0, false);
+  out[24] = 8; // bit depth
+  out[25] = 2; // RGB color type
+  return out;
+}
+
+/** Build a minimal GIF89a header with Logical Screen Descriptor dimensions. */
+export function buildGif(
+  width: number,
+  height: number,
+  signature: 'GIF87a' | 'GIF89a' = 'GIF89a',
+): Uint8Array {
+  const out = new Uint8Array(13);
+  for (let i = 0; i < 6; i++) out[i] = signature.charCodeAt(i);
+  const dv = new DataView(out.buffer);
+  dv.setUint16(6, width, true);
+  dv.setUint16(8, height, true);
+  return out;
+}
+
+/** Build a minimal RIFF/WEBP VP8 (lossy) header with the given dimensions. */
+export function buildWebpVp8(width: number, height: number, keyframe = true): Uint8Array {
+  const out = new Uint8Array(30);
+  out.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
+  const dv = new DataView(out.buffer);
+  dv.setUint32(4, 22, true);
+  out.set([0x57, 0x45, 0x42, 0x50], 8); // "WEBP"
+  out.set([0x56, 0x50, 0x38, 0x20], 12); // "VP8 "
+  dv.setUint32(16, 10, true);
+  out[20] = keyframe ? 0x00 : 0x01;
+  out[23] = 0x9d;
+  out[24] = 0x01;
+  out[25] = 0x2a;
+  dv.setUint16(26, width & 0x3fff, true);
+  dv.setUint16(28, height & 0x3fff, true);
+  return out;
+}
+
+/** Build a minimal RIFF/WEBP VP8L (lossless) header with the given dimensions. */
+export function buildWebpVp8L(width: number, height: number): Uint8Array {
+  const out = new Uint8Array(25);
+  out.set([0x52, 0x49, 0x46, 0x46], 0);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(4, 17, true);
+  out.set([0x57, 0x45, 0x42, 0x50], 8); // "WEBP"
+  out.set([0x56, 0x50, 0x38, 0x4c], 12); // "VP8L"
+  dv.setUint32(16, 5, true);
+  out[20] = 0x2f;
+  const bits = (((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14)) >>> 0;
+  dv.setUint32(21, bits, true);
+  return out;
+}
+
+/** Build a minimal RIFF/WEBP VP8X (extended) header with optional EXIF chunk. */
+export function buildWebpVp8X(width: number, height: number, exifPayload?: Uint8Array): Uint8Array {
+  const exifChunkSize = exifPayload ? 8 + exifPayload.length + (exifPayload.length & 1) : 0;
+  const total = 30 + exifChunkSize;
+  const out = new Uint8Array(total);
+  out.set([0x52, 0x49, 0x46, 0x46], 0);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(4, total - 8, true);
+  out.set([0x57, 0x45, 0x42, 0x50], 8); // "WEBP"
+  out.set([0x56, 0x50, 0x38, 0x58], 12); // "VP8X"
+  dv.setUint32(16, 10, true);
+  if (exifPayload) out[20] = 0x08; // EXIF flag
+  const w1 = width - 1;
+  const h1 = height - 1;
+  out[24] = w1 & 0xff;
+  out[25] = (w1 >> 8) & 0xff;
+  out[26] = (w1 >> 16) & 0xff;
+  out[27] = h1 & 0xff;
+  out[28] = (h1 >> 8) & 0xff;
+  out[29] = (h1 >> 16) & 0xff;
+  if (exifPayload) {
+    out.set([0x45, 0x58, 0x49, 0x46], 30); // "EXIF"
+    dv.setUint32(34, exifPayload.length, true);
+    out.set(exifPayload, 38);
+  }
+  return out;
 }
 
 /** Bytes that sniff as a PDF — a non-image for the format gates. */
