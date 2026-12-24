@@ -314,32 +314,15 @@ function readGps(r: Reader, tiff: number, gpsOff: number, little: boolean): GpsC
 }
 
 /**
- * Parse EXIF from an already-normalized JPEG. Synchronous core shared by the
- * public `parseExif` and the JPEG stripper (which needs the orientation).
+ * Parse raw TIFF/EXIF bytes (without JPEG APP1 framing).
  */
-export function parseExifBytes(bytes: Uint8Array, options?: ParseExifOptions): ExifResult {
-  void options;
-  // The documented contract: a non-JPEG input is UNSUPPORTED_FORMAT, not a
-  // MALFORMED_INPUT from deep inside the marker walk. Checked here so the
-  // synchronous core (shared with the JPEG stripper) keeps the same typing.
-  if (bytes.length < 2 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    throw new ToolkitError(
-      'UNSUPPORTED_FORMAT',
-      'parseExif expects JPEG input (missing the FFD8 start-of-image marker).',
-    );
-  }
+export function parseTiffBytes(bytes: Uint8Array): ExifResult {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const r = makeReader(dv);
-  const { tiff } = walkJpegSegments(r);
-  const empty: ExifResult = {
-    hasExif: false,
-    byteOrder: null,
-    ifd0: [],
-    subIfd: [],
-    gps: null,
-  };
-  if (tiff < 0) return empty;
+  return readTiffAt(r, 0);
+}
 
+function readTiffAt(r: ReturnType<typeof makeReader>, tiff: number): ExifResult {
   r.assertRange(tiff, 8);
   const order = r.u16(tiff, false);
   let little: boolean;
@@ -390,6 +373,35 @@ export function parseExifBytes(bytes: Uint8Array, options?: ParseExifOptions): E
     subIfd,
     gps,
   };
+}
+
+/**
+ * Parse EXIF from an already-normalized JPEG. Synchronous core shared by the
+ * public `parseExif` and the JPEG stripper (which needs the orientation).
+ */
+export function parseExifBytes(bytes: Uint8Array, options?: ParseExifOptions): ExifResult {
+  void options;
+  // The documented contract: a non-JPEG input is UNSUPPORTED_FORMAT, not a
+  // MALFORMED_INPUT from deep inside the marker walk. Checked here so the
+  // synchronous core (shared with the JPEG stripper) keeps the same typing.
+  if (bytes.length < 2 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    throw new ToolkitError(
+      'UNSUPPORTED_FORMAT',
+      'parseExif expects JPEG input (missing the FFD8 start-of-image marker).',
+    );
+  }
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const r = makeReader(dv);
+  const { tiff } = walkJpegSegments(r);
+  const empty: ExifResult = {
+    hasExif: false,
+    byteOrder: null,
+    ifd0: [],
+    subIfd: [],
+    gps: null,
+  };
+  if (tiff < 0) return empty;
+  return readTiffAt(r, tiff);
 }
 
 /**

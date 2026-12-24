@@ -46,11 +46,6 @@ import {
 import pdfFixtureDataUrl from '../packages/pdf/test/fixtures/native.pdf';
 
 const results = [];
-function syncDom() {
-  const out = document.getElementById('out');
-  if (out)
-    out.innerHTML = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
-}
 function check(name, fn) {
   try {
     fn();
@@ -67,75 +62,6 @@ function assertEqual(actual, expected, msg) {
     throw new Error(
       `${msg ?? 'mismatch'}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`,
     );
-}
-async function checkAsync(name, fn) {
-  try {
-    const detail = await fn();
-    results.push(['PASS', detail ? `${name} — ${detail}` : name]);
-  } catch (e) {
-    results.push(['FAIL', `${name}: ${e?.message ?? e}`]);
-  }
-  syncDom();
-}
-async function expectCode(fn, expected) {
-  try {
-    await fn();
-  } catch (e) {
-    if (e?.code === expected) return;
-    throw new Error(`expected ${expected}, got ${e?.code ?? e?.message ?? e}`);
-  }
-  throw new Error(`expected ${expected}, but call succeeded`);
-}
-
-const fixtures = globalThis.__BROWSER_FIXTURES__ ?? {};
-async function loadBytes(dataUrl) {
-  const response = await fetch(dataUrl);
-  return new Uint8Array(await response.arrayBuffer());
-}
-async function loadPdfBytes() {
-  const response = await fetch(pdfFixtureDataUrl);
-  return new Uint8Array(await response.arrayBuffer());
-}
-async function decodeImageBytes(bytes) {
-  const blob = new Blob([bytes]);
-  const bitmap = await createImageBitmap(blob);
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('2d context unavailable');
-    ctx.drawImage(bitmap, 0, 0);
-    const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-    return {
-      width: bitmap.width,
-      height: bitmap.height,
-      pixel(x, y) {
-        const i = (y * bitmap.width + x) * 4;
-        const d = imageData.data;
-        return { r: d[i], g: d[i + 1], b: d[i + 2], a: d[i + 3] };
-      },
-      data: imageData.data,
-    };
-  } finally {
-    bitmap.close?.();
-  }
-}
-function nearColor(pixel, r, g, b, tolerance = 55) {
-  return (
-    Math.abs(pixel.r - r) <= tolerance &&
-    Math.abs(pixel.g - g) <= tolerance &&
-    Math.abs(pixel.b - b) <= tolerance
-  );
-}
-function assertPngDimensions(bytes, width, height) {
-  assert(
-    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47,
-    'PNG signature',
-  );
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  assertEqual(view.getUint32(16, false), width, 'PNG width');
-  assertEqual(view.getUint32(20, false), height, 'PNG height');
 }
 
 const enc = new TextEncoder();
@@ -343,7 +269,6 @@ check('toolkit-data: alias bomb dies in browser, not the tab', () => {
 });
 
 // Async tail: Blob + real timeout abort.
-syncDom();
 const preAborted = new AbortController();
 preAborted.abort();
 toUint8Array(new Uint8Array([1]), { signal: preAborted.signal })
@@ -397,160 +322,354 @@ new Blob(['مرحبا browser'])
       results.push(['FAIL', `pdf pipeline in browser: ${e?.message ?? e}`]);
     }
 
-    await checkAsync('image browser: exact downscale pixel quadrants', async () => {
-      const source = await loadBytes(fixtures.patternPngDataUrl);
-      const out = await resizeImage(source, { width: 8, height: 8, mode: 'exact' });
-      assertPngDimensions(out, 8, 8);
-      const img = await decodeImageBytes(out);
-      assert(nearColor(img.pixel(1, 1), 220, 30, 30), `TL ${JSON.stringify(img.pixel(1, 1))}`);
-      assert(nearColor(img.pixel(6, 1), 30, 200, 30), `TR ${JSON.stringify(img.pixel(6, 1))}`);
-      assert(nearColor(img.pixel(1, 6), 30, 30, 220), `BL ${JSON.stringify(img.pixel(1, 6))}`);
-      assert(nearColor(img.pixel(6, 6), 220, 200, 30), `BR ${JSON.stringify(img.pixel(6, 6))}`);
-      return '8x8';
-    });
+    // ── toolkit-image/browser: real Canvas2D pixel tests ──────────────────
+    const makePngFixture = async (width, height, paint) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      paint(ctx, width, height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      return new Uint8Array(await blob.arrayBuffer());
+    };
 
-    await checkAsync('image browser: fit preserves aspect ratio', async () => {
-      const source = await loadBytes(fixtures.patternPngDataUrl);
-      const out = await resizeImage(source, { width: 8, height: 4, mode: 'fit' });
-      assertPngDimensions(out, 4, 4);
-      const img = await decodeImageBytes(out);
-      assert(nearColor(img.pixel(0, 0), 220, 30, 30), 'fit TL');
-      assert(nearColor(img.pixel(3, 0), 30, 200, 30), 'fit TR');
-      assert(nearColor(img.pixel(0, 3), 30, 30, 220), 'fit BL');
-      assert(nearColor(img.pixel(3, 3), 220, 200, 30), 'fit BR');
-      return '4x4';
-    });
-
-    await checkAsync('image browser: cover crops without stretching source regions', async () => {
-      const source = await loadBytes(fixtures.patternPngDataUrl);
-      const out = await resizeImage(source, { width: 8, height: 4, mode: 'cover' });
-      assertPngDimensions(out, 8, 4);
-      const img = await decodeImageBytes(out);
-      const colors = new Set();
-      for (const [x, y] of [
-        [0, 0],
-        [7, 0],
-        [0, 3],
-        [7, 3],
-        [4, 2],
-      ]) {
-        const p = img.pixel(x, y);
-        colors.add(`${Math.round(p.r / 80)}-${Math.round(p.g / 80)}-${Math.round(p.b / 80)}`);
+    const decodeImagePixels = async (bytes, mime) => {
+      const blob = new Blob([bytes], { type: mime });
+      const bitmap = await createImageBitmap(blob);
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bitmap, 0, 0);
+        const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        return { width: bitmap.width, height: bitmap.height, data };
+      } finally {
+        bitmap.close();
       }
-      assert(colors.size >= 3, `expected multiple color regions, got ${[...colors].join(',')}`);
-      return '8x4';
+    };
+
+    const assertPixel = (decoded, x, y, expected, tol, label) => {
+      assert(
+        x >= 0 && x < decoded.width && y >= 0 && y < decoded.height,
+        `${label}: (${x},${y}) out of bounds ${decoded.width}x${decoded.height}`,
+      );
+      const idx = (y * decoded.width + x) * 4;
+      const actual = [
+        decoded.data[idx],
+        decoded.data[idx + 1],
+        decoded.data[idx + 2],
+        decoded.data[idx + 3],
+      ];
+      for (let c = 0; c < 4; c++) {
+        if (Math.abs(actual[c] - expected[c]) > tol) {
+          throw new Error(
+            `${label} at (${x},${y}): got rgba(${actual.join(',')}), want rgba(${expected.join(',')}) ±${tol}`,
+          );
+        }
+      }
+    };
+
+    const CYAN = [0, 255, 255, 255];
+    const RED = [255, 0, 0, 255];
+    const GREEN = [0, 255, 0, 255];
+    const BLUE = [0, 0, 255, 255];
+    const YELLOW = [255, 255, 0, 255];
+    const MAGENTA = [255, 0, 255, 255];
+    const WHITE = [255, 255, 255, 255];
+    const CLEAR = [0, 0, 0, 0];
+
+    const checkAsync = async (name, fn) => {
+      try {
+        await fn();
+        results.push(['PASS', name]);
+      } catch (e) {
+        results.push(['FAIL', `${name}: ${e?.message ?? e}`]);
+      }
+    };
+
+    // 40×20 deterministic 6-region multicolor fixture:
+    // x=0..9: Cyan | x=10..19,y=0..9: Red | x=20..29,y=0..9: Green
+    //              | x=10..19,y=10..19: Blue | x=20..29,y=10..19: Yellow | x=30..39: Magenta
+    const fixture40x20 = await makePngFixture(40, 20, (ctx) => {
+      ctx.fillStyle = '#00ffff';
+      ctx.fillRect(0, 0, 10, 20);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(10, 0, 10, 10);
+      ctx.fillStyle = '#00ff00';
+      ctx.fillRect(20, 0, 10, 10);
+      ctx.fillStyle = '#0000ff';
+      ctx.fillRect(10, 10, 10, 10);
+      ctx.fillStyle = '#ffff00';
+      ctx.fillRect(20, 10, 10, 10);
+      ctx.fillStyle = '#ff00ff';
+      ctx.fillRect(30, 0, 10, 20);
     });
 
-    await checkAsync('image browser: upscale and rotation/mirror transforms', async () => {
-      const source = await loadBytes(fixtures.patternPngDataUrl);
-      const up = await resizeImage(source, { width: 32, height: 32, mode: 'exact' });
-      assertPngDimensions(up, 32, 32);
-      const upImg = await decodeImageBytes(up);
-      assert(nearColor(upImg.pixel(4, 4), 220, 30, 30), 'upl TL');
-
-      const rotated = await resizeImage(source, {
-        width: 8,
-        height: 8,
-        mode: 'exact',
-        rotate: 90,
-      });
-      const rotImg = await decodeImageBytes(rotated);
-      assert(
-        nearColor(rotImg.pixel(1, 1), 30, 30, 220),
-        `rot TL ${JSON.stringify(rotImg.pixel(1, 1))}`,
-      );
-      assert(
-        nearColor(rotImg.pixel(6, 1), 220, 30, 30),
-        `rot TR ${JSON.stringify(rotImg.pixel(6, 1))}`,
-      );
-      assert(
-        nearColor(rotImg.pixel(1, 6), 220, 200, 30),
-        `rot BL ${JSON.stringify(rotImg.pixel(1, 6))}`,
-      );
-      assert(
-        nearColor(rotImg.pixel(6, 6), 30, 200, 30),
-        `rot BR ${JSON.stringify(rotImg.pixel(6, 6))}`,
-      );
-
-      const flipped = await resizeImage(source, {
-        width: 8,
-        height: 8,
-        mode: 'exact',
-        rotate: 90,
-        flipH: true,
-      });
-      const flipImg = await decodeImageBytes(flipped);
-      assert(nearColor(flipImg.pixel(1, 1), 220, 30, 30), 'flip TL red');
-      assert(nearColor(flipImg.pixel(6, 1), 30, 30, 220), 'flip TR blue');
-      assert(nearColor(flipImg.pixel(1, 6), 30, 200, 30), 'flip BL green');
-      assert(nearColor(flipImg.pixel(6, 6), 220, 200, 30), 'flip BR yellow');
-      return 'upscale + rotate + flip';
+    // 20×20 transparency fixture: left half transparent, right half solid red.
+    const fixtureAlpha20x20 = await makePngFixture(20, 20, (ctx) => {
+      ctx.clearRect(0, 0, 10, 20);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(10, 0, 10, 20);
     });
 
-    await checkAsync('image browser: transparency matte, JPEG MIME, compress/strip', async () => {
-      const transparent = await loadBytes(fixtures.transparentPngDataUrl);
-      const jpeg = await convertImage(transparent, {
-        format: 'image/jpeg',
-        quality: 0.95,
-        background: '#00ff00',
-      });
-      assertEqual(sniffFormat(jpeg)?.mime, 'image/jpeg');
-      const jpegImg = await decodeImageBytes(jpeg);
-      const left = jpegImg.pixel(4, 8);
-      const right = jpegImg.pixel(12, 8);
-      assert(left.r > 150 && left.g < 110 && left.b < 110, `matte left ${JSON.stringify(left)}`);
-      assert(
-        right.g > 150 && right.r < 120 && right.b < 120,
-        `matte right ${JSON.stringify(right)}`,
-      );
-
-      const source = await loadBytes(fixtures.patternPngDataUrl);
-      const compressed = await compressImage(source, {
-        maxWidth: 8,
-        maxHeight: 8,
-        format: 'image/png',
-      });
-      assertEqual(compressed.originalBytes, source.byteLength);
-      assert(compressed.ratio > 0, 'ratio');
-      assertPngDimensions(compressed.bytes, 8, 8);
-      const noUpscale = await compressImage(source, {
-        maxWidth: 100,
-        maxHeight: 100,
-        format: 'image/png',
-      });
-      assertPngDimensions(noUpscale.bytes, 16, 16);
-      const stripped = await stripImageMetadata(source, { format: 'image/png' });
-      assertPngDimensions(stripped, 16, 16);
-      return 'JPEG + PNG';
+    await checkAsync('image/browser: resizeImage fit downscale (40x20 -> 20x10)', async () => {
+      const out = await resizeImage(fixture40x20, { width: 20, height: 20, mode: 'fit' });
+      const px = await decodeImagePixels(out, 'image/png');
+      assertEqual(px.width, 20, 'fit width');
+      assertEqual(px.height, 10, 'fit height');
+      assertPixel(px, 2, 2, CYAN, 4, 'left cyan');
+      assertPixel(px, 7, 2, RED, 4, 'top-left red');
+      assertPixel(px, 12, 2, GREEN, 4, 'top-right green');
+      assertPixel(px, 7, 7, BLUE, 4, 'bottom-left blue');
+      assertPixel(px, 12, 7, YELLOW, 4, 'bottom-right yellow');
+      assertPixel(px, 17, 7, MAGENTA, 4, 'right magenta');
     });
 
-    await checkAsync('image browser: cancellation and resource budgets', async () => {
-      const source = await loadBytes(fixtures.patternPngDataUrl);
-      const aborted = new AbortController();
-      aborted.abort();
-      await expectCode(
-        () => resizeImage(source, { width: 8 }, { signal: aborted.signal }),
-        'ABORTED',
-      );
-      await expectCode(() => resizeImage(source, { width: 8 }, { maxBytes: 16 }), 'LIMIT_EXCEEDED');
-      await expectCode(
-        () => resizeImage(source, { width: 8 }, { maxPixels: 10 }),
-        'PIXEL_LIMIT_EXCEEDED',
-      );
-      return 'abort + limits';
+    await checkAsync('image/browser: resizeImage fit upscale (40x20 -> 80x40)', async () => {
+      const out = await resizeImage(fixture40x20, { width: 80, height: 80, mode: 'fit' });
+      const px = await decodeImagePixels(out, 'image/png');
+      assertEqual(px.width, 80, 'upscale width');
+      assertEqual(px.height, 40, 'upscale height');
+      assertPixel(px, 8, 10, CYAN, 4, 'upscale cyan');
+      assertPixel(px, 30, 10, RED, 4, 'upscale red');
+      assertPixel(px, 50, 10, GREEN, 4, 'upscale green');
+      assertPixel(px, 30, 30, BLUE, 4, 'upscale blue');
+      assertPixel(px, 50, 30, YELLOW, 4, 'upscale yellow');
+      assertPixel(px, 70, 30, MAGENTA, 4, 'upscale magenta');
     });
+
+    await checkAsync(
+      'image/browser: resizeImage cover crops centered (40x20 -> 20x20)',
+      async () => {
+        const out = await resizeImage(fixture40x20, { width: 20, height: 20, mode: 'cover' });
+        const px = await decodeImagePixels(out, 'image/png');
+        assertEqual(px.width, 20, 'cover width');
+        assertEqual(px.height, 20, 'cover height');
+        // Outer cyan/magenta edges must be cropped out; centered quadrants fill target.
+        assertPixel(px, 3, 4, RED, 4, 'cover top-left red');
+        assertPixel(px, 16, 4, GREEN, 4, 'cover top-right green');
+        assertPixel(px, 3, 15, BLUE, 4, 'cover bottom-left blue');
+        assertPixel(px, 16, 15, YELLOW, 4, 'cover bottom-right yellow');
+      },
+    );
+
+    await checkAsync('image/browser: resizeImage exact stretches (40x20 -> 20x40)', async () => {
+      const out = await resizeImage(fixture40x20, { width: 20, height: 40, mode: 'exact' });
+      const px = await decodeImagePixels(out, 'image/png');
+      assertEqual(px.width, 20, 'exact width');
+      assertEqual(px.height, 40, 'exact height');
+      assertPixel(px, 2, 10, CYAN, 4, 'exact cyan');
+      assertPixel(px, 7, 10, RED, 4, 'exact red');
+      assertPixel(px, 12, 10, GREEN, 4, 'exact green');
+      assertPixel(px, 7, 30, BLUE, 4, 'exact blue');
+      assertPixel(px, 12, 30, YELLOW, 4, 'exact yellow');
+      assertPixel(px, 17, 30, MAGENTA, 4, 'exact magenta');
+    });
+
+    await checkAsync('image/browser: rotate 90/180/270 + resize pixels', async () => {
+      const r90 = await decodeImagePixels(
+        await resizeImage(fixture40x20, { width: 10, height: 20 }, { rotate: 90 }),
+        'image/png',
+      );
+      assertEqual(r90.width, 10, 'r90 w');
+      assertEqual(r90.height, 20, 'r90 h');
+      assertPixel(r90, 5, 2, CYAN, 4, 'r90 top cyan');
+      assertPixel(r90, 7, 7, RED, 4, 'r90 red');
+      assertPixel(r90, 2, 7, BLUE, 4, 'r90 blue');
+      assertPixel(r90, 7, 12, GREEN, 4, 'r90 green');
+      assertPixel(r90, 2, 12, YELLOW, 4, 'r90 yellow');
+      assertPixel(r90, 5, 17, MAGENTA, 4, 'r90 bottom magenta');
+
+      const r180 = await decodeImagePixels(
+        await resizeImage(fixture40x20, { width: 20, height: 10 }, { rotate: 180 }),
+        'image/png',
+      );
+      assertEqual(r180.width, 20, 'r180 w');
+      assertEqual(r180.height, 10, 'r180 h');
+      assertPixel(r180, 2, 2, MAGENTA, 4, 'r180 tl magenta');
+      assertPixel(r180, 7, 2, YELLOW, 4, 'r180 yellow');
+      assertPixel(r180, 12, 2, BLUE, 4, 'r180 blue');
+      assertPixel(r180, 7, 7, GREEN, 4, 'r180 green');
+      assertPixel(r180, 12, 7, RED, 4, 'r180 red');
+      assertPixel(r180, 17, 7, CYAN, 4, 'r180 br cyan');
+
+      const r270 = await decodeImagePixels(
+        await resizeImage(fixture40x20, { width: 10, height: 20 }, { rotate: 270 }),
+        'image/png',
+      );
+      assertEqual(r270.width, 10, 'r270 w');
+      assertEqual(r270.height, 20, 'r270 h');
+      assertPixel(r270, 5, 2, MAGENTA, 4, 'r270 top magenta');
+      assertPixel(r270, 2, 7, GREEN, 4, 'r270 green');
+      assertPixel(r270, 7, 7, YELLOW, 4, 'r270 yellow');
+      assertPixel(r270, 2, 12, RED, 4, 'r270 red');
+      assertPixel(r270, 7, 12, BLUE, 4, 'r270 blue');
+      assertPixel(r270, 5, 17, CYAN, 4, 'r270 bottom cyan');
+    });
+
+    await checkAsync(
+      'image/browser: flipH/flipV and combined rotate+flip compose accurately',
+      async () => {
+        const fh = await decodeImagePixels(
+          await resizeImage(fixture40x20, { width: 20, height: 10 }, { flipH: true }),
+          'image/png',
+        );
+        assertPixel(fh, 2, 2, MAGENTA, 4, 'flipH left magenta');
+        assertPixel(fh, 7, 2, GREEN, 4, 'flipH green');
+        assertPixel(fh, 12, 2, RED, 4, 'flipH red');
+        assertPixel(fh, 17, 2, CYAN, 4, 'flipH right cyan');
+
+        const fv = await decodeImagePixels(
+          await resizeImage(fixture40x20, { width: 20, height: 10 }, { flipV: true }),
+          'image/png',
+        );
+        assertPixel(fv, 7, 2, BLUE, 4, 'flipV top blue');
+        assertPixel(fv, 12, 2, YELLOW, 4, 'flipV top yellow');
+        assertPixel(fv, 7, 7, RED, 4, 'flipV bottom red');
+        assertPixel(fv, 12, 7, GREEN, 4, 'flipV bottom green');
+
+        const r90fh = await decodeImagePixels(
+          await resizeImage(fixture40x20, { width: 10, height: 20 }, { rotate: 90, flipH: true }),
+          'image/png',
+        );
+        assertPixel(r90fh, 5, 2, CYAN, 4, 'r90+flipH top cyan');
+        assertPixel(r90fh, 2, 7, RED, 4, 'r90+flipH red');
+        assertPixel(r90fh, 7, 7, BLUE, 4, 'r90+flipH blue');
+        assertPixel(r90fh, 2, 12, GREEN, 4, 'r90+flipH green');
+        assertPixel(r90fh, 7, 12, YELLOW, 4, 'r90+flipH yellow');
+
+        const r90fv = await decodeImagePixels(
+          await resizeImage(fixture40x20, { width: 10, height: 20 }, { rotate: 90, flipV: true }),
+          'image/png',
+        );
+        assertPixel(r90fv, 5, 2, MAGENTA, 4, 'r90+flipV top magenta');
+        assertPixel(r90fv, 7, 7, GREEN, 4, 'r90+flipV green');
+        assertPixel(r90fv, 2, 7, YELLOW, 4, 'r90+flipV yellow');
+        assertPixel(r90fv, 7, 12, RED, 4, 'r90+flipV red');
+        assertPixel(r90fv, 2, 12, BLUE, 4, 'r90+flipV blue');
+        assertPixel(r90fv, 5, 17, CYAN, 4, 'r90+flipV bottom cyan');
+      },
+    );
+
+    await checkAsync(
+      'image/browser: PNG/WebP transparency preserved and JPEG matte applied',
+      async () => {
+        const pngPx = await decodeImagePixels(
+          await resizeImage(fixtureAlpha20x20, { width: 10, height: 10 }),
+          'image/png',
+        );
+        assertPixel(pngPx, 2, 5, CLEAR, 0, 'png transparent left');
+        assertPixel(pngPx, 7, 5, RED, 4, 'png red right');
+
+        const webpOut = await convertImage(fixtureAlpha20x20, {
+          format: 'image/webp',
+          quality: 0.95,
+        });
+        assertEqual(sniffFormat(webpOut)?.mime, 'image/webp', 'webp sniff');
+        const webpPx = await decodeImagePixels(webpOut, 'image/webp');
+        assertPixel(webpPx, 4, 10, CLEAR, 2, 'webp transparent left');
+        assertPixel(webpPx, 15, 10, RED, 30, 'webp red right');
+
+        const jpegGreen = await decodeImagePixels(
+          await convertImage(fixtureAlpha20x20, {
+            format: 'image/jpeg',
+            background: '#00ff00',
+            quality: 0.95,
+          }),
+          'image/jpeg',
+        );
+        assertPixel(jpegGreen, 4, 10, GREEN, 25, 'jpeg green matte');
+        assertPixel(jpegGreen, 15, 10, RED, 25, 'jpeg red');
+
+        const jpegWhite = await decodeImagePixels(
+          await resizeImage(fixtureAlpha20x20, { width: 10, height: 10 }, { format: 'image/jpeg' }),
+          'image/jpeg',
+        );
+        assertPixel(jpegWhite, 2, 5, WHITE, 15, 'jpeg default white matte');
+        assertPixel(jpegWhite, 7, 5, RED, 25, 'jpeg resized red');
+      },
+    );
+
+    await checkAsync(
+      'image/browser: compressImage resize, no-upscale, and stripImageMetadata',
+      async () => {
+        const res = await compressImage(fixture40x20, { maxWidth: 20 });
+        assertEqual(res.originalBytes, fixture40x20.length, 'originalBytes');
+        const px = await decodeImagePixels(res.bytes, 'image/png');
+        assertEqual(px.width, 20, 'compress width');
+        assertEqual(px.height, 10, 'compress height');
+        assertPixel(px, 2, 2, CYAN, 4, 'compress cyan');
+        assertPixel(px, 12, 2, GREEN, 4, 'compress green');
+        assertPixel(px, 7, 7, BLUE, 4, 'compress blue');
+        assertPixel(px, 17, 7, MAGENTA, 4, 'compress magenta');
+
+        const noUp = await compressImage(fixture40x20, { maxWidth: 200, maxHeight: 200 });
+        const noUpPx = await decodeImagePixels(noUp.bytes, 'image/png');
+        assertEqual(noUpPx.width, 40, 'no-upscale width');
+        assertEqual(noUpPx.height, 20, 'no-upscale height');
+
+        const stripped = await stripImageMetadata(fixture40x20, {
+          format: 'image/jpeg',
+          quality: 0.9,
+        });
+        assertEqual(sniffFormat(stripped)?.mime, 'image/jpeg', 'stripped jpeg sniff');
+        const strippedPx = await decodeImagePixels(stripped, 'image/jpeg');
+        assertEqual(strippedPx.width, 40, 'stripped width');
+        assertEqual(strippedPx.height, 20, 'stripped height');
+        assertPixel(strippedPx, 4, 10, CYAN, 30, 'stripped cyan');
+        assertPixel(strippedPx, 35, 10, MAGENTA, 30, 'stripped magenta');
+      },
+    );
+
+    await checkAsync(
+      'image/browser: resource protection (pixel bomb, maxOutputBytes, abort)',
+      async () => {
+        const bombPng = new Uint8Array(fixture40x20);
+        const dv = new DataView(bombPng.buffer);
+        dv.setUint32(16, 50_000, false);
+        dv.setUint32(20, 50_000, false);
+        let bombCode = null;
+        try {
+          await resizeImage(bombPng, { width: 10 }, { maxPixels: 1_000_000 });
+        } catch (e) {
+          bombCode = e.code;
+        }
+        assertEqual(bombCode, 'PIXEL_LIMIT_EXCEEDED', 'pre-decode pixel bomb');
+
+        let outLimitCode = null;
+        try {
+          await resizeImage(fixture40x20, { width: 20 }, { maxOutputBytes: 10 });
+        } catch (e) {
+          outLimitCode = e.code;
+        }
+        assertEqual(outLimitCode, 'LIMIT_EXCEEDED', 'maxOutputBytes');
+
+        const ac = new AbortController();
+        ac.abort();
+        let abortCode = null;
+        try {
+          await resizeImage(fixture40x20, { width: 20 }, { signal: ac.signal });
+        } catch (e) {
+          abortCode = e.code;
+        }
+        assertEqual(abortCode, 'ABORTED', 'abort');
+      },
+    );
 
     await checkAsync('pdf.js: real-worker text extraction in browser', async () => {
-      const bytes = await loadPdfBytes();
+      const response = await fetch(pdfFixtureDataUrl);
+      const bytes = new Uint8Array(await response.arrayBuffer());
       const workerSrc = new URL('./pdf.worker.mjs', location.href).href;
       const extracted = await extractPdfText(bytes, { workerSrc });
       assert(extracted.pageCount >= 1 && extracted.extractedPageCount >= 1, 'page counts');
       assert(extracted.text.trim().length > 0, 'extracted text non-empty');
-      return `${extracted.pageCount} page(s), ${extracted.text.trim().length} chars`;
     });
 
     await checkAsync('pdf.js: real-worker page rendering to PNG in browser', async () => {
-      const bytes = await loadPdfBytes();
+      const response = await fetch(pdfFixtureDataUrl);
+      const bytes = new Uint8Array(await response.arrayBuffer());
       const workerSrc = new URL('./pdf.worker.mjs', location.href).href;
       const pages = await renderPdfPages(bytes, {
         workerSrc,
@@ -566,23 +685,23 @@ new Blob(['مرحبا browser'])
       assertEqual(pages.length, 1);
       const page = pages[0];
       assert(page.width > 0 && page.height > 0, 'render dimensions');
-      assertPngDimensions(page.bytes, page.width, page.height);
-      const rendered = await decodeImageBytes(page.bytes);
+      assertEqual(sniffFormat(page.bytes)?.mime, 'image/png', 'rendered PNG signature');
+      const decoded = await decodeImagePixels(page.bytes, 'image/png');
+      assertEqual(decoded.width, page.width, 'rendered width');
+      assertEqual(decoded.height, page.height, 'rendered height');
       let nonBlank = 0;
-      for (let i = 0; i < rendered.data.length; i += 4) {
-        const [r, g, b, a] = [
-          rendered.data[i],
-          rendered.data[i + 1],
-          rendered.data[i + 2],
-          rendered.data[i + 3],
-        ];
+      for (let i = 0; i < decoded.data.length; i += 4) {
+        const r = decoded.data[i];
+        const g = decoded.data[i + 1];
+        const b = decoded.data[i + 2];
+        const a = decoded.data[i + 3];
         if (a > 0 && (r < 250 || g < 250 || b < 250)) nonBlank++;
       }
       assert(nonBlank > 0, 'rendered page should contain visible pixels');
-      return `${page.width}x${page.height}`;
     });
 
-    syncDom();
+    const lines = results.map(([s, n]) => `<li data-result="${s}">${s} — ${n}</li>`).join('\n');
+    document.getElementById('out').innerHTML = lines;
     document.title = results.every(([s]) => s === 'PASS') ? 'SMOKE PASS' : 'SMOKE FAIL';
   })
   .catch((e) => {

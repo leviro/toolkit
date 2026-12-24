@@ -12,6 +12,9 @@ import { ToolkitError } from '@leviro/toolkit-core';
 /** Default cap on a single image file (PACKAGE-MATRIX: 25 MB input). */
 export const DEFAULT_MAX_INPUT_BYTES = 25_000_000;
 
+/** Default cap on encoded image output bytes (matches input cap: 25 MB). */
+export const DEFAULT_MAX_OUTPUT_BYTES = 25_000_000;
+
 /**
  * Default decode ceiling: ~40 megapixels. Comfortably above any real
  * photograph or scan (a 300 dpi A4 is ~8.7 MP), far below what exhausts
@@ -58,8 +61,10 @@ export function assertPixelBudget(
       { details: { width, height } },
     );
   }
-  const pixels = width * height;
-  if (pixels > maxPixels) {
+  // Use division before multiplying so huge safe integers cannot lose
+  // precision or overflow in downstream arithmetic.
+  if (width > maxPixels || height > maxPixels || width > Math.floor(maxPixels / height)) {
+    const pixels = width * height;
     throw new ToolkitError(
       'PIXEL_LIMIT_EXCEEDED',
       `Image declares ${width}×${height} (${pixels} pixels), above the limit of ${maxPixels}.`,

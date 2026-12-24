@@ -130,6 +130,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ALL_RUNTIMES,
     pure: true,
+    defaultLimits: { maxPixels: 40_000_000 },
     inputSchema: {
       type: 'object',
       properties: {
@@ -174,7 +175,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000 },
+    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
     inputSchema: BROWSER_SCHEMA({
       mode: { type: 'string', enum: ['fit', 'cover', 'exact'], default: 'fit' },
     }),
@@ -185,7 +186,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000 },
+    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
     inputSchema: BROWSER_SCHEMA({
       maxWidth: { type: 'integer', minimum: 1 },
       maxHeight: { type: 'integer', minimum: 1 },
@@ -197,7 +198,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000 },
+    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
     inputSchema: {
       ...BROWSER_SCHEMA(),
       required: ['format'],
@@ -209,7 +210,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000 },
+    defaultLimits: { maxBytes: 25_000_000, maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
     inputSchema: BROWSER_SCHEMA(),
   },
   {
@@ -218,7 +219,12 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['node'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, limitInputPixels: 40_000_000 },
+    defaultLimits: {
+      maxBytes: 25_000_000,
+      maxOutputBytes: 25_000_000,
+      limitInputPixels: 40_000_000,
+      limitOutputPixels: 40_000_000,
+    },
     inputSchema: {
       type: 'object',
       $comment: SHARP_COMMENT,
@@ -236,7 +242,12 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['node'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, limitInputPixels: 40_000_000 },
+    defaultLimits: {
+      maxBytes: 25_000_000,
+      maxOutputBytes: 25_000_000,
+      limitInputPixels: 40_000_000,
+      limitOutputPixels: 40_000_000,
+    },
     inputSchema: {
       type: 'object',
       $comment: SHARP_COMMENT,

@@ -13,7 +13,7 @@
  * Exit codes: 0 pass, 1 failure, 2 browser missing (unless REQUIRE_BROWSER=1,
  * which fails closed for CI).
  */
-import { execFile, execFileSync, execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -26,6 +26,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve, sep } from 'node:path';
+import { chromium } from 'playwright';
 import { buildPatternPng } from './consumer-fixtures.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -57,25 +58,6 @@ function findChrome() {
   return null;
 }
 
-function run(command, args, options = {}) {
-  return new Promise((resolveRun, rejectRun) => {
-    execFile(
-      command,
-      args,
-      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, ...options },
-      (error, stdout, stderr) => {
-        if (error) {
-          error.stdout = stdout;
-          error.stderr = stderr;
-          rejectRun(error);
-          return;
-        }
-        resolveRun({ stdout, stderr });
-      },
-    );
-  });
-}
-
 const chrome = findChrome();
 if (!chrome) {
   console.error(
@@ -89,6 +71,7 @@ const requiredDist = [
   ['text', 'index.mjs'],
   ['data', 'index.mjs'],
   ['image', 'index.mjs'],
+  ['image', 'browser.mjs'],
   ['image', 'browser.mjs'],
   ['pdf', 'index.mjs'],
   ['pdf', 'browser-render.mjs'],
@@ -127,7 +110,7 @@ copyFileSync(realpathSync(workerCandidate), join(TMP, 'pdf.worker.mjs'));
 
 const bundle = join(TMP, 'smoke.bundle.mjs');
 try {
-  await run(
+  execFileSync(
     process.execPath,
     [
       join(ROOT, 'node_modules', 'esbuild', 'bin', 'esbuild'),
@@ -147,6 +130,7 @@ try {
       `--alias:@leviro/toolkit-image=${join(ROOT, 'packages', 'image', 'dist', 'index.mjs')}`,
       `--alias:@leviro/toolkit-image/browser=${join(ROOT, 'packages', 'image', 'dist', 'browser.mjs')}`,
       `--alias:@leviro/toolkit-image/node-sharp=${join(ROOT, 'packages', 'image', 'dist', 'node-sharp.mjs')}`,
+      `--alias:@leviro/toolkit-image/manifest=${join(ROOT, 'packages', 'image', 'dist', 'manifest.mjs')}`,
       `--alias:@leviro/toolkit-pdf=${join(ROOT, 'packages', 'pdf', 'dist', 'index.mjs')}`,
       `--alias:@leviro/toolkit-pdf/browser-render=${join(ROOT, 'packages', 'pdf', 'dist', 'browser-render.mjs')}`,
       `--alias:@leviro/toolkit-pdf/text-extract=${join(ROOT, 'packages', 'pdf', 'dist', 'text-extract.mjs')}`,
@@ -204,26 +188,34 @@ const address = server.address();
 const port = typeof address === 'object' && address ? address.port : 0;
 
 let dom = '';
+const pageErrors = [];
 try {
-  const result = await run(
-    chrome,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--virtual-time-budget=30000',
-      '--dump-dom',
-      `http://127.0.0.1:${port}/smoke.html`,
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 },
-  );
-  dom = result.stdout;
+  const browser = await chromium.launch({
+    executablePath: chrome,
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+  try {
+    const page = await browser.newPage();
+    page.on('pageerror', (err) => pageErrors.push(err?.message ?? String(err)));
+    await page.goto(`http://127.0.0.1:${port}/smoke.html`);
+    await page.waitForFunction(() => document.title !== 'RUNNING', undefined, {
+      timeout: 120_000,
+    });
+    dom = await page.evaluate(() => `${document.title}\n${document.body.innerHTML}`);
+  } finally {
+    await browser.close();
+  }
 } catch (error) {
-  console.error(`browser smoke: FAIL (chromium)\n${error.stderr ?? error.message}`);
+  console.error(`browser smoke: FAIL (chromium)\n${error?.message ?? error}`);
   process.exitCode = 1;
 } finally {
   server.close();
+}
+
+if (pageErrors.length > 0) {
+  console.error(`Browser smoke page errors:\n${pageErrors.join('\n')}`);
+  process.exitCode = 1;
 }
 
 if (dom) {

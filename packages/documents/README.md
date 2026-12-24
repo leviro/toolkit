@@ -42,8 +42,14 @@ const { columns, rows, sheetNames } = await parseXlsx(fileBytes);
 
 Defence order: byte cap → `assertOfficeArchive` (ZIP central directory:
 bomb ratio, entry caps, Zip Slip paths, ZIP64 — nothing is inflated until the
-directory passes) → bounded inflation → row/cell/column budgets charged while
-building. A spreadsheet bomb costs one rejected request.
+directory passes) → selective streaming inflation of only the required XML
+parts (actual inflated bytes and ratio enforced during extraction) →
+row/column/materialised-cell/text budgets charged while building.
+
+Residual synchronous-allocation limitation: `parseXlsx` and `buildXlsx` operate
+synchronously on in-memory `Uint8Array` buffers (`<= maxFileBytes` /
+`<= maxUncompressedBytes`), and a single `fflate.Inflate` slice push can
+briefly expand up to DEFLATE's per-slice buffer before the chunk limit fires.
 
 Value semantics: shared/inline strings, formula **cached
 results**, booleans, numbers, and date-formatted cells as `YYYY-MM-DD`
@@ -96,20 +102,28 @@ await generatePdfText({
   Arabic, Amiri, …).
 - Non-WinAnsi text without font bytes fails with `ENGINE_MISSING` — the
   toolkit never degrades text to `?` like a spent-quota renderer would.
-- Word wrap by measured width, hard-split for over-long words, automatic
+- Word wrap by measured width, hard-split for over-long words at grapheme
+  boundaries, logical line breaks and paragraph gaps preserved, automatic
   page breaks, A4/Letter.
-- Text is drawn in **logical order, unshaped**: the embedded font's
-  OpenType shaping (via fontkit) lays Arabic out right-to-left. Hand-rolled
-  bidi would apply it twice (measured).
-- Known limit: pdf-lib does no bidi reordering _between runs_; a line mixing
-  an Arabic phrase and a Latin phrase may order those runs naively.
+- Text is drawn in **logical order per directional run**: the embedded font's
+  OpenType shaping (via fontkit) lays Arabic out right-to-left while keeping
+  inline Latin and numeric runs left-to-right. Hand-rolled reshaping would
+  double-shape.
+- Known limit: inline directional run reordering handles common Arabic +
+  Latin/numeric mixing, but explicit Unicode bidi isolates/embeddings,
+  bracket mirroring, and right-aligned RTL paragraph layout are not
+  implemented. `maxOutputBytes` is enforced after `pdf.save()`, which
+  serializes the PDF document atomically in memory.
 
 ## Limits
 
 Every limit is a positive safe integer (junk → `INVALID_INPUT`):
 `maxFileBytes` (60 MB), `maxRows` (100k), `maxColumns` (1k), `maxCells`
-(5M), `maxOutputCells` (500k), `maxOutputBytes` (100 MB), `maxTextChars`
-(2M), `maxTextBlocks` (10k). Override per call: `{ limits: { maxRows: 500 } }`.
+(5M), `maxOutputCells` (500k), `maxOutputBytes` (100 MB), `maxOutputPages`
+(10k), `maxCellChars` (100k), `maxSharedStrings` (1M),
+`maxSharedStringChars` (20M), `maxUncompressedBytes` (200 MB),
+`maxTextChars` (2M), `maxTextBlocks` (10k).
+Override per call: `{ limits: { maxRows: 500 } }`.
 
 ## Errors
 

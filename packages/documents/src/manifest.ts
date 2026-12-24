@@ -1,7 +1,6 @@
 /**
- * Static tool descriptors: a catalog or docs generator can be produced from the
- * package's actual API instead of a copied list. Importing this subpath costs
- * nothing unless the values are used.
+ * Static tool descriptors for tool registries and documentation generators.
+ * Importing this subpath costs nothing unless the values are used.
  */
 import type { ToolDescriptor } from '@leviro/toolkit-core';
 
@@ -36,6 +35,10 @@ export const manifest: ToolDescriptor[] = [
       maxRows: 100_000,
       maxColumns: 1_000,
       maxCells: 5_000_000,
+      maxCellChars: 100_000,
+      maxSharedStrings: 1_000_000,
+      maxSharedStringChars: 20_000_000,
+      maxUncompressedBytes: 209_715_200,
     },
     inputSchema: {
       type: 'object',
@@ -58,6 +61,8 @@ export const manifest: ToolDescriptor[] = [
       maxColumns: 1_000,
       maxOutputCells: 500_000,
       maxOutputBytes: 104_857_600,
+      maxCellChars: 100_000,
+      maxUncompressedBytes: 209_715_200,
     },
     inputSchema: {
       type: 'object',
@@ -79,7 +84,8 @@ export const manifest: ToolDescriptor[] = [
     // (options.fonts.regular); WinAnsi-only content is fully self-contained.
     pure: true,
     defaultLimits: {
-      maxFileBytes: 62_914_560,
+      maxOutputBytes: 104_857_600,
+      maxOutputPages: 10_000,
       maxTextChars: 2_000_000,
       maxTextBlocks: 10_000,
     },
