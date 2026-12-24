@@ -14,6 +14,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { daysInGregorianMonth } from './calendar.js';
 
 const MIN_YEAR = -271820;
@@ -95,6 +96,16 @@ function formatWallParts(date: Date, timeZone: string, fnName: string): WallPart
   };
 }
 
+/** Proleptic Gregorian days since Unix epoch (1970-01-01) without Date range overflow. */
+function daysFromCivil(year: number, month: number, day: number): number {
+  const yr = year - (month <= 2 ? 1 : 0);
+  const era = Math.floor(yr / 400);
+  const yoe = yr - era * 400;
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
 function utcInstantMs(
   year: number,
   month: number,
@@ -103,10 +114,7 @@ function utcInstantMs(
   minute: number,
   second: number,
 ): number {
-  const utc = new Date(0);
-  utc.setUTCFullYear(year, month - 1, day);
-  utc.setUTCHours(hour, minute, second, 0);
-  return utc.getTime();
+  return daysFromCivil(year, month, day) * 86_400_000 + ((hour * 60 + minute) * 60 + second) * 1000;
 }
 
 /**
@@ -116,7 +124,14 @@ function utcInstantMs(
 export function zoneOffsetMs(date: Date, timeZone: string): number {
   const p = formatWallParts(date, timeZone, 'zoneOffsetMs');
   const asUTC = utcInstantMs(p.astroYear, p.month, p.day, p.hour, p.minute, p.second);
-  return asUTC - p.wholeSecMs;
+  const offset = asUTC - p.wholeSecMs;
+  if (!Number.isFinite(offset)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `zoneOffsetMs: unable to compute offset for ${date.toISOString()}.`,
+    );
+  }
+  return offset === 0 ? 0 : offset;
 }
 
 /**
@@ -205,7 +220,8 @@ export function wallToInstant(
  * label for a zone at `date`. Never produces `-0` or fractional artifacts.
  */
 export function offsetLabel(date: Date, timeZone: string): string {
-  const totalSeconds = Math.round(zoneOffsetMs(date, timeZone) / 1000) || 0;
+  const rounded = Math.round(zoneOffsetMs(date, timeZone) / 1000);
+  const totalSeconds = rounded === 0 ? 0 : rounded;
   const sign = totalSeconds >= 0 ? '+' : '-';
   const absSec = Math.abs(totalSeconds);
   const hh = Math.floor(absSec / 3600);
@@ -245,7 +261,8 @@ function parseInstantInput(value: unknown, fnName: string, label: string): Date 
 export function getZoneInfo(date: Date | string, timeZone: string): ZoneInfo {
   const d = parseInstantInput(date, 'getZoneInfo', 'date');
   const offsetMs = zoneOffsetMs(d, timeZone);
-  const offsetMinutes = Math.round(offsetMs / 60_000) || 0;
+  const roundedMinutes = Math.round(offsetMs / 60_000);
+  const offsetMinutes = roundedMinutes === 0 ? 0 : roundedMinutes;
   return {
     timeZone,
     offsetMinutes,
@@ -288,9 +305,7 @@ export interface MeetingSlot {
  * `(endHour + 1):00` local time. Returns at most `maxSlots` matching slots.
  */
 export function findMeetingSlots(options: MeetingSlotOptions): MeetingSlot[] {
-  if (!options || typeof options !== 'object') {
-    throw new ToolkitError('INVALID_INPUT', 'findMeetingSlots: options object is required.');
-  }
+  assertOptionsObject(options, 'findMeetingSlots', true);
   const {
     zones,
     durationMinutes = 30,
@@ -356,16 +371,31 @@ export function findMeetingSlots(options: MeetingSlotOptions): MeetingSlot[] {
   const firstMs = dayStartMs + firstStepIndex * stepMs;
 
   const slots: MeetingSlot[] = [];
+  const durationMs = durationMinutes * 60_000;
   for (let offsetMin = 0; offsetMin < 24 * 60; offsetMin += stepMinutes) {
     const instant = new Date(firstMs + offsetMin * 60_000);
-    if (Number.isNaN(instant.getTime())) break;
+    const endInstant = new Date(instant.getTime() + durationMs);
+    if (Number.isNaN(instant.getTime()) || Number.isNaN(endInstant.getTime())) break;
     const localStarts: Record<string, string> = Object.create(null);
     let ok = true;
     for (const zone of uniqueZones) {
       const w = formatWallParts(instant, zone, 'findMeetingSlots');
-      const startOfDayMinutes = w.hour * 60 + w.minute;
-      const endOfMeeting = startOfDayMinutes + durationMinutes;
-      if (w.hour < startHour || w.hour > endHour || endOfMeeting > (endHour + 1) * 60) {
+      if (w.hour < startHour || w.hour > endHour) {
+        ok = false;
+        break;
+      }
+      const endW = formatWallParts(endInstant, zone, 'findMeetingSlots');
+      const endWallMs = utcInstantMs(
+        endW.astroYear,
+        endW.month,
+        endW.day,
+        endW.hour,
+        endW.minute,
+        endW.second,
+      );
+      const limitWallMs =
+        utcInstantMs(w.astroYear, w.month, w.day, 0, 0, 0) + (endHour + 1) * 3600_000;
+      if (endWallMs > limitWallMs) {
         ok = false;
         break;
       }

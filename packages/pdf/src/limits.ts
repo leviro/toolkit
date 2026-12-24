@@ -104,6 +104,7 @@ export function assertOptionsObject(
  * function, so the rule applies uniformly.
  */
 export function resolveLimits(partial?: Partial<PdfLimits>): PdfLimits {
+  assertOptionsObject(partial, false, 'limits must be an object.');
   const resolved: PdfLimits = { ...DEFAULT_PDF_LIMITS };
   if (!partial) return resolved;
   for (const key of LIMIT_KEYS) {

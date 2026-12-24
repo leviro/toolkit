@@ -110,6 +110,7 @@ function measureUtf8Increment(
   str: string,
   prevHighSurrogate: boolean,
 ): { bytes: number; endsWithHighSurrogate: boolean } {
+  if (str.length === 0) return { bytes: 0, endsWithHighSurrogate: prevHighSurrogate };
   let bytes = 0;
   let start = 0;
   if (prevHighSurrogate && str.length > 0) {
@@ -203,6 +204,9 @@ export async function extractPdfText(
     } catch (error) {
       throw mapError(error, ctx.signal);
     }
+
+    // Prevent an unhandled rejection if the signal aborts before `await loadingTask.promise`.
+    loadingTask.promise.catch(() => {});
 
     let destroyPromise: Promise<void> | null = null;
     const destroyTask = (): Promise<void> => {

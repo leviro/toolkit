@@ -94,7 +94,8 @@ export function rgbToHsl(rgb: Rgb): Hsl {
   if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
   else if (max === g) h = ((b - r) / d + 2) / 6;
   else h = ((r - g) / d + 4) / 6;
-  return { h: roundTo(h * 360, 1), s: roundTo(s * 100, 1), l: roundTo(l * 100, 1) };
+  const hue = roundTo(h * 360, 1);
+  return { h: hue >= 360 ? 0 : hue, s: roundTo(s * 100, 1), l: roundTo(l * 100, 1) };
 }
 
 /** HSL → 0–255 channels. */

@@ -7,6 +7,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export type TimestampUnit = 's' | 'ms';
 
@@ -53,7 +54,8 @@ export function fromTimestamp(
   value: string | number,
   options: FromTimestampOptions = {},
 ): TimestampParts {
-  const unit = options?.unit ?? 's';
+  assertOptionsObject(options, 'fromTimestamp');
+  const unit = options.unit ?? 's';
   if (unit !== 's' && unit !== 'ms') {
     throw new ToolkitError(
       'INVALID_INPUT',

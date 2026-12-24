@@ -14,9 +14,12 @@
 
 import { ToolkitError } from '@leviro/toolkit-core';
 import {
+  type CalendarDate,
+  compareYmd,
   daysInGregorianMonth,
   diffYmdClamped,
-  parseCalendarDateInput,
+  type ParsedCalendarInput,
+  parseCalendarInput,
   utcDayMs,
 } from './calendar.js';
 
@@ -33,16 +36,22 @@ export interface AgeResult {
   daysUntilNextBirthday: number;
 }
 
+function toCalendarDate(parsed: ParsedCalendarInput): CalendarDate {
+  if (parsed.kind === 'date-only') return parsed.date;
+  return {
+    year: parsed.instant.getFullYear(),
+    month0: parsed.instant.getMonth(),
+    day: parsed.instant.getDate(),
+  };
+}
+
 /** Next birthday calendar date, clamping Feb 29 → Feb 28 in common years. */
-function nextBirthdayCalendar(
-  birth: Date,
-  at: Date,
-): { year: number; month0: number; day: number } {
-  const month0 = birth.getMonth();
-  const birthDay = birth.getDate();
-  const atYear = at.getFullYear();
-  const atMonth0 = at.getMonth();
-  const atDay = at.getDate();
+function nextBirthdayCalendar(birth: CalendarDate, at: CalendarDate): CalendarDate {
+  const month0 = birth.month0;
+  const birthDay = birth.day;
+  const atYear = at.year;
+  const atMonth0 = at.month0;
+  const atDay = at.day;
 
   const dayThisYear = Math.min(birthDay, daysInGregorianMonth(atYear, month0));
   if (month0 > atMonth0 || (month0 === atMonth0 && dayThisYear >= atDay)) {
@@ -57,24 +66,34 @@ function nextBirthdayCalendar(
 }
 
 /**
- * Age at `at` (default: now) of the birth date. Uses local calendar
- * arithmetic with clamped end-of-month rules; a birth in the future of `at`
- * throws `INVALID_INPUT`.
+ * Age at `at` (default: now) of the birth date. Uses calendar arithmetic
+ * (date-only `YYYY-MM-DD` strings directly without local wall-clock shifts,
+ * `Date`/timestamp inputs in local calendar) with clamped end-of-month rules;
+ * a birth in the future of `at` throws `INVALID_INPUT`.
  */
 export function calculateAge(birth: Date | string, at?: Date | string): AgeResult {
-  const dob = parseCalendarDateInput(birth, 'calculateAge', 'birth date');
-  const now =
-    at === undefined ? new Date() : parseCalendarDateInput(at, 'calculateAge', 'reference date');
-  if (dob.getTime() > now.getTime()) {
+  const dobParsed = parseCalendarInput(birth, 'calculateAge', 'birth date');
+  const nowParsed: ParsedCalendarInput =
+    at === undefined
+      ? { kind: 'instant', instant: new Date() }
+      : parseCalendarInput(at, 'calculateAge', 'reference date');
+  const dobYmd = toCalendarDate(dobParsed);
+  const nowYmd = toCalendarDate(nowParsed);
+
+  if (
+    dobParsed.kind === 'instant' && nowParsed.kind === 'instant'
+      ? dobParsed.instant.getTime() > nowParsed.instant.getTime()
+      : compareYmd(dobYmd, nowYmd) > 0
+  ) {
     throw new ToolkitError('INVALID_INPUT', 'calculateAge: birth date is in the future.');
   }
 
-  const diff = diffYmdClamped(dob, now);
+  const diff = diffYmdClamped(dobYmd, nowYmd);
   const weeks = Math.floor(diff.days / 7);
   const remDays = diff.days % 7;
 
-  const nextBday = nextBirthdayCalendar(dob, now);
-  const nowDayMs = utcDayMs(now.getFullYear(), now.getMonth(), now.getDate());
+  const nextBday = nextBirthdayCalendar(dobYmd, nowYmd);
+  const nowDayMs = utcDayMs(nowYmd.year, nowYmd.month0, nowYmd.day);
   const nextDayMs = utcDayMs(nextBday.year, nextBday.month0, nextBday.day);
   const daysUntilNextBirthday = Math.max(0, Math.round((nextDayMs - nowDayMs) / 86_400_000));
 

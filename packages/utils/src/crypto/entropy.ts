@@ -62,6 +62,12 @@ export function encodedEntropyBits(
   alphabetSize: number,
   sourceBytes: number,
 ): number {
+  if (typeof sourceBytes !== 'number' || !Number.isFinite(sourceBytes) || sourceBytes < 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `encodedEntropyBits: sourceBytes must be a non-negative finite number, got ${String(sourceBytes)}.`,
+    );
+  }
   return Math.min(sourceBytes * 8, uniformPickEntropyBits(characters, alphabetSize));
 }
 

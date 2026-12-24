@@ -6,6 +6,7 @@
  * is a typed error, never a silent 0.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { inRange, roundTo } from './number.js';
 
 export type GpaScale = '4.0' | '5.0';
@@ -76,6 +77,7 @@ function normalizeGrade(grade: string): string {
  * the grade, because a silent zero would understate someone's transcript.
  */
 export function calculateGpa(courses: readonly CourseGrade[], options: GpaOptions = {}): GpaResult {
+  assertOptionsObject(options, 'calculateGpa');
   if (!Array.isArray(courses) || courses.length === 0) {
     throw new ToolkitError('INVALID_INPUT', 'calculateGpa: at least one course is required.');
   }

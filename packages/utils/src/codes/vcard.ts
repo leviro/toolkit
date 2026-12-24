@@ -12,6 +12,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 /** Escape vCard special characters: `\`, `;`, `,` and both newline forms. */
 const escv = (s: string): string =>
@@ -48,9 +49,7 @@ function optStr(fields: VCardFields, key: keyof VCardFields): string {
  * At least a name (first or last) or a phone number is required.
  */
 export function buildVCard(fields: VCardFields): string {
-  if (!fields || typeof fields !== 'object') {
-    throw new ToolkitError('INVALID_INPUT', 'buildVCard: expected a fields object.');
-  }
+  assertOptionsObject(fields, 'buildVCard', true);
   const first = optStr(fields, 'firstName');
   const last = optStr(fields, 'lastName');
   const phone = optStr(fields, 'phone');

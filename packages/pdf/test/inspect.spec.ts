@@ -102,4 +102,25 @@ describe('inspectPdf', () => {
       code: 'MALFORMED_INPUT',
     });
   });
+
+  it('handles malformed or out-of-range PDF date metadata without raw RangeError/Error', async () => {
+    const { PDFDocument, PDFName, PDFString } = await import('pdf-lib');
+    for (const rawDate of ['D:20261345', 'D:invalid']) {
+      const doc = await PDFDocument.create();
+      doc.addPage([100, 100]);
+      doc.setTitle('Kept Title');
+      const saved = await doc.save();
+      const loaded = await PDFDocument.load(saved, { updateMetadata: false });
+      const info = loaded.context.lookup(loaded.context.trailerInfo.Info);
+      if (info && 'set' in info && typeof info.set === 'function') {
+        info.set(PDFName.of('CreationDate'), PDFString.of(rawDate));
+        info.set(PDFName.of('ModDate'), PDFString.of(rawDate));
+      }
+      const mutated = await loaded.save({ updateFieldAppearances: false });
+      const inspected = await inspectPdf(mutated);
+      expect(inspected.metadata?.title).toBe('Kept Title');
+      expect(inspected.metadata?.creationDate).toBeUndefined();
+      expect(inspected.metadata?.modificationDate).toBeUndefined();
+    }
+  });
 });

@@ -76,7 +76,11 @@ export async function organizePdf(
       }
     }
     if (plan.rotations !== undefined) {
-      if (typeof plan.rotations !== 'object' || plan.rotations === null) {
+      if (
+        typeof plan.rotations !== 'object' ||
+        plan.rotations === null ||
+        Array.isArray(plan.rotations)
+      ) {
         throw new ToolkitError('INVALID_INPUT', 'plan.rotations must be an object.');
       }
       for (const key of Object.keys(plan.rotations)) {
@@ -89,10 +93,10 @@ export async function organizePdf(
             { details: { key, pageCount } },
           );
         }
-        if (typeof delta !== 'number' || !Number.isFinite(delta)) {
+        if (typeof delta !== 'number' || !Number.isSafeInteger(delta) || delta % 90 !== 0) {
           throw new ToolkitError(
             'INVALID_INPUT',
-            `Rotation for page ${key} must be a finite number of degrees, got ${String(delta)}.`,
+            `Rotation for page ${key} must be a safe-integer multiple of 90 degrees, got ${String(delta)}.`,
           );
         }
       }
@@ -107,8 +111,23 @@ export async function organizePdf(
       if (!page) continue;
       const delta = plan.rotations?.[index];
       if (delta !== undefined) {
-        const composed = page.getRotation().angle + delta;
-        page.setRotation(degrees(((composed % 360) + 360) % 360));
+        const baseAngle = page.getRotation().angle;
+        if (!Number.isSafeInteger(baseAngle) || baseAngle % 90 !== 0) {
+          throw new ToolkitError(
+            'MALFORMED_INPUT',
+            `Source page ${index + 1} has invalid /Rotate value (${String(baseAngle)}).`,
+          );
+        }
+        const normalized = ((((baseAngle % 360) + (delta % 360)) % 360) + 360) % 360;
+        try {
+          page.setRotation(degrees(normalized));
+        } catch (cause) {
+          throw new ToolkitError(
+            'MALFORMED_INPUT',
+            `Failed to apply rotation to page ${index + 1}.`,
+            { cause },
+          );
+        }
       }
       out.addPage(page);
       done++;

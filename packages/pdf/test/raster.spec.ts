@@ -557,4 +557,71 @@ describe('jpegForPdf wrapper', () => {
       'UNSUPPORTED_FORMAT',
     );
   });
+
+  it('rejects null options/inputs/engine results with typed ToolkitError instead of raw TypeError', async () => {
+    const { planRasterWithinBudget } = await import('../src/raster.js');
+    expect(() => planRasterWithinBudget({ width: 10, height: 10 }, null as never)).toThrow(
+      /budget/,
+    );
+    expect(() => planRasterWithinBudget(null as never)).toThrow(/source/);
+    expect(await codeOf(() => inspectImageHeader(null as never))).toBe('INVALID_INPUT');
+    const jpeg = buildJpeg({ width: 8, height: 6 });
+    expect(await codeOf(() => jpegForPdf(jpeg, null as never))).toBe('INVALID_INPUT');
+    const rotated = buildJpeg({ width: 8, height: 6, orientation: 6 });
+    expect(
+      await codeOf(() => rasterWithinBudget(rotated, {}, { engine: async () => null as never })),
+    ).toBe('PROCESSING_FAILED');
+  });
+
+  it('forwards budget dimensions & meta.orientation for TIFF sharp path and clamps by limits.maxPixels', async () => {
+    const tiff = buildTiff();
+    const resizeArgs: Array<[number, number]> = [];
+    const rotateArgs: number[] = [];
+    const handle: Record<string, unknown> = {
+      metadata: async () => ({ format: 'tiff', width: 400, height: 300, orientation: 6 }),
+      resize: (w: number, h: number) => {
+        resizeArgs.push([w, h]);
+        return handle;
+      },
+      rotate: (deg: number) => {
+        rotateArgs.push(deg);
+        return handle;
+      },
+      flop: () => handle,
+      flip: () => handle,
+      toFormat: () => handle,
+      toBuffer: async () => buildPng({ width: 75, height: 100 }),
+    };
+    const result = await rasterWithinBudget(
+      tiff,
+      { width: 100, height: 100 },
+      { loadSharpEngine: async () => () => handle },
+    );
+    // Orientation 6 swaps 400x300 -> 300x400; fit inside 100x100 -> 75x100;
+    // sharp resizes before rotating, so pre-rotate resize is 100x75 + rotate(90).
+    expect(resizeArgs).toEqual([[100, 75]]);
+    expect(rotateArgs).toEqual([90]);
+    expect(result).toMatchObject({
+      width: 75,
+      height: 100,
+      originalWidth: 300,
+      originalHeight: 400,
+      resized: true,
+    });
+
+    // limits.maxPixels clamps budget.maxPixels post-encode even if budget.maxPixels is larger.
+    const smallJpeg = buildJpeg({ width: 10, height: 10 });
+    expect(
+      await codeOf(() =>
+        rasterWithinBudget(
+          smallJpeg,
+          { maxPixels: 1000, format: 'png' },
+          {
+            limits: { maxPixels: 100 },
+            engine: async () => buildPng({ width: 20, height: 20 }),
+          },
+        ),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+  });
 });

@@ -104,6 +104,12 @@ export function decodeJwt(token: string): DecodedJwt {
     );
   }
   const v = token.trim();
+  if (/\s/.test(v)) {
+    throw new ToolkitError(
+      'MALFORMED_INPUT',
+      'decodeJwt: token segments must not contain whitespace.',
+    );
+  }
   const parts = v.split('.');
   if (parts.length !== 3) {
     throw new ToolkitError(

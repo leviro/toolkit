@@ -8,7 +8,7 @@
  */
 
 import { isToolkitError } from '@leviro/toolkit-core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ENTROPY_BANDS,
   encodedEntropyBits,
@@ -32,6 +32,7 @@ import { randomBytes, randomIndex, secureInt } from '../src/crypto/random.js';
 import { MAX_RANDOM_COUNT, randomInt } from '../src/crypto/random-int.js';
 import { generateSecret, MAX_SECRET_BYTES } from '../src/crypto/secret.js';
 import { generateUuid, generateUuids, MAX_UUID_COUNT } from '../src/crypto/uuid.js';
+import { base64DecodeBytes } from '../src/encoding/base64.js';
 
 const ALL_CHARSET = UPPERCASE + LOWERCASE + DIGITS + SYMBOLS;
 
@@ -103,9 +104,15 @@ describe('crypto — hashText / hashAll / shaHex', () => {
 
   it('enforces the byte limit BEFORE hashing (oversized typed error)', async () => {
     const huge = 'x'.repeat(DEFAULT_MAX_HASH_BYTES + 1);
-    const err = await hashText(huge, 'MD5', { maxBytes: 1024 }).catch((e: unknown) => e);
-    expect(isToolkitError(err)).toBe(true);
-    if (isToolkitError(err)) expect(err.code).toBe('LIMIT_EXCEEDED');
+    const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+    try {
+      const err = await hashText(huge, 'MD5', { maxBytes: 1024 }).catch((e: unknown) => e);
+      expect(isToolkitError(err)).toBe(true);
+      if (isToolkitError(err)) expect(err.code).toBe('LIMIT_EXCEEDED');
+      expect(encodeSpy).not.toHaveBeenCalled();
+    } finally {
+      encodeSpy.mockRestore();
+    }
   });
 
   it('rejects prototype-pollution-shaped algorithm names', async () => {
@@ -120,6 +127,18 @@ describe('crypto — hashText / hashAll / shaHex', () => {
     const err = await hashText(null as never, 'MD5').catch((e: unknown) => e);
     expect(isToolkitError(err)).toBe(true);
     if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
+  });
+
+  it('rejects null options on hash helpers with typed INVALID_INPUT', async () => {
+    for (const run of [
+      () => hashText('abc', 'MD5', null as never),
+      () => hashAll('abc', null as never),
+      () => shaHex('SHA-256', 'abc', null as never),
+    ]) {
+      const err = await run().catch((e: unknown) => e);
+      expect(isToolkitError(err)).toBe(true);
+      if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
+    }
   });
 });
 
@@ -209,6 +228,15 @@ describe('crypto — generatePassword', () => {
     const r = generatePassword(poisoned);
     expect(r.length).toBe(12);
     for (const ch of r.password) expect(ALL_CHARSET).toContain(ch);
+    const err = (() => {
+      try {
+        return generatePassword(null as never);
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(isToolkitError(err)).toBe(true);
+    if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
   });
 });
 
@@ -222,12 +250,20 @@ describe('crypto — generateSecret', () => {
     expect(r.entropyBand).toBe('excellent');
   });
 
-  it('supports base64 and base64url encodings', () => {
+  it('supports base64 and base64url encodings', async () => {
     const b64 = generateSecret({ bytes: 16, encoding: 'base64' });
     expect(b64.value).toMatch(/^[A-Za-z0-9+/]+=*$/);
     const b64u = generateSecret({ bytes: 16, encoding: 'base64url' });
     expect(b64u.value).not.toContain('+');
     expect(b64u.value).not.toContain('/');
+
+    const { bytesToBase64 } = await import('../src/crypto/secret.js');
+    for (const len of [32_769, 100_000]) {
+      const payload = new Uint8Array(len).fill(0x41);
+      const encoded = bytesToBase64(payload);
+      expect(encoded.slice(0, -2)).not.toContain('=');
+      expect(base64DecodeBytes(encoded)).toEqual(payload);
+    }
   });
 
   it('rejects out-of-range byte counts and encodings', () => {
@@ -252,6 +288,17 @@ describe('crypto — generateSecret', () => {
       }
     })();
     expect(isToolkitError(err)).toBe(true);
+
+    const nullErr = (() => {
+      try {
+        generateSecret(null as never);
+        return null;
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(isToolkitError(nullErr)).toBe(true);
+    if (isToolkitError(nullErr)) expect(nullErr.code).toBe('INVALID_INPUT');
   });
 });
 
@@ -294,6 +341,18 @@ describe('crypto — UUID', () => {
 
   it('reports the honest 122-bit entropy', () => {
     expect(UUID_V4_ENTROPY_BITS).toBe(122);
+    for (const run of [() => generateUuid(null as never), () => generateUuids(null as never)]) {
+      const err = (() => {
+        try {
+          run();
+          return null;
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(isToolkitError(err)).toBe(true);
+      if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
+    }
   });
 });
 
@@ -309,6 +368,8 @@ describe('crypto — randomInt / secureInt / randomIndex / randomBytes', () => {
 
   it('count: 1 returns a bare number; count > 1 returns an array', () => {
     expect(typeof randomInt(0, 10)).toBe('number');
+    expect(typeof randomInt(1, 10, { unique: true })).toBe('number');
+    expect(typeof randomInt(1, 10, { count: 1, unique: true })).toBe('number');
     const arr = randomInt(0, 10, { count: 7 });
     expect(Array.isArray(arr)).toBe(true);
     expect(arr).toHaveLength(7);
@@ -337,6 +398,7 @@ describe('crypto — randomInt / secureInt / randomIndex / randomBytes', () => {
       () => randomInt(1, 10, { count: 0 }),
       () => randomInt(1, 10, { count: MAX_RANDOM_COUNT + 1 }),
       () => randomInt(1, 10, { count: 2.5 }),
+      () => randomInt(1, 10, null as never),
     ];
     for (const run of cases) {
       const err = (() => {
@@ -394,6 +456,18 @@ describe('crypto — entropy math', () => {
   it('encoded entropy is the min of source bits and char bits', () => {
     expect(encodedEntropyBits(64, 16, 32)).toBe(256); // hex of 32 bytes
     expect(encodedEntropyBits(8, 16, 32)).toBe(32); // char-limited
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const err = (() => {
+        try {
+          encodedEntropyBits(8, 16, bad);
+          return null;
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(isToolkitError(err)).toBe(true);
+      if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
+    }
   });
 
   it('bands match the NIST-adjacent thresholds', () => {

@@ -13,6 +13,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export interface HijriDate {
   year: number;
@@ -55,10 +56,13 @@ export function gregorianToHijri(date: Date | string): HijriDate {
   const fmt = umalquraFormatter();
   const p: Record<string, number> = {};
   for (const part of fmt.formatToParts(d)) {
-    if (part.type !== 'literal') {
-      // umalqura years may render with an AH suffix in some locales; digits only.
-      const n = parseInt(part.value.replace(/[^\d]/g, ''), 10);
-      if (!Number.isNaN(n)) p[part.type] = n;
+    if (part.type === 'year' || part.type === 'month' || part.type === 'day') {
+      // umalqura years may render with an AH suffix or a leading minus sign for pre-Hijri dates.
+      const match = /-?\d+/.exec(part.value);
+      if (match) {
+        const n = Number(match[0]);
+        if (!Number.isNaN(n)) p[part.type] = n === 0 ? 0 : n;
+      }
     }
   }
   if (typeof p.year !== 'number' || typeof p.month !== 'number' || typeof p.day !== 'number') {
@@ -76,9 +80,7 @@ export function gregorianToHijri(date: Date | string): HijriDate {
  * Non-convergence is `LIMIT_EXCEEDED`, never a silent wrong answer.
  */
 export function hijriToGregorian(hijri: HijriDate): Date {
-  if (!hijri || typeof hijri !== 'object') {
-    throw new ToolkitError('INVALID_INPUT', 'hijriToGregorian: expected a HijriDate object.');
-  }
+  assertOptionsObject(hijri, 'hijriToGregorian', true);
   const { year: hy, month: hm, day: hd } = hijri;
   if (!Number.isInteger(hy) || hy < 1 || hy > 2000) {
     throw new ToolkitError(

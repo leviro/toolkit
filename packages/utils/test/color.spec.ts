@@ -108,6 +108,11 @@ describe('color — rgb ⇄ hsl', () => {
     expectCode(() => hslToRgb({ h: Number.POSITIVE_INFINITY, s: 100, l: 50 }), 'INVALID_INPUT');
     expectCode(() => rgbToHsl({ r: Number.NaN, g: 0, b: 0 }), 'INVALID_INPUT');
     expectCode(() => relativeLuminance({ r: 300, g: 0, b: 0 }), 'INVALID_INPUT');
+
+    const nearRed = rgbToHsl({ r: 255, g: 0, b: 0.01 });
+    expect(nearRed.h).toBeGreaterThanOrEqual(0);
+    expect(nearRed.h).toBeLessThan(360);
+    expect(nearRed.h).toBe(0);
   });
 });
 

@@ -1,15 +1,27 @@
 /**
  * Shared Gregorian calendar helpers for `/dates` (`age`, `duration`, `timezone`).
  *
- * Keeps date-only `YYYY-MM-DD` parsing deterministic in the local calendar,
- * guards against JS `Date`'s `0..99 -> 1900..1999` mapping via `setFullYear` /
- * `setUTCFullYear`, and implements clamped end-of-month calendar Y/M/D
- * arithmetic so month-end spans never produce negative borrow remainders.
+ * Parses date-only `YYYY-MM-DD` strings directly into validated Gregorian
+ * calendar tuples (`CalendarDate`) + UTC midnight epochs without local
+ * wall-clock midnight (so host DST / skipped-calendar-day transitions never
+ * shift or fail date-only arithmetic), guards against JS `Date`'s
+ * `0..99 -> 1900..1999` mapping via `setUTCFullYear`, and implements clamped
+ * end-of-month calendar Y/M/D arithmetic so month-end spans never produce
+ * negative borrow remainders.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
 
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export interface CalendarDate {
+  year: number;
+  month0: number;
+  day: number;
+}
+
+export type ParsedCalendarInput =
+  { kind: 'date-only'; date: CalendarDate; utcMs: number } | { kind: 'instant'; instant: Date };
 
 export function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -31,33 +43,23 @@ export function utcDayMs(year: number, month0: number, day: number): number {
   return d.getTime();
 }
 
-/** Local midnight Date for `(year, month0, day)` without 0..99 year shift. */
-export function localMidnightDate(year: number, month0: number, day: number, fnName: string): Date {
-  const d = new Date(0);
-  d.setFullYear(year, month0, day);
-  d.setHours(0, 0, 0, 0);
-  if (Number.isNaN(d.getTime())) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `${fnName}: date ${String(year)}-${String(month0 + 1)}-${String(day)} is outside the representable Date range.`,
-    );
-  }
-  return d;
-}
-
 /**
  * Parse `Date | string` for calendar utilities.
  * - `YYYY-MM-DD` strings are validated against the Gregorian calendar and
- *   interpreted as local calendar midnight (no UTC midnight shift).
+ *   returned as a pure calendar tuple + UTC midnight ms (never local midnight).
  * - Other strings and `Date` instances must be valid dates; non-Date/non-string
  *   values fail with `INVALID_INPUT`.
  */
-export function parseCalendarDateInput(value: unknown, fnName: string, label: string): Date {
+export function parseCalendarInput(
+  value: unknown,
+  fnName: string,
+  label: string,
+): ParsedCalendarInput {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) {
       throw new ToolkitError('INVALID_INPUT', `${fnName}: ${label} is not a valid date.`);
     }
-    return value;
+    return { kind: 'instant', instant: value };
   }
   if (typeof value !== 'string') {
     throw new ToolkitError(
@@ -80,13 +82,20 @@ export function parseCalendarDateInput(value: unknown, fnName: string, label: st
         `${fnName}: ${label} is not a valid calendar date (${trimmed}).`,
       );
     }
-    return localMidnightDate(year, month - 1, day, fnName);
+    const utcMs = utcDayMs(year, month - 1, day);
+    if (Number.isNaN(utcMs)) {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `${fnName}: date ${trimmed} is outside the representable Date range.`,
+      );
+    }
+    return { kind: 'date-only', date: { year, month0: month - 1, day }, utcMs };
   }
   const d = new Date(trimmed);
   if (Number.isNaN(d.getTime())) {
     throw new ToolkitError('INVALID_INPUT', `${fnName}: ${label} is not a valid date (${value}).`);
   }
-  return d;
+  return { kind: 'instant', instant: d };
 }
 
 function addMonthsClamped(
@@ -94,7 +103,7 @@ function addMonthsClamped(
   month0: number,
   day: number,
   deltaMonths: number,
-): { year: number; month0: number; day: number } {
+): CalendarDate {
   const absMonth = year * 12 + month0 + deltaMonths;
   const targetYear = Math.floor(absMonth / 12);
   const targetMonth0 = ((absMonth % 12) + 12) % 12;
@@ -102,10 +111,7 @@ function addMonthsClamped(
   return { year: targetYear, month0: targetMonth0, day: targetDay };
 }
 
-function compareYmd(
-  a: { year: number; month0: number; day: number },
-  b: { year: number; month0: number; day: number },
-): number {
+export function compareYmd(a: CalendarDate, b: CalendarDate): number {
   return a.year - b.year || a.month0 - b.month0 || a.day - b.day;
 }
 
@@ -119,25 +125,20 @@ export interface ClampedYmdDiff {
 
 /**
  * Clamped end-of-month calendar Y/M/D difference from `from` to `to`
- * (precondition: `from.getTime() <= to.getTime()`).
+ * (precondition: `compareYmd(from, to) <= 0`).
  *
  * Adding `totalMonths` months to `from` clamps the day to the target month's
  * length (e.g. Jan 31 + 1 month = Feb 28/29, Mar 31 + 1 month = Apr 30).
  * Remainder `days` and `totalDays` are exact calendar-day counts computed via
  * UTC-normalized midnight epochs so DST 23h/25h days never skew day counts.
  */
-export function diffYmdClamped(from: Date, to: Date): ClampedYmdDiff {
-  const fy = from.getFullYear();
-  const fm = from.getMonth();
-  const fd = from.getDate();
-  const ty = to.getFullYear();
-  const tm = to.getMonth();
-  const td = to.getDate();
-  const target = { year: ty, month0: tm, day: td };
+export function diffYmdClamped(from: CalendarDate, to: CalendarDate): ClampedYmdDiff {
+  const { year: fy, month0: fm, day: fd } = from;
+  const { year: ty, month0: tm, day: td } = to;
 
   let totalMonths = Math.max(0, (ty - fy) * 12 + (tm - fm));
   let anchor = addMonthsClamped(fy, fm, fd, totalMonths);
-  if (totalMonths > 0 && compareYmd(anchor, target) > 0) {
+  if (totalMonths > 0 && compareYmd(anchor, to) > 0) {
     totalMonths -= 1;
     anchor = addMonthsClamped(fy, fm, fd, totalMonths);
   }

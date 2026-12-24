@@ -429,8 +429,14 @@ describe('imagesToPdf — cancellation and timeouts', () => {
     ).toBe('TIMEOUT');
   });
 
-  it('rejects junk timeoutMs before decoding', async () => {
+  it('rejects junk timeoutMs and non-object budget before decoding', async () => {
     const jpeg = buildJpeg({ width: 8, height: 6 });
     expect(await codeOf(() => imagesToPdf([jpeg], { timeoutMs: 0 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => imagesToPdf([jpeg], { budget: null as never }))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(await codeOf(() => imagesToPdf([jpeg], { budget: 'bad' as never }))).toBe(
+      'INVALID_INPUT',
+    );
   });
 });

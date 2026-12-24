@@ -6,6 +6,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import {
   type EntropyBand,
   entropyBand,
@@ -51,6 +52,7 @@ export interface GeneratedPassword {
 export const MAX_PASSWORD_LENGTH = 1024;
 
 export function generatePassword(options: GeneratePasswordOptions = {}): GeneratedPassword {
+  assertOptionsObject(options, 'generatePassword');
   const {
     length = 16,
     useUppercase = true,

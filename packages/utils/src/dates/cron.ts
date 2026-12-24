@@ -17,6 +17,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export interface CronNextRunOptions {
   /**
@@ -154,6 +155,7 @@ export function cronNextRun(
   from: Date = new Date(),
   options: CronNextRunOptions = {},
 ): Date {
+  assertOptionsObject(options, 'cronNextRun');
   const cap = options.searchCapMinutes ?? 2_103_840; // ~4 years of minutes
   if (!Number.isSafeInteger(cap) || cap < 1) {
     throw new ToolkitError(

@@ -6,7 +6,7 @@
  */
 
 import { isToolkitError } from '@leviro/toolkit-core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   base64Decode,
   base64DecodeBytes,
@@ -66,6 +66,15 @@ describe('encoding — base64', () => {
     expect(base64DecodeBytes(url, { urlSafe: true })).toEqual(bytes);
   });
 
+  it('round-trips multi-chunk inputs (>32 KiB) without mid-stream padding', () => {
+    for (const len of [32_769, 100_000]) {
+      const payload = new Uint8Array(len).fill(0x41);
+      const encoded = base64Encode(payload);
+      expect(encoded.slice(0, -2)).not.toContain('=');
+      expect(base64DecodeBytes(encoded)).toEqual(payload);
+    }
+  });
+
   it('rejects malformed input with typed MALFORMED_INPUT', () => {
     expectCode(() => base64Decode('aGVsbG8*'), 'MALFORMED_INPUT');
     expectCode(() => base64Decode('abcde'), 'MALFORMED_INPUT'); // length%4 === 1
@@ -88,6 +97,17 @@ describe('encoding — base64', () => {
     // same typed error before any decoding work beyond the strict check.
     expectCode(() => base64DecodeBytes('QUJDQUJDRA==', { maxBytes: 4 }), 'LIMIT_EXCEEDED');
     expectCode(() => base64Encode(null as never), 'INVALID_INPUT');
+    expectCode(() => base64Encode('a', null as never), 'INVALID_INPUT');
+    expectCode(() => base64DecodeBytes('AAAA', null as never), 'INVALID_INPUT');
+    expectCode(() => base64Decode('AAAA', null as never), 'INVALID_INPUT');
+    expectCode(() => base64Encode('hello', { maxBytes: 4 }), 'LIMIT_EXCEEDED');
+    const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+    try {
+      expectCode(() => base64Encode('hello', { maxBytes: 4 }), 'LIMIT_EXCEEDED');
+      expect(encodeSpy).not.toHaveBeenCalled();
+    } finally {
+      encodeSpy.mockRestore();
+    }
     expectCode(() => base64DecodeBytes('AAAA', { maxBytes: Number.NaN }), 'INVALID_INPUT');
   });
 });
@@ -140,6 +160,7 @@ describe('encoding — number bases', () => {
       () => convertNumberBase('1'.repeat(DEFAULT_MAX_DIGITS + 1), 10, 16),
       'LIMIT_EXCEEDED',
     );
+    expectCode(() => convertNumberBase('10', 10, 16, null as never), 'INVALID_INPUT');
   });
 });
 
@@ -178,7 +199,16 @@ describe('encoding — JWT (decode-only)', () => {
   });
 
   it('rejects malformed tokens with typed MALFORMED_INPUT', () => {
-    for (const bad of ['', 'onlyone', 'a.b', 'a.b.c.d', '!!!.!!!.!!!']) {
+    for (const bad of [
+      '',
+      'onlyone',
+      'a.b',
+      'a.b.c.d',
+      '!!!.!!!.!!!',
+      `${header}.${payload} .sig`,
+      `${header} .${payload}.sig`,
+      `${header}. ${payload}.sig`,
+    ]) {
       expectCode(() => decodeJwt(bad), 'MALFORMED_INPUT');
     }
   });
@@ -212,6 +242,9 @@ describe('encoding — URL', () => {
   it('rejects broken percent-escapes', () => {
     expectCode(() => urlDecode('%zz'), 'MALFORMED_INPUT');
     expectCode(() => urlDecode('%'), 'MALFORMED_INPUT');
+    expectCode(() => decodeQueryParams('a=%FF'), 'MALFORMED_INPUT');
+    expectCode(() => urlEncode('a', null as never), 'INVALID_INPUT');
+    expectCode(() => urlDecode('a', null as never), 'INVALID_INPUT');
   });
 
   it('query params: encode values are escaped, decode keeps duplicates', () => {

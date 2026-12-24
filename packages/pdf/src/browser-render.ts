@@ -287,6 +287,9 @@ export async function renderPdfPages(
       throw mapError(error, ctx.signal);
     }
 
+    // Prevent an unhandled rejection if the signal aborts before `await loadingTask.promise`.
+    loadingTask.promise.catch(() => {});
+
     let destroyPromise: Promise<void> | null = null;
     const destroyTask = (): Promise<void> => {
       if (!destroyPromise) {
@@ -401,6 +404,7 @@ export async function renderPdfPages(
               { cause: error },
             );
           }
+          throwIfAbortedWithContext(ctx.signal);
           if (
             !canvas ||
             typeof canvas !== 'object' ||
@@ -468,8 +472,8 @@ export async function renderPdfPages(
               { cause: error },
             );
           }
-          const verified = assertPngBytes(pngBytes, width, height, pageNumber);
           throwIfAbortedWithContext(ctx.signal);
+          const verified = assertPngBytes(pngBytes, width, height, pageNumber);
 
           enforceBytes(
             verified.byteLength,

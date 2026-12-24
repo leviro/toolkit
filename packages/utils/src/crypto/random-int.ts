@@ -7,6 +7,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { secureInt } from './random.js';
 
 export const MAX_RANDOM_COUNT = 1000;
@@ -77,6 +78,7 @@ export function randomInt(
 ): number;
 export function randomInt(min: number, max: number, options?: RandomIntOptions): number | number[];
 export function randomInt(min: number, max: number, options?: RandomIntOptions): number | number[] {
+  assertOptionsObject(options, 'randomInt');
   const opts = options ?? {};
   const { min: lo, max: hi, count } = resolveRange(min, max, opts);
 
@@ -98,7 +100,8 @@ export function randomInt(min: number, max: number, options?: RandomIntOptions):
       }
       pool.add(secureInt(lo, hi));
     }
-    return [...pool];
+    const uniqueOut = [...pool];
+    return count === 1 ? (uniqueOut[0] as number) : uniqueOut;
   }
 
   const out: number[] = [];

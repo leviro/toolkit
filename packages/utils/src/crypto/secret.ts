@@ -11,6 +11,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { type EntropyBand, encodedEntropyBits, entropyBand } from './entropy.js';
 import { randomBytes } from './random.js';
 
@@ -50,7 +51,8 @@ export function bytesToHex(bytes: Uint8Array): string {
  */
 export function bytesToBase64(bytes: Uint8Array): string {
   let out = '';
-  const CHUNK = 0x8000;
+  // Must be a multiple of 3 so intermediate chunks never emit mid-stream `=` padding.
+  const CHUNK = 30_720;
   for (let i = 0; i < bytes.length; i += CHUNK) {
     let s = '';
     const end = Math.min(i + CHUNK, bytes.length);
@@ -61,6 +63,7 @@ export function bytesToBase64(bytes: Uint8Array): string {
 }
 
 export function generateSecret(options: GenerateSecretOptions = {}): GeneratedSecret {
+  assertOptionsObject(options, 'generateSecret');
   const { bytes = 32, encoding = 'hex' } = options;
 
   if (!Number.isInteger(bytes) || bytes < 1 || bytes > MAX_SECRET_BYTES) {

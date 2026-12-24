@@ -701,6 +701,21 @@ describe('extractPdfText — regression and boundary checks', () => {
       const exact = await extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 4 } });
       expect(exact.text).toBe('😀');
     });
+
+    // Empty item between split surrogates must preserve pending high surrogate (4B, not 6B).
+    const splitWithEmpty = createMockTextPdfjs({
+      pageCount: 1,
+      itemsByPage: {
+        1: [{ str: '\uD83D' }, { str: '' }, { str: '\uDE00' }],
+      },
+    });
+    await withMockedPdfjs(splitWithEmpty.module, async ({ extractPdfText }) => {
+      const exact = await extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 4 } });
+      expect(exact.text).toBe('😀');
+      await expect(
+        extractPdfText(PDF_BYTES, { limits: { maxOutputBytes: 3 } }),
+      ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+    });
   });
 
   it('enforces maxPages even when tolerant range truncation exceeds maxIndices', async () => {
@@ -775,4 +790,32 @@ describe('extractPdfText — regression and boundary checks', () => {
     `;
     execFileSync(process.execPath, ['--input-type=module', '-e', script], { stdio: 'pipe' });
   }, 30_000);
+
+  it('does not leak unhandled rejection when aborted while loadingTask.promise rejects', async () => {
+    const ac = new AbortController();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const mock = createMockTextPdfjs({ pageCount: 1 });
+      mock.module.getDocument = () => {
+        ac.abort();
+        return {
+          promise: Promise.reject(new Error('late load failure')),
+          async destroy() {},
+        };
+      };
+      await withMockedPdfjs(mock.module, async ({ extractPdfText }) => {
+        await expect(extractPdfText(PDF_BYTES, { signal: ac.signal })).rejects.toMatchObject({
+          code: 'ABORTED',
+        });
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

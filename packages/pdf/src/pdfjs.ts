@@ -179,14 +179,17 @@ export type PdfjsSubpath = 'browser-render' | 'text-extract';
 let pendingPdfjsImport: Promise<unknown> | null = null;
 
 /** Load the optional peer, mapping any absence/shape failure to ENGINE_MISSING. */
-export async function loadPdfjs(subpath: PdfjsSubpath): Promise<PdfjsModule> {
+export async function loadPdfjs(
+  subpath: PdfjsSubpath,
+  importModule: () => Promise<unknown> = () => import('pdfjs-dist/legacy/build/pdf.mjs'),
+): Promise<PdfjsModule> {
   ensurePdfjsCompatibility();
   let mod: unknown;
   try {
     // Literal specifier on purpose: bundlers resolve/split the optional peer.
     // Coalesce concurrent in-flight imports without caching rejections.
     if (!pendingPdfjsImport) {
-      pendingPdfjsImport = import('pdfjs-dist/legacy/build/pdf.mjs').finally(() => {
+      pendingPdfjsImport = importModule().finally(() => {
         pendingPdfjsImport = null;
       });
     }
@@ -267,7 +270,7 @@ export function configurePdfjsWorker(
     !isNode &&
     !(
       typeof pdfjs.GlobalWorkerOptions?.workerSrc === 'string' &&
-      pdfjs.GlobalWorkerOptions.workerSrc.length > 0
+      pdfjs.GlobalWorkerOptions.workerSrc.trim().length > 0
     )
   ) {
     throw new ToolkitError(

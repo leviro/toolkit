@@ -5,6 +5,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 export interface UrlEncodeOptions {
   /**
@@ -16,6 +17,7 @@ export interface UrlEncodeOptions {
 
 /** Percent-encode. `wholeUrl: true` mirrors encodeURI; otherwise encodeURIComponent. */
 export function urlEncode(input: string, options: UrlEncodeOptions = {}): string {
+  assertOptionsObject(options, 'urlEncode');
   if (typeof input !== 'string') {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -23,7 +25,7 @@ export function urlEncode(input: string, options: UrlEncodeOptions = {}): string
     );
   }
   try {
-    return options?.wholeUrl === true ? encodeURI(input) : encodeURIComponent(input);
+    return options.wholeUrl === true ? encodeURI(input) : encodeURIComponent(input);
   } catch (cause) {
     throw new ToolkitError('MALFORMED_INPUT', 'urlEncode: input cannot be percent-encoded.', {
       cause,
@@ -36,6 +38,7 @@ export function urlEncode(input: string, options: UrlEncodeOptions = {}): string
  * `%2`) throw URIError natively — here they become typed `MALFORMED_INPUT`.
  */
 export function urlDecode(input: string, options: UrlEncodeOptions = {}): string {
+  assertOptionsObject(options, 'urlDecode');
   if (typeof input !== 'string') {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -43,7 +46,7 @@ export function urlDecode(input: string, options: UrlEncodeOptions = {}): string
     );
   }
   try {
-    return options?.wholeUrl === true ? decodeURI(input) : decodeURIComponent(input);
+    return options.wholeUrl === true ? decodeURI(input) : decodeURIComponent(input);
   } catch (cause) {
     throw new ToolkitError('MALFORMED_INPUT', 'urlDecode: malformed percent-encoded input.', {
       cause,
@@ -79,10 +82,13 @@ export function decodeQueryParams(query: string): Record<string, string[]> {
     );
   }
   const raw = query.startsWith('?') ? query.slice(1) : query;
-  if (/%(?![0-9a-fA-F]{2})/.test(raw)) {
+  try {
+    decodeURIComponent(raw);
+  } catch (cause) {
     throw new ToolkitError(
       'MALFORMED_INPUT',
-      'decodeQueryParams: malformed percent-escape in query string.',
+      'decodeQueryParams: malformed percent-escape or invalid UTF-8 in query string.',
+      { cause },
     );
   }
   const sp = new URLSearchParams(raw);

@@ -7,6 +7,7 @@
  * Nothing here fetches a price, caches one, or pretends to know the market.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 import { finiteNumber, inRange, roundTo } from './number.js';
 
 /** Money is never negative in these tools; caps keep typos out. */
@@ -32,6 +33,7 @@ export interface VatResult {
  * from a gross amount. One formula pair, no rounding until the result.
  */
 export function calculateVat(amount: unknown, options: VatOptions = {}): VatResult {
+  assertOptionsObject(options, 'calculateVat');
   const value = inRange(amount, 'amount', 0, MONEY_MAX);
   const rate = inRange(options.ratePercent ?? 15, 'ratePercent', 0, 100);
   const mode = options.mode ?? 'add';
@@ -75,9 +77,10 @@ export interface TipResult {
 
 /** Tip on a bill, optionally split. */
 export function calculateTip(bill: unknown, options: TipOptions = {}): TipResult {
+  assertOptionsObject(options, 'calculateTip');
   const value = inRange(bill, 'bill', 0, MONEY_MAX);
-  const percent = inRange(options?.percent ?? 15, 'percent', 0, 200);
-  const split = inRange(options?.split ?? 1, 'split', 1, 1000);
+  const percent = inRange(options.percent ?? 15, 'percent', 0, 200);
+  const split = inRange(options.split ?? 1, 'split', 1, 1000);
   if (!Number.isInteger(split)) {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -166,9 +169,7 @@ export function calculateSavings(options: {
   annualReturnPercent?: unknown;
   horizonMonths?: unknown;
 }): SavingsResult {
-  if (!options || typeof options !== 'object') {
-    throw new ToolkitError('INVALID_INPUT', 'calculateSavings: expected an options object.');
-  }
+  assertOptionsObject(options, 'calculateSavings', true);
   const target = inRange(options.target, 'target', 0, MONEY_MAX);
   const current = inRange(options.current ?? 0, 'current', 0, MONEY_MAX);
   const monthly = inRange(options.monthly ?? 0, 'monthly', 0, MONEY_MAX);
@@ -203,10 +204,9 @@ export function calculateSavings(options: {
     };
   }
 
-  if (monthly <= 0) {
-    // Neither a horizon nor a contribution: the goal is unreachable by
-    // saving alone (with r ≥ 0 growth from `current` alone can't help unless
-    // it already got there, handled above).
+  if (monthly <= 0 && (r <= 0 || current <= 0)) {
+    // Neither a contribution nor positive compounding on a positive balance:
+    // the goal is unreachable.
     return {
       target: roundTo(target, 2),
       monthlyNeeded: 0,
@@ -284,9 +284,7 @@ export interface ZakatResult {
  * which choice was made.
  */
 export function calculateZakat(input: ZakatInput): ZakatResult {
-  if (!input || typeof input !== 'object') {
-    throw new ToolkitError('INVALID_INPUT', 'calculateZakat: expected an input object.');
-  }
+  assertOptionsObject(input, 'calculateZakat', true);
   const cash = inRange(input.cash, 'cash', 0, MONEY_MAX);
   const goldGrams = inRange(input.goldGrams ?? 0, 'goldGrams', 0, 1e7);
   const silverGrams = inRange(input.silverGrams ?? 0, 'silverGrams', 0, 1e7);

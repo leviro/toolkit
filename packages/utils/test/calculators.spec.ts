@@ -179,6 +179,10 @@ describe('calculators — money', () => {
     expect(percentChange(100, 50)).toBe(-50);
     expectCode(() => percentageOf(1, 0), 'INVALID_INPUT');
     expectCode(() => percentChange(0, 5), 'INVALID_INPUT');
+    expect(convertLength(1e20, 'm', 'm', { precision: 2 })).toBe(1e20);
+    expect(convertLength(1e25, 'm', 'm', { precision: 4 })).toBe(1e25);
+    expect(percentageOf(1e20, 1)).toBe(1e20 * 100);
+    expect(percentageOf(1e25, 1)).toBe(1e25 * 100);
   });
 
   it('savings: months-to-goal and contribution-to-horizon', () => {
@@ -200,6 +204,16 @@ describe('calculators — money', () => {
     const invested = calculateSavings({ target: 12_000, monthly: 900, annualReturnPercent: 6 });
     expect(invested.monthsNeeded).not.toBeNull();
     expect((invested.monthsNeeded as number) < 14).toBe(true);
+
+    // zero monthly contribution still reaches goal via positive compounding on positive balance
+    const compoundOnly = calculateSavings({
+      target: 12_000,
+      current: 10_000,
+      monthly: 0,
+      annualReturnPercent: 10,
+    });
+    expect(compoundOnly.monthsNeeded).toBe(22);
+    expect(compoundOnly.alreadyReached).toBe(false);
   });
 
   it('zakat: silver nisab, liability, and the 2.5% due', () => {
@@ -304,5 +318,13 @@ describe('calculators — GPA', () => {
     expectCode(() => calculateGpa([{ grade: '__proto__', credits: 3 }]), 'INVALID_INPUT');
     expectCode(() => calculateGpa([{ grade: 'A', credits: 0 }]), 'INVALID_INPUT');
     expectCode(() => calculateGpa([{ grade: 'A', credits: 'many' as never }]), 'INVALID_INPUT');
+    expectCode(() => calculateGpa([{ grade: 'A', credits: 3 }], null as never), 'INVALID_INPUT');
+    expectCode(() => calculateBmi(70, 175, null as never), 'INVALID_INPUT');
+    expectCode(() => calculateTdee(null as never), 'INVALID_INPUT');
+    expectCode(() => calculateVat(100, null as never), 'INVALID_INPUT');
+    expectCode(() => calculateTip(100, null as never), 'INVALID_INPUT');
+    expectCode(() => calculateSavings(null as never), 'INVALID_INPUT');
+    expectCode(() => calculateZakat(null as never), 'INVALID_INPUT');
+    expectCode(() => convertLength(1, 'm', 'km', null as never), 'INVALID_INPUT');
   });
 });

@@ -131,5 +131,16 @@ describe('splitPdf — cumulative output budget (maxTotalOutputBytes)', () => {
     await expect(
       organizePdf(doc, { order: [0], rotations: { '': 90 } as never }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    const { resolveLimits } = await import('../src/limits.js');
+    const { extractPdfText } = await import('../src/text-extract.js');
+    expect(() => resolveLimits(null as never)).toThrow(/limits must be an object/);
+    expect(() => resolveLimits('bad' as never)).toThrow(/limits must be an object/);
+    await expect(mergePdf([doc], { limits: null as never })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(extractPdfText(doc, { limits: 'bad' as never })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
   });
 });

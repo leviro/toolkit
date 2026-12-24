@@ -17,6 +17,7 @@
 
 import { ToolkitError } from '@leviro/toolkit-core';
 import { base64Encode } from '../encoding/base64.js';
+import { assertOptionsObject } from '../options.js';
 
 export type QrEcc = 'L' | 'M' | 'Q' | 'H';
 
@@ -84,10 +85,17 @@ function assertPayload(text: string): Uint8Array {
       `qr: payload must be a non-empty string, got ${text === null ? 'null' : typeof text}.`,
     );
   }
-  const bytes = new TextEncoder().encode(text);
-  if (bytes.byteLength === 0) {
+  if (text.length === 0) {
     throw new ToolkitError('INVALID_INPUT', 'qr: payload must be a non-empty string.');
   }
+  if (text.length > MAX_QR_PAYLOAD_BYTES) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `qr: payload of at least ${String(text.length)} bytes exceeds the ${String(MAX_QR_PAYLOAD_BYTES)}-byte QR capacity.`,
+      { details: { bytes: text.length, max: MAX_QR_PAYLOAD_BYTES } },
+    );
+  }
+  const bytes = new TextEncoder().encode(text);
   if (bytes.byteLength > MAX_QR_PAYLOAD_BYTES) {
     throw new ToolkitError(
       'LIMIT_EXCEEDED',
@@ -160,6 +168,7 @@ export async function qrMatrix(
   text: string,
   options: { ecc?: QrEcc; version?: number } = {},
 ): Promise<QrOutcome<boolean[][]>> {
+  assertOptionsObject(options, 'qrMatrix');
   assertPayload(text);
   const ecc = assertEcc(options.ecc);
   assertVersion(options.version, 'qrMatrix');
@@ -200,12 +209,18 @@ export interface QrSvgOptions {
  * two validated values, so nothing user-controlled is interpolated raw.
  */
 export async function qrSvg(text: string, options: QrSvgOptions = {}): Promise<QrOutcome<string>> {
+  assertOptionsObject(options, 'qrSvg');
   assertPayload(text);
   const ecc = assertEcc(options.ecc);
   assertVersion(options.version, 'qrSvg');
   const dark = options.dark ?? '#000000';
   const light = options.light ?? '#ffffff';
-  if (!HEX.test(dark) || !HEX.test(light)) {
+  if (
+    typeof dark !== 'string' ||
+    typeof light !== 'string' ||
+    !HEX.test(dark) ||
+    !HEX.test(light)
+  ) {
     throw new ToolkitError('INVALID_INPUT', 'qrSvg: dark and light must be #rrggbb hex colors.');
   }
   if (
@@ -255,6 +270,7 @@ export async function qrDataUrl(
   text: string,
   options: QrDataUrlOptions = {},
 ): Promise<QrOutcome<string>> {
+  assertOptionsObject(options, 'qrDataUrl');
   const svgOutcome = await qrSvg(text, options);
   const dataUrl = `data:image/svg+xml;base64,${base64Encode(svgOutcome.result)}`;
   return { ...svgOutcome, result: dataUrl };

@@ -962,7 +962,62 @@ describe('renderPdfPages — resource, cancellation, and isolation regressions',
             }),
         }),
       ).rejects.toMatchObject({ code: 'TIMEOUT' });
+
+      // Abort while async createCanvas / encodePng resolves invalid values must still surface ABORTED.
+      const acCanvas = new AbortController();
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          signal: acCanvas.signal,
+          createCanvas: async () => {
+            acCanvas.abort();
+            return null as never;
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
+
+      const acEncode = new AbortController();
+      await expect(
+        renderPdfPages(PDF_BYTES, {
+          signal: acEncode.signal,
+          createCanvas: fakeCanvasFactory().createCanvas,
+          encodePng: async () => {
+            acEncode.abort();
+            return null as never;
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
     });
+  });
+
+  it('does not leak unhandled rejection when aborted while loadingTask.promise rejects', async () => {
+    const ac = new AbortController();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const mock = createMockPdfjs({ pageCount: 1 });
+      mock.module.getDocument = () => {
+        ac.abort();
+        return {
+          promise: Promise.reject(new Error('late load failure')),
+          async destroy() {},
+        };
+      };
+      await withMockedPdfjs(mock.module, async ({ renderPdfPages }) => {
+        await expect(
+          renderPdfPages(PDF_BYTES, {
+            createCanvas: fakeCanvasFactory().createCanvas,
+            signal: ac.signal,
+          }),
+        ).rejects.toMatchObject({ code: 'ABORTED' });
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 
   it('keeps caller buffers intact when pdfjs detaches params.data.buffer', async () => {

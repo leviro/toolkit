@@ -9,6 +9,7 @@
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import { assertOptionsObject } from '../options.js';
 
 /** Digits available per radix, 2 through 36. */
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -29,6 +30,7 @@ export function convertNumberBase(
   toRadix: number,
   options: ConvertNumberBaseOptions = {},
 ): string {
+  assertOptionsObject(options, 'convertNumberBase');
   if (typeof value !== 'string') {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -47,7 +49,7 @@ export function convertNumberBase(
       `convertNumberBase: toRadix must be an integer in [2, 36], got ${String(toRadix)}.`,
     );
   }
-  const maxDigits = options?.maxDigits ?? DEFAULT_MAX_DIGITS;
+  const maxDigits = options.maxDigits ?? DEFAULT_MAX_DIGITS;
   if (!Number.isSafeInteger(maxDigits) || maxDigits < 1) {
     throw new ToolkitError(
       'INVALID_INPUT',

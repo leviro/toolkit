@@ -155,6 +155,7 @@ export async function imagesToPdf(
   if (options.decodeImage !== undefined && typeof options.decodeImage !== 'function') {
     throw new ToolkitError('INVALID_INPUT', 'options.decodeImage must be a function.');
   }
+  assertOptionsObject(options.budget, false, 'budget must be an object.');
 
   const budget: RasterBudget = {
     width:

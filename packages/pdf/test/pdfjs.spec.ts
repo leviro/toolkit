@@ -425,17 +425,64 @@ describe('runtime isolation, shim safety, and absent peer checks', () => {
     expect(out.trim()).toBe('PROCESSING_FAILED');
   });
 
-  it('handles concurrent loadPdfjs calls cleanly', async () => {
-    let imports = 0;
+  it('coalesces concurrent in-flight loadPdfjs calls and does not cache rejections on retry', async () => {
     vi.resetModules();
-    vi.doMock(PDFJS_ENTRY, () => {
-      imports++;
-      return { default: { getDocument: () => ({}) } };
+    const { loadPdfjs, configurePdfjsWorker } = await import('../src/pdfjs.js');
+
+    let calls = 0;
+    let resolveDeferred!: (mod: unknown) => void;
+    const deferred = new Promise((res) => {
+      resolveDeferred = res;
     });
-    const { loadPdfjs } = await import('../src/pdfjs.js');
-    const [a, b] = await Promise.all([loadPdfjs('text-extract'), loadPdfjs('browser-render')]);
+    const fakeMod = { default: { getDocument: () => ({}) } };
+    const p1 = loadPdfjs('text-extract', () => {
+      calls++;
+      return deferred;
+    });
+    const p2 = loadPdfjs('browser-render', () => {
+      calls++;
+      return deferred;
+    });
+    expect(calls).toBe(1);
+    resolveDeferred(fakeMod);
+    const [a, b] = await Promise.all([p1, p2]);
     expect(a).toBe(b);
-    expect(imports).toBe(1);
+    expect(calls).toBe(1);
+
+    // Failed loadPdfjs rejection must not be cached on subsequent retry.
+    let attempts = 0;
+    const retryLoader = async (): Promise<unknown> => {
+      attempts++;
+      if (attempts === 1) throw new Error('transient import error');
+      return fakeMod;
+    };
+    await expect(loadPdfjs('text-extract', retryLoader)).rejects.toMatchObject({
+      code: 'ENGINE_MISSING',
+    });
+    const recovered = await loadPdfjs('text-extract', retryLoader);
+    expect(recovered).toBe(fakeMod.default);
+    expect(attempts).toBe(2);
+
+    // Browser mode rejects whitespace-only preconfigured GlobalWorkerOptions.workerSrc.
+    vi.stubGlobal('process', {
+      ...process,
+      versions: { ...process.versions, nw: '1' },
+      toString: () => '[object process]',
+    });
+    try {
+      expect(() =>
+        configurePdfjsWorker(
+          {
+            getDocument: () => ({ promise: Promise.resolve({} as never), destroy: async () => {} }),
+            GlobalWorkerOptions: { workerSrc: '   ' },
+          },
+          undefined,
+          'text-extract',
+        ),
+      ).toThrow(/worker/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('applies per-call workerSrc synchronously before getDocument in browser mode for concurrent calls', async () => {
