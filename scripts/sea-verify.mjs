@@ -2,10 +2,10 @@
 /**
  * Node SEA (single-executable application) feasibility harness.
  *
- * Verifies the PACKED @leviro/toolkit-pdf tarball works inside a real Node
- * single-executable: the consumer is esbuild-bundled to one CJS file, then
- * injected into a copy of the local `node` binary with postject, exactly
- * per Node's SEA docs.
+ * Verifies the PACKED @leviro/toolkit-pdf tarball (with its workspace
+ * dependencies) works inside a real Node single-executable: the consumer is
+ * esbuild-bundled to one CJS file, then injected into a copy of the local
+ * `node` binary with postject, exactly per Node's SEA docs.
  *
  * Scope and honesty:
  * - This is a FEASIBILITY harness, not a support promise. Node's SEA is
@@ -48,8 +48,9 @@ const packDir = mkdtempSync(join(tmpdir(), 'toolkit-sea-pack-'));
 sh('pnpm', ['-r', 'pack', '--pack-destination', packDir], { cwd: ROOT, stdio: 'pipe' });
 const tarballs = readdirSync(packDir).filter((f) => f.endsWith('.tgz'));
 const coreTgz = join(packDir, tarballs.find((f) => f.startsWith('leviro-toolkit-core-')) ?? '');
+const imageTgz = join(packDir, tarballs.find((f) => f.startsWith('leviro-toolkit-image-')) ?? '');
 const pdfTgz = join(packDir, tarballs.find((f) => f.startsWith('leviro-toolkit-pdf-')) ?? '');
-if (!existsSync(coreTgz) || !existsSync(pdfTgz)) {
+if (!existsSync(coreTgz) || !existsSync(imageTgz) || !existsSync(pdfTgz)) {
   console.error('sea-verify: FAIL (tarballs not found — run pnpm build first)');
   process.exit(1);
 }
@@ -78,7 +79,7 @@ const { readFileSync } = require('node:fs');
 })().catch((e) => { console.error(e); process.exit(1); });
 `,
   );
-  sh('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, pdfTgz], {
+  sh('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', coreTgz, imageTgz, pdfTgz], {
     cwd: app,
   });
 
