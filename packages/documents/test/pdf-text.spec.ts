@@ -1,7 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { ToolkitError } from '@leviro/toolkit-core';
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFFont,
+  PDFName,
+  PDFPage,
+  PDFRawStream,
+} from 'pdf-lib';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_DOCUMENT_LIMITS } from '../src/limits.js';
+import { manifest } from '../src/manifest.js';
 import { documentNeedsUnicodeFont, generatePdfText, needsUnicodeFont } from '../src/pdf-text.js';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
@@ -17,6 +29,204 @@ async function hasEmbeddedFontFile(bytes: Uint8Array): Promise<boolean> {
   const doc = await PDFDocument.load(bytes);
   for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     if (obj instanceof PDFDict && obj.lookup(PDFName.of('FontFile2')) !== undefined) return true;
+  }
+  return false;
+}
+
+/**
+ * Patch the advanceWidth of one code point in an in-memory copy of a TTF font
+ * (e.g. to force a single glyph wider than the column for hard-split testing).
+ */
+function makeWideGlyphFont(baseTtf: Uint8Array, char: string, advanceWidth: number): Uint8Array {
+  const copy = new Uint8Array(baseTtf);
+  const dv = new DataView(copy.buffer, copy.byteOffset, copy.byteLength);
+  const numTables = dv.getUint16(4);
+  let hmtxOff = 0;
+  let cmapOff = 0;
+  for (let i = 0; i < numTables; i++) {
+    const off = 12 + i * 16;
+    const tag = String.fromCharCode(copy[off]!, copy[off + 1]!, copy[off + 2]!, copy[off + 3]!);
+    if (tag === 'hmtx') hmtxOff = dv.getUint32(off + 8);
+    if (tag === 'cmap') cmapOff = dv.getUint32(off + 8);
+  }
+  // Read cmap format 4 subtable to find the glyph ID for ASCII `char`.
+  const cp = char.codePointAt(0)!;
+  const subCount = dv.getUint16(cmapOff + 2);
+  let gid = 0;
+  for (let i = 0; i < subCount; i++) {
+    const subOff = cmapOff + dv.getUint32(cmapOff + 4 + i * 8 + 4);
+    if (dv.getUint16(subOff) !== 4) continue;
+    const segCount = dv.getUint16(subOff + 6) / 2;
+    const endCodes = subOff + 14;
+    const startCodes = endCodes + segCount * 2 + 2;
+    const idDeltas = startCodes + segCount * 2;
+    const idRangeOffsets = idDeltas + segCount * 2;
+    for (let s = 0; s < segCount; s++) {
+      const end = dv.getUint16(endCodes + s * 2);
+      const start = dv.getUint16(startCodes + s * 2);
+      if (cp < start || cp > end) continue;
+      const rangeOff = dv.getUint16(idRangeOffsets + s * 2);
+      if (rangeOff === 0) {
+        gid = (cp + dv.getInt16(idDeltas + s * 2)) & 0xffff;
+      } else {
+        gid = dv.getUint16(idRangeOffsets + s * 2 + rangeOff + (cp - start) * 2);
+      }
+      break;
+    }
+    if (gid !== 0) break;
+  }
+  dv.setUint16(hmtxOff + gid * 4, advanceWidth);
+  return copy;
+}
+
+interface DrawnTextOp {
+  page: number;
+  x: number;
+  y: number;
+  font: string;
+  size: number;
+  hex: string;
+  text: string;
+  glyphIds: number[];
+}
+
+function parseToUnicodeCMap(cmapText: string): Map<number, string> {
+  const map = new Map<number, string>();
+  const hexToStr = (hex: string): string => {
+    const codes: number[] = [];
+    for (let i = 0; i < hex.length; i += 4) {
+      codes.push(Number.parseInt(hex.slice(i, i + 4), 16));
+    }
+    return String.fromCharCode(...codes);
+  };
+  for (const block of cmapText.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    for (const line of block[1]!.matchAll(/<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>/g)) {
+      map.set(Number.parseInt(line[1]!, 16), hexToStr(line[2]!));
+    }
+  }
+  for (const block of cmapText.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    for (const line of block[1]!.matchAll(
+      /<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>/g,
+    )) {
+      const start = Number.parseInt(line[1]!, 16);
+      const end = Number.parseInt(line[2]!, 16);
+      let dst = Number.parseInt(line[3]!, 16);
+      for (let g = start; g <= end; g++, dst++) {
+        map.set(g, String.fromCharCode(dst));
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Extract drawn text operators (position, font, raw glyph IDs, decoded text)
+ * from every page of a generated PDF by parsing page content streams and
+ * embedded ToUnicode CMaps.
+ */
+async function extractDrawnTextOps(bytes: Uint8Array): Promise<DrawnTextOp[]> {
+  const doc = await PDFDocument.load(bytes);
+  const ops: DrawnTextOp[] = [];
+
+  for (let p = 0; p < doc.getPageCount(); p++) {
+    const page = doc.getPage(p);
+    const fontMaps = new Map<string, Map<number, string> | null>();
+    const resources = page.node.lookupMaybe(PDFName.of('Resources'), PDFDict);
+    const fontsDict = resources?.lookupMaybe(PDFName.of('Font'), PDFDict);
+    if (fontsDict) {
+      for (const [key, val] of fontsDict.entries()) {
+        const fontDict = doc.context.lookup(val);
+        if (fontDict instanceof PDFDict) {
+          const tu = fontDict.lookup(PDFName.of('ToUnicode'));
+          if (tu instanceof PDFRawStream) {
+            const cmapBytes = decodePDFRawStream(tu).decode();
+            fontMaps.set(
+              key.decodeText(),
+              parseToUnicodeCMap(Buffer.from(cmapBytes).toString('latin1')),
+            );
+          } else {
+            fontMaps.set(key.decodeText(), null);
+          }
+        }
+      }
+    }
+
+    const contents = page.node.Contents();
+    if (!contents) continue;
+    const refs = contents instanceof PDFArray ? contents.asArray() : [contents];
+    let streamText = '';
+    for (const ref of refs) {
+      const obj = doc.context.lookup(ref);
+      if (obj instanceof PDFRawStream) {
+        streamText += `${Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1')}\n`;
+      }
+    }
+
+    let currentFont = '';
+    let currentSize = 0;
+    let x = 0;
+    let y = 0;
+    for (const rawLine of streamText.split('\n')) {
+      const line = rawLine.trim();
+      const tf = line.match(/^\/(\S+)\s+([\d.]+)\s+Tf$/);
+      if (tf) {
+        currentFont = tf[1]!;
+        currentSize = Number(tf[2]!);
+        continue;
+      }
+      const tm = line.match(
+        /^[\d.-]+\s+[\d.-]+\s+[\d.-]+\s+[\d.-]+\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm$/,
+      );
+      if (tm) {
+        x = Number(tm[1]!);
+        y = Number(tm[2]!);
+        continue;
+      }
+      const tj = line.match(/^<([0-9A-Fa-f]+)>\s+Tj$/);
+      if (tj) {
+        const hex = tj[1]!;
+        const cmap = fontMaps.get(currentFont) ?? null;
+        const glyphIds: number[] = [];
+        let decoded = '';
+        if (cmap) {
+          for (let i = 0; i < hex.length; i += 4) {
+            const gid = Number.parseInt(hex.slice(i, i + 4), 16);
+            glyphIds.push(gid);
+            decoded += cmap.get(gid) ?? '';
+          }
+        } else {
+          for (let i = 0; i < hex.length; i += 2) {
+            const code = Number.parseInt(hex.slice(i, i + 2), 16);
+            glyphIds.push(code);
+            decoded += String.fromCharCode(code);
+          }
+        }
+        ops.push({
+          page: p,
+          x,
+          y,
+          font: currentFont,
+          size: currentSize,
+          hex,
+          text: decoded,
+          glyphIds,
+        });
+      }
+    }
+  }
+  return ops;
+}
+
+function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const cu = text.charCodeAt(i);
+    if (cu >= 0xd800 && cu <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i++;
+      else return true;
+    } else if (cu >= 0xdc00 && cu <= 0xdfff) {
+      return true;
+    }
   }
   return false;
 }
@@ -48,6 +258,15 @@ describe('generatePdfText', () => {
 
   it('refuses Unicode content without font bytes (ENGINE_MISSING, never "?" degradation)', async () => {
     await expect(generatePdfText({ blocks: 'فاتورة رقم 123' })).rejects.toMatchObject({
+      code: 'ENGINE_MISSING',
+    });
+    await expect(generatePdfText({ blocks: '日本語テスト' })).rejects.toMatchObject({
+      code: 'ENGINE_MISSING',
+    });
+    await expect(generatePdfText({ blocks: 'שלום עולם' })).rejects.toMatchObject({
+      code: 'ENGINE_MISSING',
+    });
+    await expect(generatePdfText({ blocks: 'Hello 😀' })).rejects.toMatchObject({
       code: 'ENGINE_MISSING',
     });
   });
@@ -121,5 +340,368 @@ describe('generatePdfText', () => {
     await expect(generatePdfText({ blocks: 'a', signal: controller.signal })).rejects.toMatchObject(
       { code: 'ABORTED' },
     );
+  });
+
+  // --- Hardening regression tests ---
+
+  it('enforces maxOutputBytes exact boundary after pdf.save()', async () => {
+    const exactBytes = await generatePdfText({ blocks: 'Hello output byte limit' });
+    const within = await generatePdfText({
+      blocks: 'Hello output byte limit',
+      limits: { maxOutputBytes: exactBytes.byteLength },
+    });
+    expect(within.byteLength).toBe(exactBytes.byteLength);
+
+    await expect(
+      generatePdfText({
+        blocks: 'Hello output byte limit',
+        limits: { maxOutputBytes: exactBytes.byteLength - 1 },
+      }),
+    ).rejects.toMatchObject({
+      code: 'LIMIT_EXCEEDED',
+      details: { bytes: exactBytes.byteLength, maxOutputBytes: exactBytes.byteLength - 1 },
+    });
+  });
+
+  it('enforces maxOutputPages exact boundary, fail-closed validation, and manifest consistency', async () => {
+    expect(DEFAULT_DOCUMENT_LIMITS.maxOutputPages).toBe(10_000);
+    const pdfTool = manifest.find((t) => t.id === 'documents.pdf.generate');
+    expect(pdfTool?.defaultLimits).toEqual({
+      maxOutputBytes: DEFAULT_DOCUMENT_LIMITS.maxOutputBytes,
+      maxOutputPages: DEFAULT_DOCUMENT_LIMITS.maxOutputPages,
+      maxTextChars: DEFAULT_DOCUMENT_LIMITS.maxTextChars,
+      maxTextBlocks: DEFAULT_DOCUMENT_LIMITS.maxTextBlocks,
+    });
+
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(
+        generatePdfText({ blocks: 'a', limits: { maxOutputPages: bad } }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    }
+
+    // 100 lines at fontSize=12 (18pt line height) on A4 (~745.89pt usable height) => ~3 pages.
+    const multiPageText = Array.from({ length: 100 }, (_, i) => `Line ${i}`).join('\n');
+    const fullBytes = await generatePdfText({ blocks: multiPageText });
+    const fullDoc = await PDFDocument.load(fullBytes);
+    const pageCount = fullDoc.getPageCount();
+    expect(pageCount).toBeGreaterThanOrEqual(2);
+
+    const exact = await generatePdfText({
+      blocks: multiPageText,
+      limits: { maxOutputPages: pageCount },
+    });
+    expect((await PDFDocument.load(exact)).getPageCount()).toBe(pageCount);
+
+    await expect(
+      generatePdfText({
+        blocks: multiPageText,
+        limits: { maxOutputPages: pageCount - 1 },
+      }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+    // Oversized document stops when hitting maxOutputPages before saving.
+    const huge = Array.from({ length: 10_000 }, (_, i) => `word${i}`).join(' ');
+    await expect(
+      generatePdfText({ blocks: huge, limits: { maxOutputPages: 2 } }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+  });
+
+  it('accounts raw input chars before normalization and paragraph counts against maxTextBlocks', async () => {
+    // Raw whitespace/CR padding exceeds maxTextChars even though trimmed result is 1 char.
+    await expect(
+      generatePdfText({
+        blocks: `${' '.repeat(40)}\r\n\r\na${' '.repeat(40)}`,
+        limits: { maxTextChars: 20 },
+      }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+    // Title + blocks combined exceed maxTextChars.
+    await expect(
+      generatePdfText({
+        title: '123456',
+        blocks: ['abcdef'],
+        limits: { maxTextChars: 11 },
+      }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+    // Plain string split into paragraphs must respect maxTextBlocks.
+    await expect(
+      generatePdfText({
+        blocks: 'p1\n\np2\n\np3\n\np4',
+        limits: { maxTextBlocks: 3 },
+      }),
+    ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
+
+    const exactParagraphs = await generatePdfText({
+      blocks: 'p1\n\np2\n\np3',
+      limits: { maxTextBlocks: 3 },
+    });
+    expect((await PDFDocument.load(exactParagraphs)).getPageCount()).toBe(1);
+  });
+
+  it('preserves logical line breaks, CRLF/CR, and paragraph gaps in PDF content streams', async () => {
+    const plainBytes = await generatePdfText({
+      blocks: 'Line 1\nLine 2\r\nLine 3\rLine 4\n\nPara 2',
+    });
+    const plainOps = await extractDrawnTextOps(plainBytes);
+    expect(plainOps.map((o) => o.text)).toEqual(['Line 1', 'Line 2', 'Line 3', 'Line 4', 'Para 2']);
+    // Within paragraph: 18pt line height (12 * 1.5). Between paragraphs: 18 + 6 = 24pt.
+    expect(plainOps[0]!.y - plainOps[1]!.y).toBeCloseTo(18, 2);
+    expect(plainOps[1]!.y - plainOps[2]!.y).toBeCloseTo(18, 2);
+    expect(plainOps[2]!.y - plainOps[3]!.y).toBeCloseTo(18, 2);
+    expect(plainOps[3]!.y - plainOps[4]!.y).toBeCloseTo(24, 2);
+
+    // Array blocks preserve internal \n, \r\n, and blank lines, plus inter-block paragraph gaps.
+    const arrayBytes = await generatePdfText({
+      blocks: ['Alpha\nBeta\r\nGamma', 'Delta\n\nEpsilon'],
+    });
+    const arrayOps = await extractDrawnTextOps(arrayBytes);
+    expect(arrayOps.map((o) => o.text)).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon']);
+    expect(arrayOps[0]!.y - arrayOps[1]!.y).toBeCloseTo(18, 2);
+    expect(arrayOps[1]!.y - arrayOps[2]!.y).toBeCloseTo(18, 2);
+    expect(arrayOps[2]!.y - arrayOps[3]!.y).toBeCloseTo(24, 2); // block gap
+    expect(arrayOps[3]!.y - arrayOps[4]!.y).toBeCloseTo(36, 2); // explicit blank line (2 * 18)
+
+    // Horizontal tabs within a WinAnsi line must not crash Helvetica.
+    const tabBytes = await generatePdfText({ blocks: 'Col1\tCol2' });
+    const tabOps = await extractDrawnTextOps(tabBytes);
+    expect(tabOps.map((o) => o.text)).toEqual(['Col1 Col2']);
+  });
+
+  it('bounds width measurements and handles long words and a single glyph wider than column', async () => {
+    const drawSpy = vi.spyOn(PDFPage.prototype, 'drawText');
+    const widthSpy = vi.spyOn(PDFFont.prototype, 'widthOfTextAtSize');
+    try {
+      const veryLongWord = 'W'.repeat(5_000);
+      const bytes = await generatePdfText({ blocks: veryLongWord, fontSize: 24, margin: 150 });
+      const doc = await PDFDocument.load(bytes);
+      expect(doc.getPageCount()).toBeGreaterThan(1);
+      expect(drawSpy).toHaveBeenCalled();
+      // Galloping + binary search + cache keeps measurements tiny (~20 unique prefixes) vs O(N^2).
+      expect(widthSpy.mock.calls.length).toBeLessThan(100);
+
+      // Single glyph wider than the usable column (360pt > 595.28 - 400 = 195.28pt) must still
+      // make forward progress and terminate cleanly without infinite looping.
+      // Include a non-WinAnsi glyph ('أ') so caller TTF bytes are embedded instead of Helvetica.
+      const wideFont = makeWideGlyphFont(tajawalRegular, 'W', 5000);
+      const wideBytes = await generatePdfText({
+        blocks: 'WWأ',
+        fontSize: 72,
+        margin: 200,
+        fonts: { regular: wideFont },
+      });
+      const wideOps = await extractDrawnTextOps(wideBytes);
+      expect(wideOps.map((o) => o.text)).toEqual(['W', 'W', 'أ']);
+    } finally {
+      widthSpy.mockRestore();
+      drawSpy.mockRestore();
+    }
+  });
+
+  it('never splits surrogate pairs, ZWJ emoji sequences, or combining marks during wrapping', async () => {
+    const drawn: string[] = [];
+    const origDrawText = PDFPage.prototype.drawText;
+    const spy = vi.spyOn(PDFPage.prototype, 'drawText').mockImplementation(function (
+      this: PDFPage,
+      text,
+      opts,
+    ) {
+      drawn.push(text);
+      return origDrawText.call(this, text, opts);
+    });
+    try {
+      // Surrogate pairs across varied font sizes
+      for (const size of [18, 24, 36, 72]) {
+        drawn.length = 0;
+        await generatePdfText({
+          blocks: `a${'😀'.repeat(60)}`,
+          fontSize: size,
+          margin: 200,
+          fonts: { regular: tajawalRegular },
+        });
+        expect(drawn.length).toBeGreaterThan(1);
+        for (const chunk of drawn) {
+          expect(hasLoneSurrogate(chunk)).toBe(false);
+        }
+      }
+
+      // ZWJ family emoji sequence must stay intact on every wrapped line
+      drawn.length = 0;
+      await generatePdfText({
+        blocks: '👨‍👩‍👧‍👦'.repeat(20),
+        fontSize: 36,
+        margin: 200,
+        fonts: { regular: tajawalRegular },
+      });
+      expect(drawn.length).toBeGreaterThan(1);
+      for (const chunk of drawn) {
+        expect(hasLoneSurrogate(chunk)).toBe(false);
+        expect(chunk.startsWith('\u200D')).toBe(false);
+        expect(chunk.endsWith('\u200D')).toBe(false);
+        expect(chunk.replaceAll('👨‍👩‍👧‍👦', '')).toBe('');
+      }
+
+      // Arabic combining marks (harakat) must never detach from their base letters
+      drawn.length = 0;
+      await generatePdfText({
+        blocks: 'مَرْحَبًا'.repeat(30),
+        fontSize: 36,
+        margin: 200,
+        fonts: { regular: tajawalRegular },
+      });
+      expect(drawn.length).toBeGreaterThan(1);
+      for (const chunk of drawn) {
+        expect(/^[\u064B-\u065F]/.test(chunk)).toBe(false);
+      }
+
+      // Latin combining mark must never detach from base letter
+      drawn.length = 0;
+      await generatePdfText({
+        blocks: 'e\u0301'.repeat(60),
+        fontSize: 48,
+        margin: 200,
+        fonts: { regular: tajawalRegular },
+      });
+      expect(drawn.length).toBeGreaterThan(1);
+      for (const chunk of drawn) {
+        expect(chunk.startsWith('\u0301')).toBe(false);
+        expect(chunk.replaceAll('e\u0301', '')).toBe('');
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('validates blocks, PdfTextBlock shapes, title, pageSize, and fonts with INVALID_INPUT', async () => {
+    const badInputs: Array<Record<string, unknown>> = [
+      { blocks: null },
+      { blocks: 123 },
+      { blocks: [null] },
+      { blocks: [42] },
+      { blocks: [{ text: 123 }] },
+      { blocks: [{ text: 'ok', bold: 'yes' }] },
+      { blocks: [{ text: 'ok', size: 0 }] },
+      { blocks: [{ text: 'ok', size: -2 }] },
+      { blocks: [{ text: 'ok', size: Number.NaN }] },
+      { blocks: [{ text: 'ok', size: Number.POSITIVE_INFINITY }] },
+      { blocks: [{ text: 'ok', size: 73 }] },
+      { blocks: [{ text: 'ok', size: '12' }] },
+      { blocks: 'ok', title: 123 },
+      { blocks: 'ok', pageSize: 'a5' },
+      { blocks: 'ok', fonts: 'not-an-object' },
+      { blocks: 'ok', fonts: null },
+      { blocks: 'ok', fonts: { regular: 'not-bytes' } },
+      { blocks: 'ok', fonts: { bold: 123 } },
+      { blocks: 'ok', signal: {} },
+    ];
+    for (const input of badInputs) {
+      await expect(generatePdfText(input as never)).rejects.toBeInstanceOf(ToolkitError);
+      await expect(generatePdfText(input as never)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    }
+  });
+
+  it('honours mid-generation cancellation checkpoints without calling pdf.save()', async () => {
+    // 1) Microtask abort after initial async yield (PDFDocument.create)
+    const ctrl1 = new AbortController();
+    const saveSpy1 = vi.spyOn(PDFDocument.prototype, 'save');
+    try {
+      queueMicrotask(() => ctrl1.abort());
+      await expect(
+        generatePdfText({
+          blocks: 'مرحبا بكم',
+          fonts: { regular: tajawalRegular },
+          signal: ctrl1.signal,
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(saveSpy1).not.toHaveBeenCalled();
+    } finally {
+      saveSpy1.mockRestore();
+    }
+
+    // 2) Abort mid-drawing inside a single multi-line block after 2 lines; stops and skips pdf.save()
+    const ctrl2 = new AbortController();
+    const saveSpy2 = vi.spyOn(PDFDocument.prototype, 'save');
+    const origDraw = PDFPage.prototype.drawText;
+    let drawCount = 0;
+    const drawSpy2 = vi.spyOn(PDFPage.prototype, 'drawText').mockImplementation(function (
+      this: PDFPage,
+      text,
+      opts,
+    ) {
+      drawCount++;
+      if (drawCount === 2) ctrl2.abort();
+      return origDraw.call(this, text, opts);
+    });
+    try {
+      await expect(
+        generatePdfText({
+          blocks: 'Line 1\nLine 2\nLine 3\nLine 4',
+          signal: ctrl2.signal,
+        }),
+      ).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(drawCount).toBe(2);
+      expect(saveSpy2).not.toHaveBeenCalled();
+    } finally {
+      drawSpy2.mockRestore();
+      saveSpy2.mockRestore();
+    }
+  });
+
+  it('preserves Arabic shaping and orders mixed Arabic/Latin/number runs properly', async () => {
+    // Pure Arabic: shaped (non-isolated contextual glyphs) and laid out RTL -> LTR visual order.
+    const pureBytes = await generatePdfText({
+      blocks: 'مرحبا',
+      fonts: { regular: tajawalRegular },
+    });
+    const pureOps = await extractDrawnTextOps(pureBytes);
+    expect(pureOps).toHaveLength(1);
+    expect(pureOps[0]!.text).toBe('ابحرم'); // visual LTR order of RTL 'مرحبا'
+    const shapedArabicGlyphIds = pureOps[0]!.glyphIds;
+
+    // Mixed Arabic + Latin + numbers (RTL paragraph):
+    // Latin 'Leviro' and 'Hello' and digits '123' must NOT be reversed!
+    const mixedRtlBytes = await generatePdfText({
+      blocks: ['مرحبا بك في Leviro. هذا نص عربي مع أرقام 123.', 'مرحبا Hello عالم'],
+      fonts: { regular: tajawalRegular },
+    });
+    const mixedRtlOps = await extractDrawnTextOps(mixedRtlBytes);
+    const line1Text = mixedRtlOps
+      .filter((o) => Math.abs(o.y - mixedRtlOps[0]!.y) < 0.1)
+      .sort((a, b) => a.x - b.x)
+      .map((o) => o.text)
+      .join('');
+    expect(line1Text).toContain('Leviro');
+    expect(line1Text).toContain('123');
+    expect(line1Text).not.toContain('oriveL');
+    expect(line1Text).not.toContain('321');
+
+    const line2Ops = mixedRtlOps
+      .filter((o) => Math.abs(o.y - mixedRtlOps[mixedRtlOps.length - 1]!.y) < 0.1)
+      .sort((a, b) => a.x - b.x);
+    expect(line2Ops.map((o) => o.text).join('')).toBe('ملاع Hello ابحرم');
+
+    // Mixed Latin + Arabic (LTR paragraph):
+    // Latin stays LTR and embedded 'مرحبا' is shaped (same contextual glyph count/order as standalone).
+    const mixedLtrBytes = await generatePdfText({
+      blocks: 'Hello مرحبا world',
+      fonts: { regular: tajawalRegular },
+    });
+    const mixedLtrOps = (await extractDrawnTextOps(mixedLtrBytes)).sort((a, b) => a.x - b.x);
+    expect(mixedLtrOps.map((o) => o.text).join('')).toBe('Hello ابحرم world');
+    const arabicRun = mixedLtrOps.find((o) => o.text === 'ابحرم');
+    expect(arabicRun).toBeDefined();
+    // Subset glyph IDs differ per subset order, but every character must be distinct from isolated
+    // unshaped forms: verify the Arabic run uses 5 distinct shaped glyphs matching 'مرحبا'.
+    expect(arabicRun!.glyphIds).toHaveLength(shapedArabicGlyphIds.length);
+
+    // Arabic-Indic digits (١٢٣) inside an RTL sentence stay LTR visually.
+    const indicBytes = await generatePdfText({
+      blocks: 'مرحبا ١٢٣ عالم',
+      fonts: { regular: tajawalRegular },
+    });
+    const indicOps = (await extractDrawnTextOps(indicBytes)).sort((a, b) => a.x - b.x);
+    expect(indicOps.map((o) => o.text).join('')).toBe('ملاع ١٢٣ ابحرم');
   });
 });

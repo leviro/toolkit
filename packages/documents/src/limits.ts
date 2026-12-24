@@ -33,6 +33,8 @@ export interface DocumentLimits {
   maxTextChars: number;
   /** Maximum text blocks per generated PDF document. */
   maxTextBlocks: number;
+  /** Maximum generated pages per PDF document. */
+  maxOutputPages: number;
 }
 
 export const DEFAULT_DOCUMENT_LIMITS: DocumentLimits = {
@@ -48,6 +50,7 @@ export const DEFAULT_DOCUMENT_LIMITS: DocumentLimits = {
   maxUncompressedBytes: 200 * 1024 * 1024,
   maxTextChars: 2_000_000,
   maxTextBlocks: 10_000,
+  maxOutputPages: 10_000,
 };
 
 const LIMIT_KEYS = Object.keys(DEFAULT_DOCUMENT_LIMITS) as Array<keyof DocumentLimits>;

@@ -46,6 +46,8 @@ export const manifest: ToolDescriptor[] = [
     // (options.fonts.regular); WinAnsi-only content is fully self-contained.
     pure: true,
     defaultLimits: {
+      maxOutputBytes: 104_857_600,
+      maxOutputPages: 10_000,
       maxTextChars: 2_000_000,
       maxTextBlocks: 10_000,
     },
