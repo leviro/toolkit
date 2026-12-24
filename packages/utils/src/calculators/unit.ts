@@ -122,15 +122,15 @@ function linearConvert(
   name: string,
   precision: number,
 ): number {
-  const factorFrom = table[from];
-  const factorTo = table[to];
+  const factorFrom = Object.hasOwn(table, from) ? table[from] : undefined;
+  const factorTo = Object.hasOwn(table, to) ? table[to] : undefined;
   if (factorFrom === undefined) {
-    throw new ToolkitError('INVALID_INPUT', `${name}: unknown source unit "${from}".`, {
+    throw new ToolkitError('INVALID_INPUT', `${name}: unknown source unit "${String(from)}".`, {
       details: { from },
     });
   }
   if (factorTo === undefined) {
-    throw new ToolkitError('INVALID_INPUT', `${name}: unknown target unit "${to}".`, {
+    throw new ToolkitError('INVALID_INPUT', `${name}: unknown target unit "${String(to)}".`, {
       details: { to },
     });
   }
@@ -225,6 +225,20 @@ export function convertTemperature(
   to: TemperatureUnit,
   options?: ConvertOptions,
 ): number {
+  if (from !== 'c' && from !== 'f' && from !== 'k') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `convertTemperature: unknown source unit "${String(from)}".`,
+      { details: { from } },
+    );
+  }
+  if (to !== 'c' && to !== 'f' && to !== 'k') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `convertTemperature: unknown target unit "${String(to)}".`,
+      { details: { to } },
+    );
+  }
   const c = finiteNumber(value, 'temperature');
   const precision = resolvePrecision(options);
   // Absolute zero is the one physical floor every scale shares.
@@ -255,6 +269,7 @@ export function convertTemperature(
       },
     );
   }
+  if (from === to) return precision >= 0 ? roundTo(c, precision) : c;
   const celsius = from === 'c' ? c : from === 'f' ? ((c - 32) * 5) / 9 : c - 273.15;
   let out: number;
   if (to === 'c') out = celsius;

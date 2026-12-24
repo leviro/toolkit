@@ -53,7 +53,7 @@ export function fromTimestamp(
   value: string | number,
   options: FromTimestampOptions = {},
 ): TimestampParts {
-  const unit = options.unit ?? 's';
+  const unit = options?.unit ?? 's';
   if (unit !== 's' && unit !== 'ms') {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -69,7 +69,7 @@ export function fromTimestamp(
       );
     }
     ms = unit === 's' ? value * 1000 : value;
-  } else {
+  } else if (typeof value === 'string') {
     // The rule: a unix timestamp string is digits only.
     const v = value.trim();
     if (!v || !/^\d+$/.test(v)) {
@@ -79,6 +79,11 @@ export function fromTimestamp(
       );
     }
     ms = unit === 's' ? Number(v) * 1000 : Number(v);
+  } else {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `fromTimestamp: expected a number or digits string, got ${value === null ? 'null' : typeof value}.`,
+    );
   }
   const d = toValidDate(ms);
   return {
@@ -103,7 +108,14 @@ export interface DateToTimestamp {
 
 /** Date (or date-parsable string) → unix seconds and milliseconds. */
 export function fromDate(value: Date | string): DateToTimestamp {
-  const d = value instanceof Date ? value : new Date(value);
+  let d: Date;
+  if (value instanceof Date) {
+    d = value;
+  } else if (typeof value === 'string' && value.trim() !== '') {
+    d = new Date(value);
+  } else {
+    throw new ToolkitError('INVALID_INPUT', `fromDate: ${String(value)} is not a valid date.`);
+  }
   if (Number.isNaN(d.getTime())) {
     throw new ToolkitError('INVALID_INPUT', `fromDate: ${String(value)} is not a valid date.`);
   }

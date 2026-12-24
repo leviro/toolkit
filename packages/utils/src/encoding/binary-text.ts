@@ -27,10 +27,22 @@ export function textToBytesFormat(
   base: ByteFormat,
   maxChars: number = DEFAULT_MAX_BYTE_FORMAT_CHARS,
 ): string {
+  if (typeof text !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `textToBytesFormat: expected a string, got ${text === null ? 'null' : typeof text}.`,
+    );
+  }
   if (!Object.hasOwn(RADIX, base)) {
     throw new ToolkitError(
       'INVALID_INPUT',
       `textToBytesFormat: unknown byte format ${String(base)}.`,
+    );
+  }
+  if (!Number.isSafeInteger(maxChars) || maxChars < 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `textToBytesFormat: maxChars must be a non-negative safe integer, got ${String(maxChars)}.`,
     );
   }
   if (text.length > maxChars) {
@@ -64,10 +76,22 @@ export function bytesFormatToText(
   base: ByteFormat,
   maxChars: number = DEFAULT_MAX_BYTE_FORMAT_CHARS,
 ): string {
+  if (typeof code !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `bytesFormatToText: expected a string, got ${code === null ? 'null' : typeof code}.`,
+    );
+  }
   if (!Object.hasOwn(RADIX, base)) {
     throw new ToolkitError(
       'INVALID_INPUT',
       `bytesFormatToText: unknown byte format ${String(base)}.`,
+    );
+  }
+  if (!Number.isSafeInteger(maxChars) || maxChars < 0) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `bytesFormatToText: maxChars must be a non-negative safe integer, got ${String(maxChars)}.`,
     );
   }
   if (code.length > maxChars) {

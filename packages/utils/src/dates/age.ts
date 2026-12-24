@@ -1,16 +1,24 @@
 /**
- * Age calculator: borrow-based Y/M/D algorithm (the `new Date(y, m, 0)`
- * trick for the previous month's day count), weeks split, and a
- * next-birthday rule (this year's occurrence, or next year's if already
- * past). Typed validation including the future-date rule, an injectable
- * reference date (tests and timezones need determinism — `Date.now()` in a
- * library is a flake generator), and Feb-29 birthdays clamp to Feb 28 in
- * common years (documented; letting `setFullYear` silently roll Feb 29 to
- * Mar 1 in common years is the bug this avoids — a deliberate, tested
- * difference).
+ * Age calculator using clamped end-of-month calendar Y/M/D arithmetic,
+ * remainder weeks/days split, and DST-immune calendar day totals.
+ *
+ * Month-end & leap-day policy:
+ * - Adding N months clamps to the target month's length (e.g. Jan 31 → Feb 28
+ *   is 1 month 0 days; Jan 31 → Mar 1 is 1 month 1 day; Mar 31 → Apr 30 is 1
+ *   month 0 days; Feb 29 → Feb 28 in a common year is 1 year 0 days).
+ * - Date-only `YYYY-MM-DD` strings are validated as Gregorian dates and
+ *   parsed in the local calendar (never shifted by UTC midnight).
+ * - `totalDays` and `daysUntilNextBirthday` count whole calendar days, so
+ *   23h/25h DST transitions never introduce off-by-one errors.
  */
 
 import { ToolkitError } from '@leviro/toolkit-core';
+import {
+  daysInGregorianMonth,
+  diffYmdClamped,
+  parseCalendarDateInput,
+  utcDayMs,
+} from './calendar.js';
 
 export interface AgeResult {
   years: number;
@@ -21,86 +29,63 @@ export interface AgeResult {
   totalDays: number;
   totalMonths: number;
   totalWeeks: number;
-  /** Whole days until the next birthday (0 = today is the birthday). */
+  /** Whole calendar days until the next birthday (0 = today is the birthday). */
   daysUntilNextBirthday: number;
 }
 
-function toDate(value: Date | string, label: string): Date {
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `calculateAge: ${label} is not a valid date (${String(value)}).`,
-    );
+/** Next birthday calendar date, clamping Feb 29 → Feb 28 in common years. */
+function nextBirthdayCalendar(
+  birth: Date,
+  at: Date,
+): { year: number; month0: number; day: number } {
+  const month0 = birth.getMonth();
+  const birthDay = birth.getDate();
+  const atYear = at.getFullYear();
+  const atMonth0 = at.getMonth();
+  const atDay = at.getDate();
+
+  const dayThisYear = Math.min(birthDay, daysInGregorianMonth(atYear, month0));
+  if (month0 > atMonth0 || (month0 === atMonth0 && dayThisYear >= atDay)) {
+    return { year: atYear, month0, day: dayThisYear };
   }
-  return d;
-}
-
-/** Next birthday's month/day, clamping Feb 29 → Feb 28 in common years. */
-function nextBirthdayDate(birth: Date, at: Date): Date {
-  const month = birth.getMonth();
-  const day = birth.getDate();
-  const candidate = new Date(
-    at.getFullYear(),
-    month,
-    Math.min(day, daysInMonth(at.getFullYear(), month)),
-  );
-  if (candidate.getTime() < startOfDay(at)) {
-    const y = at.getFullYear() + 1;
-    return new Date(y, month, Math.min(day, daysInMonth(y, month)));
-  }
-  return candidate;
-}
-
-function daysInMonth(year: number, month: number): number {
-  return new Date(year, month + 1, 0).getDate();
-}
-
-function startOfDay(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const nextYear = atYear + 1;
+  return {
+    year: nextYear,
+    month0,
+    day: Math.min(birthDay, daysInGregorianMonth(nextYear, month0)),
+  };
 }
 
 /**
- * Age at `at` (default: now) of the birth date. Local-timezone calendar
- * arithmetic; a birth in the future of `at` is
- * `INVALID_INPUT`, as in the original.
+ * Age at `at` (default: now) of the birth date. Uses local calendar
+ * arithmetic with clamped end-of-month rules; a birth in the future of `at`
+ * throws `INVALID_INPUT`.
  */
 export function calculateAge(birth: Date | string, at?: Date | string): AgeResult {
-  const dob = toDate(birth, 'birth date');
-  const now = at === undefined ? new Date() : toDate(at, 'reference date');
+  const dob = parseCalendarDateInput(birth, 'calculateAge', 'birth date');
+  const now =
+    at === undefined ? new Date() : parseCalendarDateInput(at, 'calculateAge', 'reference date');
   if (dob.getTime() > now.getTime()) {
     throw new ToolkitError('INVALID_INPUT', 'calculateAge: birth date is in the future.');
   }
 
-  let years = now.getFullYear() - dob.getFullYear();
-  let monthsDiff = now.getMonth() - dob.getMonth();
-  let days = now.getDate() - dob.getDate();
-  if (days < 0) {
-    monthsDiff--;
-    days += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
-  }
-  if (monthsDiff < 0) {
-    years--;
-    monthsDiff += 12;
-  }
+  const diff = diffYmdClamped(dob, now);
+  const weeks = Math.floor(diff.days / 7);
+  const remDays = diff.days % 7;
 
-  const totalDays = Math.floor((now.getTime() - dob.getTime()) / (1000 * 60 * 60 * 24));
-  const weeks = Math.floor(days / 7);
-  const remDays = days % 7;
-
-  const nextBday = nextBirthdayDate(dob, now);
-  const daysUntilNextBirthday = Math.ceil(
-    (nextBday.getTime() - startOfDay(now)) / (1000 * 60 * 60 * 24),
-  );
+  const nextBday = nextBirthdayCalendar(dob, now);
+  const nowDayMs = utcDayMs(now.getFullYear(), now.getMonth(), now.getDate());
+  const nextDayMs = utcDayMs(nextBday.year, nextBday.month0, nextBday.day);
+  const daysUntilNextBirthday = Math.max(0, Math.round((nextDayMs - nowDayMs) / 86_400_000));
 
   return {
-    years,
-    months: monthsDiff,
+    years: diff.years,
+    months: diff.months,
     weeks,
     days: remDays,
-    totalDays,
-    totalMonths: years * 12 + monthsDiff,
-    totalWeeks: Math.floor(totalDays / 7),
+    totalDays: diff.totalDays,
+    totalMonths: diff.totalMonths,
+    totalWeeks: Math.floor(diff.totalDays / 7),
     daysUntilNextBirthday,
   };
 }

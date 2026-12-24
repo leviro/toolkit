@@ -90,6 +90,9 @@ export function secureInt(min: number, max: number): number {
   return min + (v % range);
 }
 
+/** Web Crypto limits getRandomValues to 65,536 bytes per call. */
+const GET_RANDOM_VALUES_MAX_BYTES = 65_536;
+
 /** Uniform random bytes from the platform CSPRNG. */
 export function randomBytes(length: number): Uint8Array {
   if (!Number.isInteger(length) || length < 0 || length > 2 ** 24) {
@@ -99,6 +102,10 @@ export function randomBytes(length: number): Uint8Array {
     );
   }
   const out = new Uint8Array(length);
-  getCrypto().getRandomValues(out);
+  const crypto = getCrypto();
+  for (let offset = 0; offset < length; offset += GET_RANDOM_VALUES_MAX_BYTES) {
+    const end = Math.min(offset + GET_RANDOM_VALUES_MAX_BYTES, length);
+    crypto.getRandomValues(out.subarray(offset, end));
+  }
   return out;
 }

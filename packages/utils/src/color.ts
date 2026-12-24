@@ -7,7 +7,7 @@
  * the sRGB colour space, which is all these functions speak.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
-import { inRange, roundTo } from './calculators/number.js';
+import { finiteNumber, inRange, roundTo } from './calculators/number.js';
 
 export interface Rgb {
   r: number;
@@ -51,25 +51,39 @@ function clamp255(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v)));
 }
 
-/** Channels → `#rrggbb` (lowercase). */
-export function rgbToHex(rgb: Rgb): string {
+function assertRgb(rgb: Rgb, fnName: string): Rgb {
+  if (!rgb || typeof rgb !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', `${fnName}: expected an RGB object.`);
+  }
   for (const key of ['r', 'g', 'b'] as const) {
-    if (!Number.isFinite(rgb?.[key]) || rgb[key] < 0 || rgb[key] > 255) {
+    if (
+      typeof rgb[key] !== 'number' ||
+      !Number.isFinite(rgb[key]) ||
+      rgb[key] < 0 ||
+      rgb[key] > 255
+    ) {
       throw new ToolkitError(
         'INVALID_INPUT',
-        `rgbToHex: ${key} must be within [0, 255], got ${String(rgb?.[key])}.`,
+        `${fnName}: ${key} must be within [0, 255], got ${String(rgb[key])}.`,
       );
     }
   }
+  return rgb;
+}
+
+/** Channels → `#rrggbb` (lowercase). */
+export function rgbToHex(rgb: Rgb): string {
+  const c = assertRgb(rgb, 'rgbToHex');
   const part = (v: number): string => clamp255(v).toString(16).padStart(2, '0');
-  return `#${part(rgb.r)}${part(rgb.g)}${part(rgb.b)}`;
+  return `#${part(c.r)}${part(c.g)}${part(c.b)}`;
 }
 
 /** 0–255 channels → HSL (h degrees, s/l percent). Standard conversion. */
 export function rgbToHsl(rgb: Rgb): Hsl {
-  const r = rgb.r / 255;
-  const g = rgb.g / 255;
-  const b = rgb.b / 255;
+  const c = assertRgb(rgb, 'rgbToHsl');
+  const r = c.r / 255;
+  const g = c.g / 255;
+  const b = c.b / 255;
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   const l = (max + min) / 2;
@@ -85,7 +99,11 @@ export function rgbToHsl(rgb: Rgb): Hsl {
 
 /** HSL → 0–255 channels. */
 export function hslToRgb(hsl: Hsl): Rgb {
-  const h = ((hsl.h % 360) + 360) % 360;
+  if (!hsl || typeof hsl !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', 'hslToRgb: expected an HSL object.');
+  }
+  const hRaw = finiteNumber(hsl.h, 'h');
+  const h = ((hRaw % 360) + 360) % 360;
   const s = inRange(hsl.s, 's', 0, 100) / 100;
   const l = inRange(hsl.l, 'l', 0, 100) / 100;
   if (s === 0) {
@@ -117,9 +135,16 @@ export function hexToRgbString(hex: string): string {
 }
 
 export function rgbStringToHex(input: string): string {
-  const m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*[\d.]+\s*)?\)$/.exec(
-    input.trim(),
-  );
+  if (typeof input !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `rgbStringToHex: expected a string, got ${input === null ? 'null' : typeof input}.`,
+    );
+  }
+  const m =
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)\s*)?\)$/.exec(
+      input.trim(),
+    );
   if (!m) {
     throw new ToolkitError(
       'INVALID_INPUT',
@@ -137,7 +162,7 @@ function linearize(channel8: number): number {
 
 /** WCAG relative luminance (0 = black, 1 = white). */
 export function relativeLuminance(color: string | Rgb): number {
-  const rgb = typeof color === 'string' ? hexToRgb(color) : color;
+  const rgb = typeof color === 'string' ? hexToRgb(color) : assertRgb(color, 'relativeLuminance');
   return 0.2126 * linearize(rgb.r) + 0.7152 * linearize(rgb.g) + 0.0722 * linearize(rgb.b);
 }
 

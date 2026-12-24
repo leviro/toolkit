@@ -30,6 +30,9 @@ export interface WifiQrOptions {
 
 /** Build the `WIFI:…;;` payload a QR scanner understands. */
 export function wifiQrPayload(options: WifiQrOptions): string {
+  if (!options || typeof options !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', 'wifiQrPayload: expected an options object.');
+  }
   const { ssid, encryption = 'WPA', hidden = false } = options;
   // Read `password` BEFORE any destructuring default: `password = ''` would
   // make the "WPA requires a password" guard below dead code, and a WPA
@@ -45,10 +48,10 @@ export function wifiQrPayload(options: WifiQrOptions): string {
       `wifiQrPayload: unknown encryption ${String(encryption)}.`,
     );
   }
-  if (encryption !== 'nopass' && password === undefined) {
+  if (encryption !== 'nopass' && typeof password !== 'string') {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `wifiQrPayload: encryption ${encryption} requires a password option (empty string for an empty key).`,
+      `wifiQrPayload: encryption ${encryption} requires a string password option (empty string for an empty key).`,
     );
   }
   const p = encryption === 'nopass' ? '' : `P:${esc(password ?? '')};`;

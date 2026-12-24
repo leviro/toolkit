@@ -128,7 +128,7 @@ const START_B = 104;
 const STOP = 106;
 
 export function encodeCode128B(text: string): string | null {
-  if (!text) return null;
+  if (typeof text !== 'string' || !text) return null;
   const values: number[] = [];
   for (const ch of text) {
     const code = ch.charCodeAt(0);

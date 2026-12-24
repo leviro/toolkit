@@ -45,8 +45,17 @@ function describe(value: unknown): string {
   return typeof value;
 }
 
-/** Round to `digits` decimal places without float-display artefacts. */
+/** Round to `digits` decimal places without float-display artefacts or `-0`. */
 export function roundTo(value: number, digits: number): number {
-  const factor = 10 ** digits;
-  return Math.round((value + Number.EPSILON) * factor) / factor;
+  if (!Number.isFinite(value) || digits < 0) return value;
+  if (value === 0) return 0;
+  const sign = value < 0 ? -1 : 1;
+  const abs = Math.abs(value);
+  const [mantissa, expStr] = abs.toString().split('e');
+  const exp = expStr !== undefined ? Number(expStr) : 0;
+  const shifted = Number(`${mantissa}e${String(exp + digits)}`);
+  if (!Number.isFinite(shifted)) return value;
+  const rounded = Math.round(shifted);
+  const out = Number(`${String(rounded)}e-${String(digits)}`) * sign;
+  return out === 0 ? 0 : out;
 }

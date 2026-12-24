@@ -71,6 +71,9 @@ describe('calculators — units', () => {
     expectCode(() => convertLength(null, 'm', 'km'), 'INVALID_INPUT');
     expectCode(() => convertLength(Number.POSITIVE_INFINITY, 'm', 'km'), 'INVALID_INPUT');
     expectCode(() => convertLength(1, 'm', 'km', { precision: -1 }), 'INVALID_INPUT');
+    expectCode(() => convertLength(1, 'constructor' as never, 'm'), 'INVALID_INPUT');
+    expectCode(() => convertTemperature(100, 'rankine' as never, 'c'), 'INVALID_INPUT');
+    expectCode(() => convertTemperature(100, 'c', 'rankine' as never), 'INVALID_INPUT');
   });
 
   it('accepts numeric strings and applies precision at the END', () => {
@@ -243,6 +246,10 @@ describe('calculators — money', () => {
     expectCode(() => calculateVat(Number.POSITIVE_INFINITY), 'INVALID_INPUT');
     expectCode(() => calculateVat(-1), 'INVALID_INPUT');
     expectCode(() => calculateTip('abc'), 'INVALID_INPUT');
+    expectCode(() => calculateTip(100, { split: 1.5 }), 'INVALID_INPUT');
+    expect(calculateDiscount(1000.005, 100).discount).toBe(1000.01);
+    expect(Object.is(percentChange(100, 100), 0)).toBe(true);
+    expect(Object.is(calculateDiscount(0.001, 0).discount, 0)).toBe(true);
   });
 });
 

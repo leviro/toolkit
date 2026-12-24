@@ -100,6 +100,9 @@ export const TDEE_ACTIVITY_LEVELS: readonly TdeeActivity[] = [
  * NOT medical advice; population averages with wide individual error.
  */
 export function calculateTdee(options: TdeeOptions): TdeeResult {
+  if (!options || typeof options !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', 'calculateTdee: expected an options object.');
+  }
   const { sex, activity = 'sedentary' } = options;
   if (sex !== 'male' && sex !== 'female') {
     throw new ToolkitError(

@@ -76,8 +76,14 @@ export interface TipResult {
 /** Tip on a bill, optionally split. */
 export function calculateTip(bill: unknown, options: TipOptions = {}): TipResult {
   const value = inRange(bill, 'bill', 0, MONEY_MAX);
-  const percent = inRange(options.percent ?? 15, 'percent', 0, 200);
-  const split = inRange(options.split ?? 1, 'split', 1, 1000);
+  const percent = inRange(options?.percent ?? 15, 'percent', 0, 200);
+  const split = inRange(options?.split ?? 1, 'split', 1, 1000);
+  if (!Number.isInteger(split)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `split: must be an integer in [1, 1000], got ${String(split)}.`,
+    );
+  }
   const tip = (value * percent) / 100;
   const total = value + tip;
   return {
@@ -160,6 +166,9 @@ export function calculateSavings(options: {
   annualReturnPercent?: unknown;
   horizonMonths?: unknown;
 }): SavingsResult {
+  if (!options || typeof options !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', 'calculateSavings: expected an options object.');
+  }
   const target = inRange(options.target, 'target', 0, MONEY_MAX);
   const current = inRange(options.current ?? 0, 'current', 0, MONEY_MAX);
   const monthly = inRange(options.monthly ?? 0, 'monthly', 0, MONEY_MAX);
@@ -168,6 +177,12 @@ export function calculateSavings(options: {
     options.horizonMonths === undefined
       ? undefined
       : inRange(options.horizonMonths, 'horizonMonths', 1, 1200);
+  if (horizon !== undefined && !Number.isInteger(horizon)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `horizonMonths: must be an integer in [1, 1200], got ${String(horizon)}.`,
+    );
+  }
 
   const r = annualReturn / 100 / 12; // monthly rate
 
@@ -269,6 +284,9 @@ export interface ZakatResult {
  * which choice was made.
  */
 export function calculateZakat(input: ZakatInput): ZakatResult {
+  if (!input || typeof input !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', 'calculateZakat: expected an input object.');
+  }
   const cash = inRange(input.cash, 'cash', 0, MONEY_MAX);
   const goldGrams = inRange(input.goldGrams ?? 0, 'goldGrams', 0, 1e7);
   const silverGrams = inRange(input.silverGrams ?? 0, 'silverGrams', 0, 1e7);

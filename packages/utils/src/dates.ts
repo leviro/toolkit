@@ -21,9 +21,11 @@ export {
 } from './dates/timestamp.js';
 export {
   findMeetingSlots,
+  getZoneInfo,
   type MeetingSlot,
   type MeetingSlotOptions,
   offsetLabel,
   wallToInstant,
+  type ZoneInfo,
   zoneOffsetMs,
 } from './dates/timezone.js';

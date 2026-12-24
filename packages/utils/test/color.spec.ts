@@ -74,6 +74,8 @@ describe('color — hex ⇄ rgb', () => {
     expect(rgbStringToHex('rgba(255, 136, 0, 0.5)')).toBe('#ff8800');
     expectCode(() => rgbStringToHex('hsl(0, 100%, 50%)'), 'INVALID_INPUT');
     expectCode(() => rgbStringToHex('rgb(999, 0, 0)'), 'INVALID_INPUT'); // \d{1,3} matches 999 but rgbToHex range-checks
+    expectCode(() => rgbStringToHex('rgba(1, 2, 3, 1.2.3)'), 'INVALID_INPUT');
+    expectCode(() => rgbStringToHex('rgba(1, 2, 3, 2)'), 'INVALID_INPUT');
   });
 });
 
@@ -103,6 +105,9 @@ describe('color — rgb ⇄ hsl', () => {
     expect(hslToRgb({ h: -120, s: 100, l: 50 })).toEqual(hslToRgb({ h: 240, s: 100, l: 50 }));
     expectCode(() => hslToRgb({ h: 0, s: 101, l: 50 }), 'INVALID_INPUT');
     expectCode(() => hslToRgb({ h: 0, s: 50, l: -1 }), 'INVALID_INPUT');
+    expectCode(() => hslToRgb({ h: Number.POSITIVE_INFINITY, s: 100, l: 50 }), 'INVALID_INPUT');
+    expectCode(() => rgbToHsl({ r: Number.NaN, g: 0, b: 0 }), 'INVALID_INPUT');
+    expectCode(() => relativeLuminance({ r: 300, g: 0, b: 0 }), 'INVALID_INPUT');
   });
 });
 

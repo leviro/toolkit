@@ -141,6 +141,9 @@ describe('codes — WiFi QR payload', () => {
 
   it('rejects an empty SSID and marks hidden networks', () => {
     expectCode(() => wifiQrPayload({ ssid: '', password: 'x' }), 'INVALID_INPUT');
+    expectCode(() => wifiQrPayload({ ssid: 'Net', password: 123 as never }), 'INVALID_INPUT');
+    expectCode(() => buildVCard(null as never), 'INVALID_INPUT');
+    expect(encodeCode128B(null as never)).toBeNull();
     const hidden = wifiQrPayload({ ssid: 'Ghost', password: 'x', hidden: true });
     expect(hidden).toContain('H:true');
   });

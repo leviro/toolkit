@@ -115,6 +115,12 @@ describe('crypto — hashText / hashAll / shaHex', () => {
       if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
     }
   });
+
+  it('rejects non-string/non-Uint8Array hash input with typed INVALID_INPUT', async () => {
+    const err = await hashText(null as never, 'MD5').catch((e: unknown) => e);
+    expect(isToolkitError(err)).toBe(true);
+    if (isToolkitError(err)) expect(err.code).toBe('INVALID_INPUT');
+  });
 });
 
 describe('crypto — generatePassword', () => {
@@ -373,6 +379,8 @@ describe('crypto — randomInt / secureInt / randomIndex / randomBytes', () => {
   it('randomBytes returns the requested length', () => {
     expect(randomBytes(16)).toHaveLength(16);
     expect(randomBytes(0)).toHaveLength(0);
+    // Above Web Crypto's 64 KiB per-call quota must still succeed via chunking
+    expect(randomBytes(70_000)).toHaveLength(70_000);
   });
 });
 

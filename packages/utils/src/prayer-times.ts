@@ -13,8 +13,7 @@
  *   a wrong prayer time is worse than an error.
  * - Coordinates are validated (finite, in range); a date defaults to now.
  * - The method and madhab are the caller's choice, defaulted to Umm
- *   al-Qura (the Saudi convention, matching the product's first market)
- *   and Shafi. The result names what was used — a prayer time without its
+ *   al-Qura and Shafi. The result names what was used — a prayer time without its
  *   method is an unattributable number.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -110,15 +109,21 @@ async function loadAdhan(): Promise<AdhanModule> {
  * `INVALID_INPUT` for bad coordinates/method/madhab.
  */
 export async function calculatePrayerTimes(input: PrayerTimesInput): Promise<PrayerTimesResult> {
+  if (!input || typeof input !== 'object') {
+    throw new ToolkitError('INVALID_INPUT', 'calculatePrayerTimes: expected an input object.');
+  }
   const lat = inRange(input.latitude, 'latitude', -90, 90);
   const lng = inRange(input.longitude, 'longitude', -180, 180);
-  const date = input.date ?? new Date();
-  if (Number.isNaN(date?.getTime?.())) {
+  if (
+    input.date !== undefined &&
+    (!(input.date instanceof Date) || Number.isNaN(input.date.getTime()))
+  ) {
     throw new ToolkitError(
       'INVALID_INPUT',
       `calculatePrayerTimes: invalid date ${String(input.date)}.`,
     );
   }
+  const date = input.date ?? new Date();
   const method = input.method ?? 'UmmAlQura';
   if (!(PRAYER_METHODS as readonly string[]).includes(method)) {
     throw new ToolkitError(

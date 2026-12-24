@@ -87,6 +87,8 @@ describe('encoding — base64', () => {
     // The decode cap is on DECODED bytes; a caller tightening it sees the
     // same typed error before any decoding work beyond the strict check.
     expectCode(() => base64DecodeBytes('QUJDQUJDRA==', { maxBytes: 4 }), 'LIMIT_EXCEEDED');
+    expectCode(() => base64Encode(null as never), 'INVALID_INPUT');
+    expectCode(() => base64DecodeBytes('AAAA', { maxBytes: Number.NaN }), 'INVALID_INPUT');
   });
 });
 
@@ -122,6 +124,11 @@ describe('encoding — number bases', () => {
     // Negative numbers are NOT supported — the sign is rejected as an invalid
     // digit, typed, rather than silently dropped.
     expectCode(() => convertNumberBase('-255', 10, 16), 'MALFORMED_INPUT');
+    // 0b/0o/0x prefixes only strip for their matching radix (0b10 is valid hex!)
+    expect(convertNumberBase('0b10', 16, 10)).toBe('2832');
+    expect(convertNumberBase('0b10', 2, 10)).toBe('2');
+    expect(convertNumberBase('0xFF', 16, 10)).toBe('255');
+    expectCode(() => convertNumberBase('0x10', 10, 16), 'MALFORMED_INPUT');
   });
 
   it('rejects bad bases, digits and digit counts', () => {

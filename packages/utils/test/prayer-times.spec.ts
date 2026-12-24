@@ -97,6 +97,11 @@ describe('prayer-times — validation before engine load', () => {
         calculatePrayerTimes({ latitude: 0, longitude: 0, date: new Date('nope') }),
       ),
     ).toBe('INVALID_INPUT');
+    expect(
+      await codeOf(() =>
+        calculatePrayerTimes({ latitude: 0, longitude: 0, date: '2024-06-21' as never }),
+      ),
+    ).toBe('INVALID_INPUT');
   });
 });
 

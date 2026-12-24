@@ -140,6 +140,9 @@ describe('qr — missing engine', () => {
     const mod = await import('../src/qr/generate.js');
     // Empty payload is the caller's bug even with no engine installed.
     expect(await codeOf(() => mod.qrMatrix(''))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrMatrix(null as never))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrMatrix('hello', { version: 99 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => mod.qrSvg('hello', { version: 99 }))).toBe('INVALID_INPUT');
     expect(await codeOf(() => mod.qrMatrix('x'.repeat(3000)))).toBe('LIMIT_EXCEEDED');
   });
 });

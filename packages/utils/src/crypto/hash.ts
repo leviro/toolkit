@@ -33,11 +33,17 @@ export interface HashOptions {
 }
 
 function enforceLimit(input: string | Uint8Array, maxBytes: number | undefined): Uint8Array {
-  const max = maxBytes ?? DEFAULT_MAX_HASH_BYTES;
-  if (maxBytes !== undefined && (!Number.isInteger(maxBytes) || maxBytes < 0)) {
+  if (typeof input !== 'string' && !(input instanceof Uint8Array)) {
     throw new ToolkitError(
       'INVALID_INPUT',
-      `maxBytes must be a non-negative integer, got ${String(maxBytes)}.`,
+      `hash: input must be a string or Uint8Array, got ${input === null ? 'null' : typeof input}.`,
+    );
+  }
+  const max = maxBytes ?? DEFAULT_MAX_HASH_BYTES;
+  if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `maxBytes must be a non-negative safe integer, got ${String(maxBytes)}.`,
     );
   }
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;

@@ -25,7 +25,6 @@ export const QR_ECC_LEVELS: readonly QrEcc[] = ['L', 'M', 'Q', 'H'];
 
 /**
  * The next weaker correction level, or null at 'L'.
- * `packages/shared/src/qr-studio.ts`.
  */
 export function weakerEcc(ecc: QrEcc): QrEcc | null {
   const index = QR_ECC_LEVELS.indexOf(ecc);
@@ -79,6 +78,12 @@ async function loadQrcode(): Promise<QrcodeModule> {
 }
 
 function assertPayload(text: string): Uint8Array {
+  if (typeof text !== 'string') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `qr: payload must be a non-empty string, got ${text === null ? 'null' : typeof text}.`,
+    );
+  }
   const bytes = new TextEncoder().encode(text);
   if (bytes.byteLength === 0) {
     throw new ToolkitError('INVALID_INPUT', 'qr: payload must be a non-empty string.');
@@ -91,6 +96,15 @@ function assertPayload(text: string): Uint8Array {
     );
   }
   return bytes;
+}
+
+function assertVersion(version: number | undefined, fnName: string): void {
+  if (version !== undefined && (!Number.isInteger(version) || version < 1 || version > 40)) {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `${fnName}: version must be an integer in [1, 40], got ${String(version)}.`,
+    );
+  }
 }
 
 function assertEcc(ecc: QrEcc | undefined): QrEcc {
@@ -148,16 +162,8 @@ export async function qrMatrix(
 ): Promise<QrOutcome<boolean[][]>> {
   assertPayload(text);
   const ecc = assertEcc(options.ecc);
+  assertVersion(options.version, 'qrMatrix');
   const qr = await loadQrcode();
-  if (
-    options.version !== undefined &&
-    (!Number.isInteger(options.version) || options.version < 1 || options.version > 40)
-  ) {
-    throw new ToolkitError(
-      'INVALID_INPUT',
-      `qrMatrix: version must be an integer in [1, 40], got ${String(options.version)}.`,
-    );
-  }
   return withEccFallback(ecc, async (level) => {
     const symbol = qr.create(text, {
       errorCorrectionLevel: level,
@@ -196,6 +202,7 @@ export interface QrSvgOptions {
 export async function qrSvg(text: string, options: QrSvgOptions = {}): Promise<QrOutcome<string>> {
   assertPayload(text);
   const ecc = assertEcc(options.ecc);
+  assertVersion(options.version, 'qrSvg');
   const dark = options.dark ?? '#000000';
   const light = options.light ?? '#ffffff';
   if (!HEX.test(dark) || !HEX.test(light)) {
