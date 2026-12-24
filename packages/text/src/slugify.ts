@@ -122,6 +122,54 @@ function isSafeNfkdSplit(text: string, idx: number): boolean {
   return !COMBINING_MARK.test(text.slice(idx, idx + 2));
 }
 
+/** KMP prefix table for matching prefixes of `separator` against its periodic extension. */
+function buildPrefixTable(pattern: string): Int32Array {
+  const m = pattern.length;
+  const prefix = new Int32Array(m);
+  let j = 0;
+  for (let i = 1; i < m; i++) {
+    const ch = pattern.charAt(i);
+    while (j > 0 && pattern.charAt(j) !== ch) j = prefix[j - 1] ?? 0;
+    if (pattern.charAt(j) === ch) j++;
+    prefix[i] = j;
+  }
+  return prefix;
+}
+
+/**
+ * KMP state after each length-`m` rotation of `pattern` (index `q` is the
+ * state after consuming the rotation that ends just before phase `q`). Used
+ * to fall back in O(1) amortized steps when a body unit breaks the periodic
+ * trailing-suffix match, even when the deferred suffix spans many copies.
+ */
+function buildRotationStates(pattern: string, prefix: Int32Array): Int32Array {
+  const m = pattern.length;
+  const states = new Int32Array(m);
+  let k = 0;
+  for (let idx = 0; idx < 2 * m - 1; idx++) {
+    const ch = pattern.charAt(idx % m);
+    while (k > 0 && (k === m || pattern.charAt(k) !== ch)) {
+      k = prefix[k - 1] ?? 0;
+    }
+    if (pattern.charAt(k) === ch) k++;
+    const end = idx + 1;
+    if (end >= m) {
+      const q = end - m;
+      if (q < m) states[q] = k;
+    }
+  }
+  return states;
+}
+
+function isPatternPeriod(pattern: string, period: number): boolean {
+  if (period === 0) return true;
+  const m = pattern.length;
+  for (let i = 0; i < m; i++) {
+    if (pattern.charAt(i) !== pattern.charAt((i + period) % m)) return false;
+  }
+  return true;
+}
+
 export function slugify(text: string, options?: SlugifyOptions): string {
   requireString(text, 'text');
   requireOptionsObject(options, 'slugify');
@@ -140,93 +188,145 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   enforceTextChars(separator, limits, 'slugify separator');
 
   const sepHasAllowed = [...separator].some((c) => isAllowed(c, keepArabic));
+  const sepLen = separator.length;
+  const prefixTable = sepHasAllowed ? buildPrefixTable(separator) : new Int32Array(0);
+  const rotationState = sepHasAllowed
+    ? buildRotationStates(separator, prefixTable)
+    : new Int32Array(0);
   const chunks: string[] = [];
   let outChars = 0;
   let inRun = false;
   let pendingSep = false;
 
   // State for `sepHasAllowed`: leading separator runs are trimmed
-  // incrementally before any output is charged, and trailing separator runs are
-  // deferred (compressed as a count + proper-prefix tail) until non-separator
-  // content commits, so valid outputs never false-fail while unbounded
-  // amplification still stops before allocating.
-  let hasCommitted = false;
+  // incrementally before any output is charged. Once the leading trim has
+  // diverged, the body keeps the longest suffix of the raw output that is a
+  // prefix of `separator` repeated (compressed as a copy count + proper
+  // prefix) so final trailing trimming can remove exact `separator` repeats,
+  // including periodic overlaps, without ever committing a suffix that may
+  // still be trimmed. Unbounded amplification still aborts before allocation.
+  let startedBody = false;
   let leadingBuf = '';
-  let tailBuf = '';
-  let trailingSepCount = 0;
+  let heldCopies = 0;
+  let heldTail = '';
 
   const commitStr = (str: string): void => {
     if (str.length === 0) return;
-    outChars += str.length;
-    enforceOutputChars(outChars, limits, 'slugify output');
+    const next = outChars + str.length;
+    enforceOutputChars(next, limits, 'slugify output');
+    outChars = next;
     chunks.push(str);
-    hasCommitted = true;
   };
 
-  const pushTailChar = (ch: string): void => {
-    tailBuf += ch;
-    if (separator.startsWith(tailBuf)) {
-      if (tailBuf.length === separator.length) {
-        trailingSepCount++;
-        tailBuf = '';
+  const commitCopies = (count: number): void => {
+    if (count <= 0) return;
+    const maxOutputChars = limits.maxOutputChars;
+    const maxCopies = Math.floor((maxOutputChars - outChars) / sepLen);
+    if (count > maxCopies) {
+      const exceedCopies = maxCopies + 1;
+      const raw = outChars + exceedCopies * sepLen;
+      const reported = Number.isSafeInteger(raw) ? raw : Number.MAX_SAFE_INTEGER;
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `slugify output exceeds the output limit of ${maxOutputChars} characters.`,
+        { details: { outputChars: reported, maxOutputChars } },
+      );
+    }
+    const next = outChars + count * sepLen;
+    outChars = next;
+    chunks.push(separator.repeat(count));
+  };
+
+  const commitHeldPrefix = (prefixLength: number): void => {
+    if (prefixLength <= 0) return;
+    const fullCopies = Math.floor(prefixLength / sepLen);
+    const remainder = prefixLength % sepLen;
+    commitCopies(fullCopies);
+    if (remainder > 0) commitStr(separator.slice(0, remainder));
+  };
+
+  const pushBodyUnit = (ch: string): void => {
+    const tailLen = heldTail.length;
+    if (ch === separator.charAt(tailLen)) {
+      if (tailLen === sepLen - 1) {
+        heldCopies++;
+        heldTail = '';
+      } else {
+        heldTail += ch;
       }
       return;
     }
-    if (trailingSepCount > 0) {
-      for (let k = 1; k < trailingSepCount; k++) {
-        commitStr(separator);
+
+    const heldLength = heldCopies * sepLen + tailLen;
+    let matched = 0;
+    if (heldCopies === 0) {
+      let state = tailLen;
+      while (state > 0 && separator.charAt(state) !== ch) {
+        state = prefixTable[state - 1] ?? 0;
       }
-      trailingSepCount = 0;
-      tailBuf = separator + tailBuf;
+      if (separator.charAt(state) === ch) state++;
+      matched = state;
+    } else {
+      let state = rotationState[tailLen] ?? 0;
+      if (state === sepLen) state = prefixTable[sepLen - 1] ?? 0;
+      while (state > 0 && separator.charAt(state) !== ch) {
+        state = prefixTable[state - 1] ?? 0;
+      }
+      if (separator.charAt(state) === ch) state++;
+      matched = state;
     }
-    let overlap = Math.min(tailBuf.length, separator.length - 1);
-    while (overlap > 0 && !separator.startsWith(tailBuf.slice(tailBuf.length - overlap))) {
-      overlap--;
+
+    if (matched === 0) {
+      commitHeldPrefix(heldLength);
+      heldCopies = 0;
+      heldTail = '';
+      commitStr(ch);
+      return;
     }
-    const commitLen = tailBuf.length - overlap;
-    if (commitLen > 0) {
-      commitStr(tailBuf.slice(0, commitLen));
-      tailBuf = tailBuf.slice(commitLen);
+    const retained = matched - 1;
+    commitHeldPrefix(heldLength - retained);
+    if (matched === sepLen) {
+      heldCopies = 1;
+      heldTail = '';
+    } else {
+      heldCopies = 0;
+      heldTail = separator.slice(0, matched);
+    }
+  };
+
+  const pushLeadingPiece = (piece: string): void => {
+    leadingBuf += piece;
+    while (leadingBuf.startsWith(separator)) {
+      leadingBuf = leadingBuf.slice(sepLen);
+    }
+    if (leadingBuf.length > 0 && !separator.startsWith(leadingBuf)) {
+      const committedLeading = leadingBuf;
+      leadingBuf = '';
+      startedBody = true;
+      for (let j = 0; j < committedLeading.length; j++) {
+        pushBodyUnit(committedLeading.charAt(j));
+      }
     }
   };
 
   const pushAllowedPiece = (piece: string): void => {
-    if (!hasCommitted) {
-      leadingBuf += piece;
-      while (leadingBuf.startsWith(separator)) {
-        leadingBuf = leadingBuf.slice(separator.length);
-      }
-      if (leadingBuf.length > 0 && !separator.startsWith(leadingBuf)) {
-        const committedLeading = leadingBuf;
-        leadingBuf = '';
-        hasCommitted = true;
-        for (const ch of committedLeading) {
-          pushTailChar(ch);
-        }
-      }
+    if (!startedBody) {
+      pushLeadingPiece(piece);
       return;
     }
-    for (const ch of piece) {
-      pushTailChar(ch);
+    for (let j = 0; j < piece.length; j++) {
+      pushBodyUnit(piece.charAt(j));
     }
   };
 
   const emitAllowedSeparator = (): void => {
-    if (!hasCommitted) {
-      if (leadingBuf.length > 0) {
-        pushAllowedPiece(separator);
-      }
+    if (!startedBody) {
+      if (leadingBuf.length > 0) pushLeadingPiece(separator);
       return;
     }
-    if (tailBuf.length > 0) {
-      for (let k = 0; k < trailingSepCount; k++) {
-        commitStr(separator);
-      }
-      trailingSepCount = 0;
-      commitStr(tailBuf);
-      tailBuf = '';
+    for (let j = 0; j < sepLen; j++) {
+      pushBodyUnit(separator.charAt(j));
     }
-    trailingSepCount++;
   };
 
   for (let i = 0; i < text.length; ) {
@@ -271,15 +371,19 @@ export function slugify(text: string, options?: SlugifyOptions): string {
   }
 
   if (sepHasAllowed) {
-    if (!hasCommitted) {
-      if (leadingBuf.length > 0) {
-        commitStr(leadingBuf);
+    if (!startedBody) {
+      if (leadingBuf.length > 0) commitStr(leadingBuf);
+    } else {
+      const heldLength = heldCopies * sepLen + heldTail.length;
+      if (heldLength > 0) {
+        const remainder = heldTail.length;
+        if (remainder === 0 || isPatternPeriod(separator, remainder)) {
+          const removable = Math.floor(heldLength / sepLen);
+          commitHeldPrefix(heldLength - removable * sepLen);
+        } else {
+          commitHeldPrefix(heldLength);
+        }
       }
-    } else if (tailBuf.length > 0) {
-      for (let k = 0; k < trailingSepCount; k++) {
-        commitStr(separator);
-      }
-      commitStr(tailBuf);
     }
   }
   return chunks.join('');

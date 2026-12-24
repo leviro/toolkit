@@ -58,9 +58,11 @@ Optional peers load lazily: importing the root entry never pulls `qrcode` or
   end-of-month calendar Y/M/D arithmetic (e.g. Jan 31 → Feb 28 is 1 month 0
   days; Jan 31 → Mar 1 is 1 month 1 day; Feb 29 → Feb 28 in a common year is 1
   year 0 days). Date-only `YYYY-MM-DD` strings are validated as Gregorian
-  dates and parsed in the local calendar (not shifted by UTC midnight);
-  `calculateAge` day totals (`totalDays`, `daysUntilNextBirthday`) count whole
-  calendar days so DST 23h/25h transitions never cause off-by-one shifts.
+  dates and parsed as pure calendar tuples (and UTC midnight for elapsed
+  durations), never through local wall-clock midnight, so host timezone, DST,
+  and skipped-calendar-day transitions cannot shift them; `calculateAge` day
+  totals (`totalDays`, `daysUntilNextBirthday`) count whole calendar days so
+  DST 23h/25h transitions never cause off-by-one shifts.
 - **Timezone conversion** (`wallToInstant`, `zoneOffsetMs`, `offsetLabel`,
   `getZoneInfo`) validates Gregorian calendar dates strictly, ignores
   sub-second milliseconds when computing zone offsets, formats `GMT±H[:MM[:SS]]`

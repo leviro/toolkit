@@ -146,6 +146,31 @@ describe('slugify — errors and limits', () => {
       'LIMIT_EXCEEDED',
     );
 
+    // Periodic separators (and separator copies overlapping partial prefixes)
+    // trim trailing separator repeats correctly and stay exact at the limit.
+    expect(slugify('baaa', { separator: 'aa' })).toBe('ba');
+    expect(slugify('baaa', { separator: 'aa', limits: { maxOutputChars: 2 } })).toBe('ba');
+    expect(codeOf(() => slugify('baaa', { separator: 'aa', limits: { maxOutputChars: 1 } }))).toBe(
+      'LIMIT_EXCEEDED',
+    );
+    expect(slugify('ba!a', { separator: 'aa' })).toBe('b');
+    expect(slugify('ba!a', { separator: 'aa', limits: { maxOutputChars: 1 } })).toBe('b');
+    expect(slugify('x!ab', { separator: 'abab' })).toBe('xab');
+    expect(slugify('x!ab', { separator: 'abab', limits: { maxOutputChars: 3 } })).toBe('xab');
+    expect(
+      codeOf(() => slugify('x!ab', { separator: 'abab', limits: { maxOutputChars: 2 } })),
+    ).toBe('LIMIT_EXCEEDED');
+    expect(slugify('x!abab', { separator: 'abab' })).toBe('x');
+    expect(slugify('xababab', { separator: 'abab' })).toBe('xab');
+    expect(slugify(`b${'a'.repeat(999)}`, { separator: 'aa', limits: { maxOutputChars: 2 } })).toBe(
+      'ba',
+    );
+    expect(
+      codeOf(() =>
+        slugify(`b${'a'.repeat(999)}`, { separator: 'aa', limits: { maxOutputChars: 1 } }),
+      ),
+    ).toBe('LIMIT_EXCEEDED');
+
     // High-expansion NFKD runs (ligatures like U+FDFA / U+FB03) chunk cleanly and abort near limit.
     let caughtNfkd: { code?: string; details?: Record<string, unknown> } | undefined;
     try {
