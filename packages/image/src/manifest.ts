@@ -92,7 +92,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxPixels: 40_000_000 },
+    defaultLimits: { maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
   },
   {
     id: 'image.browser.compress',
@@ -100,7 +100,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxPixels: 40_000_000 },
+    defaultLimits: { maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
   },
   {
     id: 'image.browser.convert',
@@ -108,7 +108,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxPixels: 40_000_000 },
+    defaultLimits: { maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
   },
   {
     id: 'image.browser.strip-metadata',
@@ -116,7 +116,7 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['browser'],
     pure: false,
-    defaultLimits: { maxPixels: 40_000_000 },
+    defaultLimits: { maxPixels: 40_000_000, maxOutputBytes: 25_000_000 },
   },
   {
     id: 'image.node-sharp.open',
@@ -124,7 +124,12 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['node'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, limitInputPixels: 40_000_000 },
+    defaultLimits: {
+      maxBytes: 25_000_000,
+      maxOutputBytes: 25_000_000,
+      limitInputPixels: 40_000_000,
+      limitOutputPixels: 40_000_000,
+    },
   },
   {
     id: 'image.node-sharp.transform',
@@ -132,6 +137,11 @@ export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
     version: VERSION,
     runtimes: ['node'],
     pure: false,
-    defaultLimits: { maxBytes: 25_000_000, limitInputPixels: 40_000_000 },
+    defaultLimits: {
+      maxBytes: 25_000_000,
+      maxOutputBytes: 25_000_000,
+      limitInputPixels: 40_000_000,
+      limitOutputPixels: 40_000_000,
+    },
   },
 ] as const;

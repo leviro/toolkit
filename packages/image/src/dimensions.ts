@@ -251,6 +251,41 @@ export function readExifOrientation(bytes: Uint8Array, mime: string): number | u
       const val = tag && Array.isArray(tag.value) ? tag.value[0] : undefined;
       return typeof val === 'number' ? val : undefined;
     }
+    if (mime === 'image/png') {
+      if (
+        bytes.length < 33 ||
+        bytes[0] !== 0x89 ||
+        bytes[1] !== 0x50 ||
+        bytes[2] !== 0x4e ||
+        bytes[3] !== 0x47 ||
+        bytes[4] !== 0x0d ||
+        bytes[5] !== 0x0a ||
+        bytes[6] !== 0x1a ||
+        bytes[7] !== 0x0a
+      ) {
+        return undefined;
+      }
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let offset = 8;
+      while (offset + 12 <= bytes.length) {
+        const chunkLength = dv.getUint32(offset, false);
+        if (chunkLength > 0x7fffffff || chunkLength > bytes.length - offset - 12) break;
+        const chunkType = asciiAt(bytes, offset + 4, 4);
+        const dataStart = offset + 8;
+        if (chunkType === 'eXIf') {
+          let tiff = bytes.subarray(dataStart, dataStart + chunkLength);
+          if (tiff.length >= 6 && asciiAt(tiff, 0, 6) === 'Exif\0\0') {
+            tiff = tiff.subarray(6);
+          }
+          const exif = parseTiffBytes(tiff);
+          const tag = exif.ifd0.find((entry) => entry.tag === 0x0112);
+          const val = tag && Array.isArray(tag.value) ? tag.value[0] : undefined;
+          return typeof val === 'number' ? val : undefined;
+        }
+        if (chunkType === 'IEND') break;
+        offset += 12 + chunkLength;
+      }
+    }
     if (mime === 'image/webp' && bytes.length >= 30 && asciiAt(bytes, 12, 4) === 'VP8X') {
       const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       let offset = 12;

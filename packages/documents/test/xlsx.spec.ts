@@ -779,4 +779,69 @@ describe('parseXlsx & buildXlsx — hardening regression suite', () => {
     });
     expect(() => buildXlsx(['a'], [['1']], { signal: ctrl.signal })).toThrow(ToolkitError);
   });
+
+  it('streams wide rows incrementally without string-length RangeError and enforces data-row column and XFD ceilings', async () => {
+    // Wide row with large escaped cells fails quickly with typed LIMIT_EXCEEDED, never raw RangeError
+    for (const count of [200, 1200]) {
+      let caught: unknown;
+      try {
+        buildXlsx(['a'], [Array(count).fill('&'.repeat(100_000))], {
+          limits: { maxUncompressedBytes: 1000, maxColumns: 2000 },
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(ToolkitError);
+      expect((caught as ToolkitError).code).toBe('LIMIT_EXCEEDED');
+    }
+
+    // Data row exceeding limits.maxColumns is rejected
+    let rowLimitErr: unknown;
+    try {
+      buildXlsx(['a'], [Array(50).fill('x')], { limits: { maxColumns: 5 } });
+    } catch (err) {
+      rowLimitErr = err;
+    }
+    expect(rowLimitErr).toBeInstanceOf(ToolkitError);
+    expect((rowLimitErr as ToolkitError).code).toBe('LIMIT_EXCEEDED');
+
+    // Header or data row exceeding Excel's 16,384-column (XFD) ceiling is rejected
+    expect(() =>
+      buildXlsx(Array(16_385).fill('a'), [], { limits: { maxColumns: 20_000 } }),
+    ).toThrow(ToolkitError);
+    expect(() =>
+      buildXlsx(['a'], [Array(16_385).fill('x')], { limits: { maxColumns: 20_000 } }),
+    ).toThrow(ToolkitError);
+
+    // Exact 16,384-column boundary is valid and round-trips through parseXlsx
+    const maxCols = Array.from({ length: 16_384 }, (_, i) => `c${i}`);
+    const maxRow = Array.from({ length: 16_384 }, (_, i) => (i === 16_383 ? 'xfd' : 'v'));
+    const maxBytes = buildXlsx(maxCols, [maxRow], { limits: { maxColumns: 16_384 } });
+    const parsedMax = await parseXlsx(maxBytes, { limits: { maxColumns: 16_384 } });
+    expect(parsedMax.columns).toHaveLength(16_384);
+    expect(parsedMax.columns[16_383]).toBe('c16383');
+    expect(parsedMax.rows[0]?.c16383).toBe('xfd');
+  });
+
+  it('reports configured maxCellChars on multi-run rich text overflow and rejects omitted r past XFD', async () => {
+    const richOverflow = makeXlsx(
+      baseParts(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><r><t>12345678</t></r><r><t>901</t></r></is></c></row></sheetData></worksheet>',
+      ),
+    );
+    await expect(parseXlsx(richOverflow, { limits: { maxCellChars: 10 } })).rejects.toMatchObject({
+      code: 'LIMIT_EXCEEDED',
+      message: 'Cell text exceeds the limit of 10 characters.',
+      details: { maxCellChars: 10 },
+    });
+
+    const omittedPastXfd = makeXlsx(
+      baseParts(
+        '<worksheet><sheetData><row r="1"><c r="XFD1" t="inlineStr"><is><t>a</t></is></c><c t="inlineStr"><is><t>b</t></is></c></row></sheetData></worksheet>',
+      ),
+    );
+    await expect(parseXlsx(omittedPastXfd)).rejects.toMatchObject({
+      code: 'MALFORMED_INPUT',
+    });
+  });
 });

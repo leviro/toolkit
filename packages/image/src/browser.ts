@@ -395,7 +395,7 @@ async function renderImage(
     let sourceSize: Size = { width: bitmap.width, height: bitmap.height };
 
     if (spec.transform) {
-      const transformed = planTransform(sourceSize, spec.transform);
+      const transformed = planTransform(sourceSize, spec.transform, { maxPixels });
       assertPixelBudget(transformed.width, transformed.height, maxPixels);
       throwIfAborted(options.signal);
 
@@ -419,7 +419,7 @@ async function renderImage(
           'resize target',
           maxPixels,
         );
-        crop = fitCropToRatio(sourceSize, output.width / output.height);
+        crop = fitCropToRatio(sourceSize, output.width / output.height, { maxPixels });
       } else {
         output = computeResize(sourceSize, spec.target, { maxPixels });
       }
@@ -497,6 +497,9 @@ async function renderImage(
     if (typeof blob.size !== 'number' || !Number.isFinite(blob.size) || blob.size < 0) {
       throw new ToolkitError('PROCESSING_FAILED', 'Canvas encoding returned an invalid blob size.');
     }
+    if (blob.size === 0) {
+      throw new ToolkitError('PROCESSING_FAILED', 'Canvas encoding produced an empty image blob.');
+    }
     if (blob.size > maxOutputBytes) {
       throw new ToolkitError(
         'LIMIT_EXCEEDED',
@@ -518,6 +521,9 @@ async function renderImage(
     throwIfAborted(options.signal);
 
     const out = new Uint8Array(buffer);
+    if (out.byteLength === 0) {
+      throw new ToolkitError('PROCESSING_FAILED', 'Canvas encoding produced an empty image.');
+    }
     if (out.byteLength > maxOutputBytes) {
       throw new ToolkitError(
         'LIMIT_EXCEEDED',
@@ -526,11 +532,13 @@ async function renderImage(
       );
     }
     const outSniff = sniffFormat(out);
-    if (outSniff !== null && outSniff.mime !== format) {
+    if (outSniff === null || outSniff.mime !== format) {
       throw new ToolkitError(
         'PROCESSING_FAILED',
-        `Encoded bytes sniff as "${outSniff.mime}" instead of "${format}".`,
-        { details: { expectedMime: format, sniffedMime: outSniff.mime } },
+        outSniff === null
+          ? `Encoded bytes could not be identified as "${format}".`
+          : `Encoded bytes sniff as "${outSniff.mime}" instead of "${format}".`,
+        { details: { expectedMime: format, sniffedMime: outSniff?.mime ?? null } },
       );
     }
 

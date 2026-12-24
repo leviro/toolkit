@@ -274,9 +274,11 @@ export async function openImage(
   const detection = sniffFormat(bytes);
   // Pre-decode check for the 4 common web formats catches pixel bombs and
   // truncated headers before loading/calling sharp; other codecs still pass through.
-  inspectImageDimensionsIfKnown(bytes, detection?.mime, limitInputPixels);
+  const headerDimensions = inspectImageDimensionsIfKnown(bytes, detection?.mime, limitInputPixels);
   const exifOrientation =
-    detection?.mime === 'image/jpeg' || detection?.mime === 'image/webp'
+    detection?.mime === 'image/jpeg' ||
+    detection?.mime === 'image/webp' ||
+    detection?.mime === 'image/png'
       ? readExifOrientation(bytes, detection.mime)
       : undefined;
 
@@ -371,6 +373,86 @@ export async function openImage(
           assertPixelBudget(1, spec.height, limitOutputPixels);
         }
 
+        const autoOrient =
+          spec.rotate === undefined &&
+          exifOrientation !== undefined &&
+          exifOrientation >= 2 &&
+          exifOrientation <= 8;
+
+        let cachedMeta: Record<string, unknown> | undefined;
+        let outWidth: number;
+        let outHeight: number;
+        if (spec.width !== undefined && spec.height !== undefined) {
+          outWidth = spec.width;
+          outHeight = spec.height;
+        } else {
+          let srcWidth: number;
+          let srcHeight: number;
+          if (headerDimensions !== null) {
+            srcWidth = headerDimensions.width;
+            srcHeight = headerDimensions.height;
+          } else {
+            cachedMeta = await withImageTimeout(
+              Promise.resolve(raw.metadata()),
+              'Reading the image',
+              timeoutMs,
+              effectiveSignal,
+            );
+            throwIfAborted(effectiveSignal);
+            const mw = cachedMeta?.width;
+            const mh = cachedMeta?.height;
+            if (
+              typeof mw !== 'number' ||
+              typeof mh !== 'number' ||
+              !Number.isSafeInteger(mw) ||
+              !Number.isSafeInteger(mh) ||
+              mw <= 0 ||
+              mh <= 0
+            ) {
+              throw new ToolkitError('MALFORMED_INPUT', 'Could not read the image dimensions.');
+            }
+            srcWidth = mw;
+            srcHeight = mh;
+          }
+          if (autoOrient && exifOrientation >= 5 && exifOrientation <= 8) {
+            [srcWidth, srcHeight] = [srcHeight, srcWidth];
+          }
+          if (spec.width !== undefined) {
+            outWidth = spec.width;
+            outHeight = Math.max(1, Math.round(srcHeight * (spec.width / srcWidth)));
+          } else if (spec.height !== undefined) {
+            outWidth = Math.max(1, Math.round(srcWidth * (spec.height / srcHeight)));
+            outHeight = spec.height;
+          } else {
+            outWidth = srcWidth;
+            outHeight = srcHeight;
+          }
+        }
+
+        if (spec.rotate !== undefined) {
+          const angle = ((spec.rotate % 360) + 360) % 360;
+          if (angle === 90 || angle === 270) {
+            [outWidth, outHeight] = [outHeight, outWidth];
+          } else if (angle !== 0 && angle !== 180) {
+            const rad = (angle * Math.PI) / 180;
+            const cos = Math.abs(Math.cos(rad));
+            const sin = Math.abs(Math.sin(rad));
+            const rotWidth = Math.max(1, Math.ceil(outWidth * cos + outHeight * sin));
+            const rotHeight = Math.max(1, Math.ceil(outWidth * sin + outHeight * cos));
+            outWidth = rotWidth;
+            outHeight = rotHeight;
+          }
+        }
+
+        if (!Number.isSafeInteger(outWidth) || !Number.isSafeInteger(outHeight)) {
+          throw new ToolkitError(
+            'PIXEL_LIMIT_EXCEEDED',
+            `Projected output dimensions exceed safe pixel bounds (limit ${String(limitOutputPixels)}).`,
+            { details: { width: outWidth, height: outHeight, maxPixels: limitOutputPixels } },
+          );
+        }
+        assertPixelBudget(outWidth, outHeight, limitOutputPixels);
+
         let current: unknown = raw;
         const step = (next: unknown): void => {
           current = next;
@@ -379,12 +461,7 @@ export async function openImage(
         // When no explicit rotation is requested on an EXIF-rotated image,
         // apply sharp's auto-orient (.rotate() with no args) before resize so
         // EXIF stripping does not leave pixels sideways.
-        if (
-          spec.rotate === undefined &&
-          exifOrientation !== undefined &&
-          exifOrientation >= 2 &&
-          exifOrientation <= 8
-        ) {
+        if (autoOrient) {
           step((current as RawHandle).rotate());
         }
 
@@ -426,12 +503,14 @@ export async function openImage(
             // Quality without an explicit output format: sharp's toFormat
             // needs a format name, so infer the source's. An unknown format
             // encodes as-is rather than failing a quality tweak.
-            const meta = await withImageTimeout(
-              Promise.resolve(raw.metadata()),
-              'Reading the image',
-              timeoutMs,
-              effectiveSignal,
-            );
+            const meta =
+              cachedMeta ??
+              (await withImageTimeout(
+                Promise.resolve(raw.metadata()),
+                'Reading the image',
+                timeoutMs,
+                effectiveSignal,
+              ));
             throwIfAborted(effectiveSignal);
             const fmt = (meta as { format?: unknown } | undefined)?.format;
             if (typeof fmt === 'string' && fmt.length > 0) {

@@ -3,6 +3,7 @@ import { allowsSwappedDimensions, inspectImageDimensions } from '../src/dimensio
 import {
   buildGif,
   buildJpeg,
+  buildPng,
   buildTiff,
   buildWebpVp8,
   buildWebpVp8L,
@@ -149,12 +150,36 @@ describe('inspectImageDimensions — pre-decode header inspection', () => {
     ).toBe('PIXEL_LIMIT_EXCEEDED');
   });
 
-  it('detects EXIF orientation 5..8 axis swaps for JPEG and WebP', () => {
+  it('detects EXIF orientation 5..8 axis swaps for JPEG, WebP, and PNG eXIf chunks', () => {
     const rot6 = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 6 }] });
     const rot1 = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 1 }] });
     expect(allowsSwappedDimensions(buildJpeg({ exif: rot6 }), 'image/jpeg')).toBe(true);
     expect(allowsSwappedDimensions(buildJpeg({ exif: rot1 }), 'image/jpeg')).toBe(false);
     expect(allowsSwappedDimensions(buildWebpVp8X(20, 10, rot6), 'image/webp')).toBe(true);
     expect(allowsSwappedDimensions(buildWebpVp8X(20, 10, rot1), 'image/webp')).toBe(false);
+    expect(
+      allowsSwappedDimensions(buildPng({ width: 20, height: 10, exif: rot6 }), 'image/png'),
+    ).toBe(true);
+    expect(
+      allowsSwappedDimensions(
+        buildPng({ width: 20, height: 10, exif: rot6, exifAfterIdat: true }),
+        'image/png',
+      ),
+    ).toBe(true);
+    expect(
+      allowsSwappedDimensions(buildPng({ width: 20, height: 10, exif: rot1 }), 'image/png'),
+    ).toBe(false);
+    expect(allowsSwappedDimensions(fakePng(20, 10), 'image/png')).toBe(false);
+  });
+
+  it('handles malformed or oversized PNG chunk bounds safely without throwing', () => {
+    const badExif = buildPng({ width: 20, height: 10, exif: Uint8Array.of(0x00, 0x01, 0x02) });
+    expect(allowsSwappedDimensions(badExif, 'image/png')).toBe(false);
+
+    // Declared chunk length far beyond buffer bounds
+    const oversizedChunk = buildPng({ width: 20, height: 10 });
+    const dv = new DataView(oversizedChunk.buffer);
+    dv.setUint32(33, 0x7fff_ffff, false); // overwrite chunk length after IHDR
+    expect(allowsSwappedDimensions(oversizedChunk, 'image/png')).toBe(false);
   });
 });

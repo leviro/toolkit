@@ -35,12 +35,22 @@ describe('IMAGE_TOOL_DESCRIPTORS', () => {
     for (const d of browser) {
       expect(d.runtimes).toEqual(['browser']);
       expect(d.pure).toBe(false);
+      expect(d.defaultLimits).toMatchObject({
+        maxPixels: 40_000_000,
+        maxOutputBytes: 25_000_000,
+      });
     }
     const nodeSharp = IMAGE_TOOL_DESCRIPTORS.filter((d) => d.id.startsWith('image.node-sharp.'));
     expect(nodeSharp.length).toBeGreaterThan(0);
     for (const d of nodeSharp) {
       expect(d.runtimes).toEqual(['node']);
       expect(d.pure).toBe(false);
+      expect(d.defaultLimits).toMatchObject({
+        maxBytes: 25_000_000,
+        maxOutputBytes: 25_000_000,
+        limitInputPixels: 40_000_000,
+        limitOutputPixels: 40_000_000,
+      });
     }
   });
 

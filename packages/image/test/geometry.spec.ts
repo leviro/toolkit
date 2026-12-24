@@ -71,6 +71,25 @@ describe('planTransform', () => {
     );
     expect(codeOf(() => planTransform({ width: -1, height: 10 }))).toBe('INVALID_INPUT');
   });
+
+  it('respects maxPixels override above 40 MP', () => {
+    expect(
+      planTransform({ width: 7000, height: 7000 }, { rotate: 90 }, { maxPixels: 50_000_000 }),
+    ).toEqual({ width: 7000, height: 7000 });
+    expect(fitCropToRatio({ width: 7000, height: 7000 }, 1, { maxPixels: 50_000_000 })).toEqual({
+      x: 0,
+      y: 0,
+      width: 7000,
+      height: 7000,
+    });
+    expect(
+      computeResize(
+        { width: 7000, height: 7000 },
+        { width: 100, height: 100, mode: 'fit' },
+        { maxPixels: 50_000_000 },
+      ),
+    ).toEqual({ width: 100, height: 100 });
+  });
 });
 
 describe('fitCropToRatio — centred fit', () => {

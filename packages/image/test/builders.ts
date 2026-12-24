@@ -378,6 +378,31 @@ export function fakePng(width = 1, height = 1): Uint8Array {
   return out;
 }
 
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  return out;
+}
+
+/** Build a PNG with IHDR, IDAT, optional eXIf (before or after IDAT), and IEND chunks. */
+export function buildPng(
+  options: { width?: number; height?: number; exif?: Uint8Array; exifAfterIdat?: boolean } = {},
+): Uint8Array {
+  const ihdrAndSig = fakePng(options.width ?? 10, options.height ?? 10);
+  const idat = pngChunk('IDAT', Uint8Array.of(0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01));
+  const iend = pngChunk('IEND', new Uint8Array(0));
+  const exifChunk = options.exif !== undefined ? pngChunk('eXIf', options.exif) : undefined;
+  const parts: Uint8Array[] = [ihdrAndSig];
+  if (exifChunk && !options.exifAfterIdat) parts.push(exifChunk);
+  parts.push(idat);
+  if (exifChunk && options.exifAfterIdat) parts.push(exifChunk);
+  parts.push(iend);
+  return concat(parts);
+}
+
 /** Build a minimal GIF89a header with Logical Screen Descriptor dimensions. */
 export function buildGif(
   width: number,

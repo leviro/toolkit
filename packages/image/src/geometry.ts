@@ -79,11 +79,13 @@ function validateCropDimension(value: unknown, name: string): number {
 export function validateSize(size: Size, name: string, maxPixels = DEFAULT_MAX_PIXELS): Size {
   const width = validateDimension(size?.width, `${name}.width`);
   const height = validateDimension(size?.height, `${name}.height`);
-  if (width * height > maxPixels) {
+  const resolvedMax = resolvePositiveInt(maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
+  if (width > resolvedMax || height > resolvedMax || width > Math.floor(resolvedMax / height)) {
+    const pixels = width * height;
     throw new ToolkitError(
       'PIXEL_LIMIT_EXCEEDED',
-      `${name} is ${String(width)}×${String(height)} (${String(width * height)} pixels), above the limit of ${String(maxPixels)}.`,
-      { details: { width, height, pixels: width * height, maxPixels } },
+      `${name} is ${String(width)}×${String(height)} (${String(pixels)} pixels), above the limit of ${String(resolvedMax)}.`,
+      { details: { width, height, pixels, maxPixels: resolvedMax } },
     );
   }
   return { width, height };
@@ -97,8 +99,9 @@ export function validateSize(size: Size, name: string, maxPixels = DEFAULT_MAX_P
  * returns (the `/browser` adapter bakes rotate → flipH → flipV on the canvas,
  * matching `applyTransform`).
  */
-export function planTransform(size: Size, plan?: TransformPlan): Size {
-  validateSize(size, 'size');
+export function planTransform(size: Size, plan?: TransformPlan, options?: GeometryOptions): Size {
+  const maxPixels = resolvePositiveInt(options?.maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
+  validateSize(size, 'size', maxPixels);
   const rotate = plan?.rotate ?? 0;
   if (![0, 90, 180, 270].includes(rotate)) {
     throw invalid(`rotate must be 0, 90, 180 or 270, got ${String(rotate)}.`, { rotate });
@@ -118,8 +121,9 @@ export function planTransform(size: Size, plan?: TransformPlan): Size {
  * Returned coordinates are fractional (drawImage takes floats); round the
  * OUTPUT size, not the crop.
  */
-export function fitCropToRatio(source: Size, ratio: number): Rect {
-  validateSize(source, 'source');
+export function fitCropToRatio(source: Size, ratio: number, options?: GeometryOptions): Rect {
+  const maxPixels = resolvePositiveInt(options?.maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
+  validateSize(source, 'source', maxPixels);
   if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) {
     throw invalid(`ratio must be a positive finite number, got ${String(ratio)}.`, { ratio });
   }
@@ -154,7 +158,8 @@ export interface CropOptions extends GeometryOptions {
  * error). Output defaults to `round(crop)`.
  */
 export function computeCrop(source: Size, crop: Rect, options?: CropOptions): CropResult {
-  validateSize(source, 'source');
+  const maxPixels = resolvePositiveInt(options?.maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
+  validateSize(source, 'source', maxPixels);
   for (const key of ['x', 'y'] as const) {
     const v = crop?.[key];
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
@@ -173,7 +178,6 @@ export function computeCrop(source: Size, crop: Rect, options?: CropOptions): Cr
       { crop, source },
     );
   }
-  const maxPixels = resolvePositiveInt(options?.maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
   const width =
     options?.width !== undefined ? validateDimension(options.width, 'width') : Math.round(w);
   const height =
@@ -202,12 +206,12 @@ export function computeCrop(source: Size, crop: Rect, options?: CropOptions): Cr
  * checked against the pixel ceiling.
  */
 export function computeResize(source: Size, target: ResizeTarget, options?: GeometryOptions): Size {
-  validateSize(source, 'source');
+  const maxPixels = resolvePositiveInt(options?.maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
+  validateSize(source, 'source', maxPixels);
   const mode = target?.mode ?? 'fit';
   if (!['fit', 'cover', 'exact'].includes(mode)) {
     throw invalid(`mode must be 'fit', 'cover' or 'exact', got ${String(String(mode))}.`, { mode });
   }
-  const maxPixels = resolvePositiveInt(options?.maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
 
   if (mode === 'exact') {
     const width = validateDimension(target?.width, 'target.width');

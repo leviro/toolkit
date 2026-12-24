@@ -277,6 +277,7 @@ function readElementText(
   start: number,
   closeLocal: string,
   maxChars: number,
+  existingLength = 0,
 ): { text: string; endPos: number } {
   let pos = start;
   let text = '';
@@ -285,7 +286,7 @@ function readElementText(
     if (lt < 0) break;
     if (lt > pos) {
       text += decodeXmlEntities(xml.slice(pos, lt));
-      if (text.length > maxChars) {
+      if (existingLength + text.length > maxChars) {
         throw new ToolkitError(
           'LIMIT_EXCEEDED',
           `Cell text exceeds the limit of ${maxChars} characters.`,
@@ -301,7 +302,7 @@ function readElementText(
         throw new ToolkitError('MALFORMED_INPUT', 'Malformed XLSX XML: unclosed CDATA.');
       }
       text += xml.slice(lt + 9, cdataEnd);
-      if (text.length > maxChars) {
+      if (existingLength + text.length > maxChars) {
         throw new ToolkitError(
           'LIMIT_EXCEEDED',
           `Cell text exceeds the limit of ${maxChars} characters.`,
@@ -378,8 +379,7 @@ function parseRichTextContainer(
       continue;
     }
     if (name.local === 't' && !inPhonetic && !tag.selfClosing) {
-      const remaining = maxChars - text.length;
-      const tRes = readElementText(xml, pos, 't', remaining);
+      const tRes = readElementText(xml, pos, 't', maxChars, text.length);
       text += tRes.text;
       pos = tRes.endPos;
     }
@@ -594,6 +594,7 @@ const BUILTIN_DATE_FMT_IDS = new Set([
 ]);
 
 const MAX_COLUMN_INDEX = 16_383; // Excel's XFD (16,384 columns, 0-based 0..16383)
+const MAX_COLUMN_COUNT = MAX_COLUMN_INDEX + 1;
 
 /** "AB12" → 27 (0-based column). Returns -1 for a malformed or out-of-range ref. */
 function columnFromRef(ref: string): number {
@@ -1168,6 +1169,12 @@ function parseWorksheetXml(
         nextColumn = column + 1;
       } else {
         column = nextColumn;
+        if (column > MAX_COLUMN_INDEX) {
+          throw new ToolkitError(
+            'MALFORMED_INPUT',
+            `Cell column index ${column + 1} exceeds Excel maximum of ${MAX_COLUMN_COUNT}.`,
+          );
+        }
         nextColumn += 1;
       }
 
@@ -1360,6 +1367,13 @@ export function buildXlsx(
       { details: { maxColumns: limits.maxColumns } },
     );
   }
+  if (columns.length > MAX_COLUMN_COUNT) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `Sheet header exceeds Excel's maximum column count of ${MAX_COLUMN_COUNT}.`,
+      { details: { maxColumns: MAX_COLUMN_COUNT } },
+    );
+  }
   for (const column of columns) {
     if (typeof column !== 'string') {
       throw new ToolkitError('INVALID_INPUT', 'columns must contain strings.');
@@ -1393,6 +1407,20 @@ export function buildXlsx(
   for (const row of rows) {
     if (!Array.isArray(row)) {
       throw new ToolkitError('INVALID_INPUT', 'Each row must be an array of cell values.');
+    }
+    if (row.length > limits.maxColumns) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Sheet row exceeds the column limit of ${limits.maxColumns}.`,
+        { details: { maxColumns: limits.maxColumns } },
+      );
+    }
+    if (row.length > MAX_COLUMN_COUNT) {
+      throw new ToolkitError(
+        'LIMIT_EXCEEDED',
+        `Sheet row exceeds Excel's maximum column count of ${MAX_COLUMN_COUNT}.`,
+        { details: { maxColumns: MAX_COLUMN_COUNT } },
+      );
     }
     cellCount += row.length;
     if (cellCount > limits.maxOutputCells) {
@@ -1443,7 +1471,26 @@ export function buildXlsx(
     xmlChunks.push(encoded);
   };
 
-  pushXmlChunk(
+  const CHUNK_FLUSH_CHARS = 65_536;
+  const flushThreshold = Math.min(CHUNK_FLUSH_CHARS, maxSheetXmlBytes);
+  let pendingXml = '';
+  const flushPendingXml = (): void => {
+    if (pendingXml.length === 0) return;
+    pushXmlChunk(pendingXml);
+    pendingXml = '';
+  };
+  const appendXml = (part: string): void => {
+    if (pendingXml.length + part.length > flushThreshold) {
+      flushPendingXml();
+      if (part.length > flushThreshold) {
+        pushXmlChunk(part);
+        return;
+      }
+    }
+    pendingXml += part;
+  };
+
+  appendXml(
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<sheetData>',
@@ -1454,8 +1501,9 @@ export function buildXlsx(
   for (let r = 0; r < allRows.length; r++) {
     throwIfAborted(options.signal);
     const row = allRows[r] as ReadonlyArray<string | number>;
-    let rowXml = `<row r="${r + 1}">`;
+    appendXml(`<row r="${r + 1}">`);
     for (let c = 0; c < row.length; c++) {
+      if ((c & 0xff) === 0) throwIfAborted(options.signal);
       produced += 1;
       if (produced > limits.maxOutputCells) {
         throw new ToolkitError(
@@ -1465,12 +1513,14 @@ export function buildXlsx(
         );
       }
       const value = row[c] as string | number;
-      rowXml += `<c r="${columnLetter(c)}${r + 1}"${cellXml(value, neutralise, limits.maxCellChars)}</c>`;
+      appendXml(
+        `<c r="${columnLetter(c)}${r + 1}"${cellXml(value, neutralise, limits.maxCellChars)}</c>`,
+      );
     }
-    rowXml += '</row>';
-    pushXmlChunk(rowXml);
+    appendXml('</row>');
   }
-  pushXmlChunk('</sheetData></worksheet>');
+  appendXml('</sheetData></worksheet>');
+  flushPendingXml();
 
   const sheetBytes = new Uint8Array(sheetXmlBytes);
   let writeOffset = 0;

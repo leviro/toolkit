@@ -9,7 +9,7 @@ import {
   resizeImage,
   stripImageMetadata,
 } from '../src/browser.js';
-import { buildJpeg, buildTiff, fakePdf, fakePng, T_SHORT } from './builders.js';
+import { buildJpeg, buildPng, buildTiff, fakePdf, fakePng, T_SHORT } from './builders.js';
 
 const codeOf = async (fn: () => Promise<unknown>): Promise<string> => {
   try {
@@ -118,8 +118,29 @@ function fakeDom(bitmap: { width: number; height: number }, opts: FakeDomOptions
             callback(null);
             return;
           }
-          const payload = opts.blobBytes ?? new Uint8Array([9, 8, 7, 6, 5]);
+          const defaultBytesForType = (mime: string): Uint8Array => {
+            if (mime === 'image/jpeg') return Uint8Array.of(0xff, 0xd8, 0xff, 0xe0);
+            if (mime === 'image/webp') {
+              return Uint8Array.of(
+                0x52,
+                0x49,
+                0x46,
+                0x46,
+                0x04,
+                0x00,
+                0x00,
+                0x00,
+                0x57,
+                0x45,
+                0x42,
+                0x50,
+              );
+            }
+            return Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+          };
           const declaredType = opts.blobType !== undefined ? opts.blobType : (type ?? '');
+          const payload =
+            opts.blobBytes ?? defaultBytesForType(declaredType || (type ?? 'image/png'));
           const realBlob = new Blob(
             [Uint8Array.from(payload)],
             declaredType ? { type: declaredType } : undefined,
@@ -259,8 +280,8 @@ describe('browser adapter — compressImage reports the honest ratio', () => {
     const { dom, canvases } = fakeDom({ width: 100, height: 50 });
     const result = await compressImage(input, { dom, maxWidth: 50 });
     expect(result.originalBytes).toBe(input.length);
-    expect(result.bytes.length).toBe(5);
-    expect(result.ratio).toBe(5 / input.length);
+    expect(result.bytes.length).toBe(8);
+    expect(result.ratio).toBe(8 / input.length);
     expect(result.ratio).toBeLessThan(1);
     expect(canvases[0]?.drawImageCalls[0]?.slice(1)).toEqual([0, 0, 100, 50, 0, 0, 50, 25]);
   });
@@ -303,7 +324,7 @@ describe('browser adapter — format and input gates', () => {
   });
 });
 
-describe('browser adapter — resource protection (H-02)', () => {
+describe('browser adapter — resource protection', () => {
   it('pre-decode pixel bomb is rejected BEFORE createImageBitmap is called', async () => {
     const domState = fakeDom({ width: 10_000, height: 10_000 });
     expect(
@@ -345,6 +366,27 @@ describe('browser adapter — resource protection (H-02)', () => {
     expect(domState.closeCalls).toBe(1);
   });
 
+  it('forwards maxPixels overrides > 40 MP for fit, cover, and rotate 90', async () => {
+    const bigPng = fakePng(7000, 7000);
+    for (const spec of [
+      { target: { width: 100, height: 100, mode: 'fit' as const }, options: {} },
+      { target: { width: 100, height: 100, mode: 'cover' as const }, options: {} },
+      {
+        target: { width: 100, height: 100, mode: 'fit' as const },
+        options: { rotate: 90 as const },
+      },
+    ]) {
+      const domState = fakeDom({ width: 7000, height: 7000 });
+      const out = await resizeImage(bigPng, spec.target, {
+        ...spec.options,
+        maxPixels: 50_000_000,
+        dom: domState.dom,
+      });
+      expect(out.byteLength).toBeGreaterThan(0);
+      expect(domState.closeCalls).toBe(1);
+    }
+  });
+
   it('post-decode dimension mismatch is MALFORMED_INPUT and closes bitmap (except EXIF 5..8)', async () => {
     const domState = fakeDom({ width: 20, height: 10 });
     expect(
@@ -361,6 +403,15 @@ describe('browser adapter — resource protection (H-02)', () => {
       { dom: exifDom.dom },
     );
     expect(exifDom.closeCalls).toBe(1);
+
+    // PNG with eXIf orientation 6 also legitimately swaps axes during createImageBitmap.
+    const pngExifDom = fakeDom({ width: 10, height: 20 });
+    await resizeImage(
+      buildPng({ width: 20, height: 10, exif: rot6 }),
+      { width: 5 },
+      { dom: pngExifDom.dom },
+    );
+    expect(pngExifDom.closeCalls).toBe(1);
   });
 
   it('the ceiling bounds the OUTPUT too, not just the input, and closes bitmap', async () => {
@@ -450,6 +501,42 @@ describe('browser adapter — resource protection (H-02)', () => {
       ),
     ).toBe('PROCESSING_FAILED');
     expect(lyingDom.closeCalls).toBe(1);
+
+    // 0-byte output with matching blob.type must fail with PROCESSING_FAILED.
+    const emptyBytesDom = fakeDom(
+      { width: 10, height: 10 },
+      { blobType: 'image/png', blobBytes: new Uint8Array(0) },
+    );
+    expect(
+      await codeOf(() =>
+        convertImage(fakePng(10, 10), { dom: emptyBytesDom.dom, format: 'image/png' }),
+      ),
+    ).toBe('PROCESSING_FAILED');
+    expect(emptyBytesDom.closeCalls).toBe(1);
+
+    // Lying non-zero blob.size with empty arrayBuffer() must fail with PROCESSING_FAILED.
+    const lyingSizeEmptyDom = fakeDom(
+      { width: 10, height: 10 },
+      { blobType: 'image/png', fakeBlobSize: 10, blobBytes: new Uint8Array(0) },
+    );
+    expect(
+      await codeOf(() =>
+        convertImage(fakePng(10, 10), { dom: lyingSizeEmptyDom.dom, format: 'image/png' }),
+      ),
+    ).toBe('PROCESSING_FAILED');
+    expect(lyingSizeEmptyDom.closeCalls).toBe(1);
+
+    // Corrupt / unrecognizable magic bytes with matching blob.type must fail with PROCESSING_FAILED.
+    const corruptDom = fakeDom(
+      { width: 10, height: 10 },
+      { blobType: 'image/png', blobBytes: Uint8Array.of(1, 2, 3, 4, 5) },
+    );
+    expect(
+      await codeOf(() =>
+        convertImage(fakePng(10, 10), { dom: corruptDom.dom, format: 'image/png' }),
+      ),
+    ).toBe('PROCESSING_FAILED');
+    expect(corruptDom.closeCalls).toBe(1);
   });
 
   it('closes bitmap on getContext failure, null blob, decode errors, and cancellation across async boundaries', async () => {
@@ -519,7 +606,7 @@ describe('browser adapter — runtime resolution', () => {
     const out = await stripImageMetadata(buildJpeg({ width: 100, height: 50, com: 'secret' }), {
       dom,
     });
-    expect(out.length).toBe(5);
+    expect(out.length).toBe(4);
     expect(canvases[0]?.blobArgs?.[0]).toBe('image/jpeg');
   });
 });

@@ -247,7 +247,7 @@ describe('node-sharp — bounded operations via an injected engine', () => {
   });
 });
 
-describe('node-sharp — H-02 resource limits, disposal, and cancellation', () => {
+describe('node-sharp — resource limits, disposal, and cancellation', () => {
   it('rejects pre-decode pixel bombs and malformed headers BEFORE loading sharp', async () => {
     const { openImage } = await import('../src/node-sharp.js');
     let loadCalls = 0;
@@ -264,6 +264,101 @@ describe('node-sharp — H-02 resource limits, disposal, and cancellation', () =
       'MALFORMED_INPUT',
     );
     expect(loadCalls).toBe(0);
+  });
+
+  it('enforces limitOutputPixels across single-axis resize, no-resize, EXIF auto-orient, and non-90° rotation before sharp calls', async () => {
+    const { transformImage } = await import('../src/node-sharp.js');
+
+    // Width-only upscale: 100×100 → 20,000×20,000 (400 MP > 40 MP)
+    const widthEng = fakeEngine({});
+    expect(
+      await codeOf(() =>
+        transformImage(
+          fakePng(100, 100),
+          { width: 20_000 },
+          { loadEngine: async () => widthEng.factory },
+        ),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+    expect(widthEng.calls).toEqual(['open', 'destroy']);
+
+    // Height-only upscale: 100×100 → 20,000×20,000 (400 MP > 40 MP)
+    const heightEng = fakeEngine({});
+    expect(
+      await codeOf(() =>
+        transformImage(
+          fakePng(100, 100),
+          { height: 20_000 },
+          { loadEngine: async () => heightEng.factory },
+        ),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+    expect(heightEng.calls).toEqual(['open', 'destroy']);
+
+    // No-resize transform with lower limitOutputPixels: 1000×1000 (1 MP > 100k)
+    const noResizeEng = fakeEngine({});
+    expect(
+      await codeOf(() =>
+        transformImage(
+          fakePng(1000, 1000),
+          { format: 'webp' },
+          {
+            limitInputPixels: 40_000_000,
+            limitOutputPixels: 100_000,
+            loadEngine: async () => noResizeEng.factory,
+          },
+        ),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+    expect(noResizeEng.calls).toEqual(['open', 'destroy']);
+
+    // Non-90° rotation bounding-box growth: 6000×6000 rotated 45° ≈ 72 MP > 40 MP
+    const rotEng = fakeEngine({});
+    expect(
+      await codeOf(() =>
+        transformImage(
+          fakePng(6000, 6000),
+          { rotate: 45 },
+          { loadEngine: async () => rotEng.factory },
+        ),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+    expect(rotEng.calls).toEqual(['open', 'destroy']);
+
+    // EXIF orientation 6 swaps axes (20×10 → 10×20), so width:1000 projects 1000×2000 (2 MP)
+    const rot6 = buildTiff({ ifd0: [{ tag: 0x0112, type: T_SHORT, value: 6 }] });
+    const exifJpeg = buildJpeg({ width: 20, height: 10, exif: rot6 });
+    const exifExceeds = fakeEngine({});
+    expect(
+      await codeOf(() =>
+        transformImage(
+          exifJpeg,
+          { width: 1000 },
+          { limitOutputPixels: 1_500_000, loadEngine: async () => exifExceeds.factory },
+        ),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+    expect(exifExceeds.calls).toEqual(['open', 'destroy']);
+
+    const exifFits = fakeEngine({});
+    await transformImage(
+      exifJpeg,
+      { width: 800 },
+      { limitOutputPixels: 1_500_000, loadEngine: async () => exifFits.factory },
+    );
+    expect(exifFits.calls).toEqual(['open', 'rotate()', 'resize(800)', 'toBuffer', 'destroy']);
+
+    // Non-web codec fallback to raw.metadata() when header dimensions are null
+    const avifStandIn = Uint8Array.from([
+      0, 0, 0, 12, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+    ]);
+    const nonWebEng = fakeEngine({ metadata: { format: 'avif', width: 6000, height: 6000 } });
+    expect(
+      await codeOf(() =>
+        transformImage(avifStandIn, { rotate: 45 }, { loadEngine: async () => nonWebEng.factory }),
+      ),
+    ).toBe('PIXEL_LIMIT_EXCEEDED');
+    expect(nonWebEng.calls).toEqual(['open', 'metadata', 'destroy']);
   });
 
   it('enforces limitOutputPixels and maxOutputBytes, and destroys handle on failure', async () => {
