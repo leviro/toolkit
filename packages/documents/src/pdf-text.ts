@@ -34,10 +34,10 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, type PDFFont, StandardFonts } from 'pdf-lib';
 import { type LimitsInput, resolveLimits } from './limits.js';
 
-/** Printable WinAnsi subset plus tab and newline (excludes DEL/C1 controls 0x7F-0x9F). */
-const WINANSI_SAFE = /^[\t\n\x20-\x7E\xA0-\xFF]*$/;
+/** Printable WinAnsi subset plus tab, CR, and LF (excludes DEL/C1 controls 0x7F-0x9F). */
+const WINANSI_SAFE = /^[\t\n\r\x20-\x7E\xA0-\xFF]*$/;
 
-/** Quick check for strong RTL characters (Hebrew, Arabic, Syriac, Thaana, NKo, RLM/ALM). */
+/** Quick check for characters requiring bidi run handling (RTL letters, marks, RTL-script digits). */
 const HAS_RTL_RE =
   /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u07BF\u07C0-\u07FF\u0870-\u08FF\u200F\uFB50-\uFDFF\uFE70-\uFEFF\u{1E900}-\u{1E95F}]/u;
 
@@ -50,6 +50,9 @@ const GRAPHEME_SEGMENTER =
 
 const COMBINING_OR_EXTEND_RE = /^(?:\p{Mark}|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])$/u;
 const MARK_RE = /^\p{Mark}$/u;
+const UNICODE_PUNCT_OR_SYMBOL_RE = /^(?:\p{P}|\p{S})$/u;
+const UNICODE_WS_RE = /^\p{White_Space}$/u;
+const FORMAT_BN_RE = /^\p{Cf}$/u;
 
 /** True when a string needs a real Unicode font (Arabic, Cyrillic, CJK, …). */
 export function needsUnicodeFont(text: string | undefined | null): boolean {
@@ -149,6 +152,42 @@ function isRtlOtherRange(cp: number): boolean {
   );
 }
 
+function isFontkitRtlCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x05d0 && cp <= 0x05ea) ||
+    (cp >= 0x05ef && cp <= 0x05f4) ||
+    (cp >= 0x0620 && cp <= 0x063f) ||
+    (cp >= 0x0641 && cp <= 0x064a) ||
+    (cp >= 0x066e && cp <= 0x06d3) ||
+    cp === 0x06d5 ||
+    (cp >= 0x06ee && cp <= 0x06ef) ||
+    (cp >= 0x06fa && cp <= 0x06ff) ||
+    (cp >= 0x0700 && cp <= 0x074f) ||
+    (cp >= 0x0750 && cp <= 0x07bf) ||
+    (cp >= 0x07c0 && cp <= 0x07ff) ||
+    (cp >= 0x0870 && cp <= 0x08d2) ||
+    (cp >= 0xfb50 && cp <= 0xfdff) ||
+    (cp >= 0xfe70 && cp <= 0xfeff) ||
+    (cp >= 0x1e900 && cp <= 0x1e95f)
+  );
+}
+
+function hasFontkitRtlChar(text: string): boolean {
+  for (const ch of text) {
+    if (isFontkitRtlCodePoint(ch.codePointAt(0) as number)) return true;
+  }
+  return false;
+}
+
+function isRtlScriptNumericCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x0660 && cp <= 0x0669) ||
+    (cp >= 0x06f0 && cp <= 0x06f9) ||
+    cp === 0x066b ||
+    cp === 0x066c
+  );
+}
+
 function classifyCodePoint(cp: number, ch: string): BidiClass {
   if (cp === 0x0020 || cp === 0x0009) return 'WS';
   if (cp === 0x200e) return 'L';
@@ -156,15 +195,25 @@ function classifyCodePoint(cp: number, ch: string): BidiClass {
   if (cp === 0x061c) return 'AL';
   if (cp >= 0x0030 && cp <= 0x0039) return 'EN';
   if (cp >= 0x06f0 && cp <= 0x06f9) return 'EN';
-  if (cp >= 0x0660 && cp <= 0x0669) return 'AN';
-  if (cp === 0x002b || cp === 0x002d) return 'ES';
+  if (
+    (cp >= 0x0660 && cp <= 0x0669) ||
+    (cp >= 0x0600 && cp <= 0x0605) ||
+    cp === 0x066b ||
+    cp === 0x066c ||
+    cp === 0x06dd
+  ) {
+    return 'AN';
+  }
+  if (cp === 0x002b || cp === 0x002d || cp === 0x2212) return 'ES';
   if (
     cp === 0x002c ||
     cp === 0x002e ||
     cp === 0x002f ||
     cp === 0x003a ||
     cp === 0x00a0 ||
-    cp === 0x060c
+    cp === 0x060c ||
+    cp === 0x202f ||
+    cp === 0x2044
   ) {
     return 'CS';
   }
@@ -173,25 +222,22 @@ function classifyCodePoint(cp: number, ch: string): BidiClass {
     cp === 0x0024 ||
     cp === 0x0025 ||
     cp === 0x00b0 ||
+    (cp >= 0x00a2 && cp <= 0x00a5) ||
+    cp === 0x0609 ||
+    cp === 0x060a ||
     cp === 0x066a ||
-    cp === 0x20ac ||
-    cp === 0x00a3
+    cp === 0x2030 ||
+    cp === 0x2031 ||
+    cp === 0x20ac
   ) {
     return 'ET';
   }
-  if (MARK_RE.test(ch)) return 'NSM';
-  if (cp === 0x061b || cp === 0x061f) return 'ON';
+  if (MARK_RE.test(ch) || FORMAT_BN_RE.test(ch)) return 'NSM';
+  if (cp === 0x061b || cp === 0x061f || cp === 0x066d || cp === 0x06d4) return 'ON';
   if (isArabicLetterRange(cp)) return 'AL';
   if (isRtlOtherRange(cp)) return 'R';
-  // ASCII punctuation and brackets are neutral (ON).
-  if (
-    (cp >= 0x0021 && cp <= 0x002f) ||
-    (cp >= 0x003a && cp <= 0x0040) ||
-    (cp >= 0x005b && cp <= 0x0060) ||
-    (cp >= 0x007b && cp <= 0x007e)
-  ) {
-    return 'ON';
-  }
+  if (UNICODE_PUNCT_OR_SYMBOL_RE.test(ch)) return 'ON';
+  if (UNICODE_WS_RE.test(ch)) return 'WS';
   return 'L';
 }
 
@@ -226,33 +272,30 @@ function layoutBidiRuns(line: string, baseRtl: boolean): BidiRun[] {
   if (n === 0) return [];
 
   const origClasses: BidiClass[] = new Array(n);
-  const isArabicIndic: boolean[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const ch = chars[i] as string;
     const cp = ch.codePointAt(0) as number;
     origClasses[i] = classifyCodePoint(cp, ch);
-    isArabicIndic[i] = cp >= 0x0660 && cp <= 0x0669;
   }
 
   const types: BidiClass[] = [...origClasses];
   const baseDir: 'L' | 'R' = baseRtl ? 'R' : 'L';
 
-  // W1: NSM takes previous resolved type (or embedding direction at start).
+  // W1: NSM/BN takes previous resolved type (or embedding direction at start).
   for (let i = 0; i < n; i++) {
     if (types[i] === 'NSM') {
       types[i] = i === 0 ? baseDir : (types[i - 1] as BidiClass);
     }
   }
 
-  // W2 & W7: track nearest preceding strong character (L / R / AL).
-  let prevStrong: 'L' | 'R' | 'AL' = baseDir;
+  // W2: EN preceded by AL (with no intervening L/R) becomes AN.
+  let prevStrongW2: 'L' | 'R' | 'AL' = baseDir;
   for (let i = 0; i < n; i++) {
     const t = types[i] as BidiClass;
     if (t === 'L' || t === 'R' || t === 'AL') {
-      prevStrong = t;
-    } else if (t === 'EN') {
-      if (prevStrong === 'AL') types[i] = 'AN';
-      else if (prevStrong === 'L') types[i] = 'L';
+      prevStrongW2 = t;
+    } else if (t === 'EN' && prevStrongW2 === 'AL') {
+      types[i] = 'AN';
     }
   }
 
@@ -294,6 +337,17 @@ function layoutBidiRuns(line: string, baseRtl: boolean): BidiRun[] {
     if (t === 'ES' || t === 'ET' || t === 'CS') types[i] = 'ON';
   }
 
+  // W7: EN preceded by L (post-W3/W5) becomes L so terminators like % stay with Latin numbers.
+  let prevStrongW7: 'L' | 'R' = baseDir;
+  for (let i = 0; i < n; i++) {
+    const t = types[i] as BidiClass;
+    if (t === 'L' || t === 'R') {
+      prevStrongW7 = t;
+    } else if (t === 'EN' && prevStrongW7 === 'L') {
+      types[i] = 'L';
+    }
+  }
+
   // N1 & N2: resolve sequences of neutrals (ON / WS).
   for (let i = 0; i < n; i++) {
     const t = types[i];
@@ -326,26 +380,25 @@ function layoutBidiRuns(line: string, baseRtl: boolean): BidiRun[] {
     if (lvl > maxLevel) maxLevel = lvl;
   }
 
-  // Group into contiguous level runs (preserving Arabic-Indic digit metadata for AN splitting).
+  // Group into contiguous level runs (preserving logical run boundaries for L2).
   interface RawRun {
     text: string;
     level: number;
-    arabicIndic: boolean;
   }
   const runs: RawRun[] = [];
   let start = 0;
   while (start < n) {
     const lvl = levels[start] as number;
-    const an = isArabicIndic[start] as boolean;
     let end = start + 1;
-    while (end < n && levels[end] === lvl && isArabicIndic[end] === an) end++;
+    while (end < n && levels[end] === lvl) end++;
     let chunk = chars.slice(start, end).join('');
-    // If an odd-level (RTL) run has no RTL characters (pure neutrals), fontkit
-    // lays it out LTR; reverse grapheme clusters so visual order matches RTL.
-    if (lvl % 2 === 1 && !HAS_RTL_RE.test(chunk) && chunk.length > 1) {
+    // If an odd-level (RTL) run has no characters that fontkit detects as RTL
+    // script (e.g. pure neutrals / Arabic Common punctuation ، ؛ ؟), reverse
+    // grapheme clusters so visual order matches RTL.
+    if (lvl % 2 === 1 && !hasFontkitRtlChar(chunk) && chunk.length > 1) {
       chunk = segmentGraphemes(chunk).reverse().join('');
     }
-    runs.push({ text: chunk, level: lvl, arabicIndic: an });
+    runs.push({ text: chunk, level: lvl });
     start = end;
   }
 
@@ -367,14 +420,29 @@ function layoutBidiRuns(line: string, baseRtl: boolean): BidiRun[] {
     }
   }
 
-  // fontkit reverses Arabic-Indic digits (U+0660..U+0669) when passed as a
-  // multi-character string; emit each digit separately in visual LTR order.
+  // fontkit classifies Arabic-Indic digits (U+0660..U+0669, U+06F0..U+06F9)
+  // and Arabic decimal/thousands separators (U+066B/U+066C) as RTL-script
+  // characters, reversing multi-character numeric runs or adjacent Latin runs.
+  // Split them post-L2 so each RTL-script numeric/separator char draws LTR.
   const out: BidiRun[] = [];
   for (const run of runs) {
-    if (run.arabicIndic && run.text.length > 1) {
-      for (const d of run.text) out.push({ text: d, level: run.level });
-    } else {
-      out.push({ text: run.text, level: run.level });
+    const runChars = Array.from(run.text);
+    let idx = 0;
+    while (idx < runChars.length) {
+      const cp = (runChars[idx] as string).codePointAt(0) as number;
+      if (isRtlScriptNumericCodePoint(cp)) {
+        out.push({ text: runChars[idx] as string, level: run.level });
+        idx++;
+        continue;
+      }
+      let end = idx + 1;
+      while (end < runChars.length) {
+        const nextCp = (runChars[end] as string).codePointAt(0) as number;
+        if (isRtlScriptNumericCodePoint(nextCp)) break;
+        end++;
+      }
+      out.push({ text: runChars.slice(idx, end).join(''), level: run.level });
+      idx = end;
     }
   }
   return out;
@@ -427,10 +495,14 @@ function parsePlainStringParagraphs(raw: string, maxBlocks: number): NormalisedB
   return paragraphs;
 }
 
-async function loadFontBytes(input: Uint8Array | undefined, maxBytes: number): Promise<Uint8Array> {
+async function loadFontBytes(
+  input: Uint8Array | undefined,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
   if (input === undefined) return input as never;
   // Accept any BinaryInput for convenience, but bytes must be plain TTF.
-  return toUint8Array(input, { maxBytes });
+  return toUint8Array(input, { maxBytes, signal });
 }
 
 /**
@@ -538,7 +610,10 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
           { details: { blocks: options.blocks.length, maxTextBlocks: limits.maxTextBlocks } },
         );
       }
-      blocks = new Array(options.blocks.length);
+      // Pre-pass: validate all entry shapes and sum raw lengths BEFORE allocating or normalizing.
+      const validated: Array<{ text: string; bold: boolean; size: number }> = new Array(
+        options.blocks.length,
+      );
       for (let i = 0; i < options.blocks.length; i++) {
         const entry = options.blocks[i] as unknown;
         let text: string;
@@ -584,8 +659,14 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
             { details: { chars: rawChars, maxTextChars: limits.maxTextChars } },
           );
         }
-        blocks[i] = { text: normalizeLineEndings(text), bold, size };
+        validated[i] = { text, bold, size };
       }
+
+      blocks = validated.map((v) => ({
+        text: normalizeLineEndings(v.text),
+        bold: v.bold,
+        size: v.size,
+      }));
     }
 
     const title = options.title !== undefined ? normalizeLineEndings(options.title) : undefined;
@@ -606,7 +687,11 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
       throwIfAborted(options.signal);
     } else {
       throwIfAborted(options.signal);
-      const regularBytes = await loadFontBytes(options.fonts?.regular, limits.maxFileBytes);
+      const regularBytes = await loadFontBytes(
+        options.fonts?.regular,
+        limits.maxFileBytes,
+        options.signal,
+      );
       throwIfAborted(options.signal);
       if (regularBytes === undefined) {
         throw new ToolkitError(
@@ -616,7 +701,7 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
       }
       const boldBytes =
         options.fonts?.bold !== undefined
-          ? await loadFontBytes(options.fonts.bold, limits.maxFileBytes)
+          ? await loadFontBytes(options.fonts.bold, limits.maxFileBytes, options.signal)
           : regularBytes;
       throwIfAborted(options.signal);
       try {
@@ -678,6 +763,13 @@ export async function generatePdfText(options: GeneratePdfTextOptions): Promise<
       const hit = cache.get(text);
       if (hit !== undefined) return hit;
       const width = font.widthOfTextAtSize(text, size);
+      if (!Number.isFinite(width) || width < 0) {
+        throw new ToolkitError(
+          'MALFORMED_INPUT',
+          `Font produced an invalid glyph width (${String(width)}) for size ${size}.`,
+          { details: { width, size } },
+        );
+      }
       if (cache.size >= MAX_WIDTH_CACHE_ENTRIES) {
         const oldest = cache.keys().next().value;
         if (oldest !== undefined) cache.delete(oldest);

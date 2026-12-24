@@ -79,6 +79,23 @@ function makeWideGlyphFont(baseTtf: Uint8Array, char: string, advanceWidth: numb
   return copy;
 }
 
+/** Patch `head.unitsPerEm` to 0 in an in-memory copy of a TTF font. */
+function makeZeroUnitsPerEmFont(baseTtf: Uint8Array): Uint8Array {
+  const copy = new Uint8Array(baseTtf);
+  const dv = new DataView(copy.buffer, copy.byteOffset, copy.byteLength);
+  const numTables = dv.getUint16(4);
+  for (let i = 0; i < numTables; i++) {
+    const off = 12 + i * 16;
+    const tag = String.fromCharCode(copy[off]!, copy[off + 1]!, copy[off + 2]!, copy[off + 3]!);
+    if (tag === 'head') {
+      const headOff = dv.getUint32(off + 8);
+      dv.setUint16(headOff + 18, 0);
+      break;
+    }
+  }
+  return copy;
+}
+
 interface DrawnTextOp {
   page: number;
   x: number;
@@ -232,8 +249,13 @@ function hasLoneSurrogate(text: string): boolean {
 }
 
 describe('needsUnicodeFont', () => {
-  it('classifies WinAnsi vs Unicode text', () => {
+  it('classifies WinAnsi vs Unicode text (including CRLF and DEL/C1 controls)', () => {
     expect(needsUnicodeFont('hello world 123 café')).toBe(false); // é is WinAnsi
+    expect(needsUnicodeFont('hello\r\nworld')).toBe(false); // normalized before drawing
+    expect(needsUnicodeFont('\x00')).toBe(true);
+    expect(needsUnicodeFont('\x7f')).toBe(true);
+    expect(needsUnicodeFont('\x80')).toBe(true);
+    expect(needsUnicodeFont('\x9f')).toBe(true);
     expect(needsUnicodeFont('مرحبا')).toBe(true);
     expect(needsUnicodeFont('Привет')).toBe(true);
     expect(needsUnicodeFont('')).toBe(false);
@@ -269,6 +291,17 @@ describe('generatePdfText', () => {
     await expect(generatePdfText({ blocks: 'Hello 😀' })).rejects.toMatchObject({
       code: 'ENGINE_MISSING',
     });
+    for (const ctrl of ['\x00', '\x7f', '\x80', '\x9f']) {
+      await expect(generatePdfText({ blocks: ctrl })).rejects.toMatchObject({
+        code: 'ENGINE_MISSING',
+      });
+    }
+    // CRLF-only WinAnsi text succeeds without fonts (consistent with needsUnicodeFont).
+    const crlfWinAnsi = await generatePdfText({ blocks: 'Line A\r\nLine B' });
+    expect((await extractDrawnTextOps(crlfWinAnsi)).map((o) => o.text)).toEqual([
+      'Line A',
+      'Line B',
+    ]);
   });
 
   it('embeds caller-provided TTF for Arabic and produces a re-parseable document', async () => {
@@ -468,17 +501,19 @@ describe('generatePdfText', () => {
     expect(tabOps.map((o) => o.text)).toEqual(['Col1 Col2']);
   });
 
-  it('bounds width measurements and handles long words and a single glyph wider than column', async () => {
+  it('bounds width measurements and handles non-repeating long words and a single glyph wider than column', async () => {
     const drawSpy = vi.spyOn(PDFPage.prototype, 'drawText');
     const widthSpy = vi.spyOn(PDFFont.prototype, 'widthOfTextAtSize');
     try {
-      const veryLongWord = 'W'.repeat(5_000);
-      const bytes = await generatePdfText({ blocks: veryLongWord, fontSize: 24, margin: 150 });
+      // Cycling ASCII avoids trivial per-line prefix cache hits across lines, proving O(N log L).
+      const cyclingLongWord = Array.from({ length: 5_000 }, (_, i) =>
+        String.fromCharCode(65 + (i % 26)),
+      ).join('');
+      const bytes = await generatePdfText({ blocks: cyclingLongWord, fontSize: 24, margin: 150 });
       const doc = await PDFDocument.load(bytes);
       expect(doc.getPageCount()).toBeGreaterThan(1);
       expect(drawSpy).toHaveBeenCalled();
-      // Galloping + binary search + cache keeps measurements tiny (~20 unique prefixes) vs O(N^2).
-      expect(widthSpy.mock.calls.length).toBeLessThan(100);
+      expect(widthSpy.mock.calls.length).toBeLessThan(2_000);
 
       // Single glyph wider than the usable column (360pt > 595.28 - 400 = 195.28pt) must still
       // make forward progress and terminate cleanly without infinite looping.
@@ -593,6 +628,7 @@ describe('generatePdfText', () => {
       { blocks: 'ok', fonts: { regular: 'not-bytes' } },
       { blocks: 'ok', fonts: { bold: 123 } },
       { blocks: 'ok', signal: {} },
+      { blocks: 'ok', limits: null },
     ];
     for (const input of badInputs) {
       await expect(generatePdfText(input as never)).rejects.toBeInstanceOf(ToolkitError);
@@ -600,6 +636,33 @@ describe('generatePdfText', () => {
         code: 'INVALID_INPUT',
       });
     }
+    await expect(generatePdfText(null as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('rejects non-finite font metrics (unitsPerEm = 0 or NaN width) with MALFORMED_INPUT', async () => {
+    const zeroUpemFont = makeZeroUnitsPerEmFont(tajawalRegular);
+    await expect(
+      generatePdfText({ blocks: 'مرحبا', fonts: { regular: zeroUpemFont } }),
+    ).rejects.toMatchObject({ code: 'MALFORMED_INPUT' });
+
+    const widthSpy = vi.spyOn(PDFFont.prototype, 'widthOfTextAtSize').mockReturnValue(Number.NaN);
+    try {
+      await expect(generatePdfText({ blocks: 'Hello' })).rejects.toMatchObject({
+        code: 'MALFORMED_INPUT',
+      });
+    } finally {
+      widthSpy.mockRestore();
+    }
+  });
+
+  it('honours AbortSignal.timeout with TIMEOUT', async () => {
+    const signal = AbortSignal.timeout(1);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    await expect(generatePdfText({ blocks: 'Hello', signal })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
   });
 
   it('honours mid-generation cancellation checkpoints without calling pdf.save()', async () => {
@@ -683,18 +746,28 @@ describe('generatePdfText', () => {
     expect(line2Ops.map((o) => o.text).join('')).toBe('ملاع Hello ابحرم');
 
     // Mixed Latin + Arabic (LTR paragraph):
-    // Latin stays LTR and embedded 'مرحبا' is shaped (same contextual glyph count/order as standalone).
+    // Latin stays LTR and embedded 'لا' collapses via OpenType GSUB into 1 ligature glyph.
     const mixedLtrBytes = await generatePdfText({
-      blocks: 'Hello مرحبا world',
+      blocks: ['Hello مرحبا world', 'Hello لا world'],
       fonts: { regular: tajawalRegular },
     });
-    const mixedLtrOps = (await extractDrawnTextOps(mixedLtrBytes)).sort((a, b) => a.x - b.x);
-    expect(mixedLtrOps.map((o) => o.text).join('')).toBe('Hello ابحرم world');
-    const arabicRun = mixedLtrOps.find((o) => o.text === 'ابحرم');
+    const mixedLtrOps = await extractDrawnTextOps(mixedLtrBytes);
+    const l1 = mixedLtrOps
+      .filter((o) => Math.abs(o.y - mixedLtrOps[0]!.y) < 0.1)
+      .sort((a, b) => a.x - b.x);
+    expect(l1.map((o) => o.text).join('')).toBe('Hello ابحرم world');
+    const arabicRun = l1.find((o) => o.text === 'ابحرم');
     expect(arabicRun).toBeDefined();
-    // Subset glyph IDs differ per subset order, but every character must be distinct from isolated
-    // unshaped forms: verify the Arabic run uses 5 distinct shaped glyphs matching 'مرحبا'.
     expect(arabicRun!.glyphIds).toHaveLength(shapedArabicGlyphIds.length);
+
+    const l2 = mixedLtrOps
+      .filter((o) => Math.abs(o.y - mixedLtrOps[mixedLtrOps.length - 1]!.y) < 0.1)
+      .sort((a, b) => a.x - b.x);
+    expect(l2.map((o) => o.text).join('')).toBe('Hello لا world');
+    const lamAlefRun = l2.find((o) => o.text === 'لا');
+    expect(lamAlefRun).toBeDefined();
+    // Lam + Alef (2 code points) collapse into 1 shaped ligature glyph ID.
+    expect(lamAlefRun!.glyphIds).toHaveLength(1);
 
     // Arabic-Indic digits (١٢٣) inside an RTL sentence stay LTR visually.
     const indicBytes = await generatePdfText({
@@ -703,5 +776,100 @@ describe('generatePdfText', () => {
     });
     const indicOps = (await extractDrawnTextOps(indicBytes)).sort((a, b) => a.x - b.x);
     expect(indicOps.map((o) => o.text).join('')).toBe('ملاع ١٢٣ ابحرم');
+  });
+
+  it('handles Unicode punctuation, symbols, ZWNJ/ZWJ, W7 terminators, extended digits, and Arabic punctuation in bidi', async () => {
+    // 1) Non-ASCII punctuation & symbols must not flip RTL base direction or split RTL runs.
+    const punctBytes = await generatePdfText({
+      blocks: [
+        '• مرحبا Hello عالم',
+        '«مرحبا Hello عالم»',
+        '“مرحبا Hello عالم”',
+        'Hello مرحبا — عالم world',
+      ],
+      fonts: { regular: tajawalRegular },
+    });
+    const punctOps = await extractDrawnTextOps(punctBytes);
+    const byLine = (idx: number): string => {
+      const ys = [...new Set(punctOps.map((o) => o.y))].sort((a, b) => b - a);
+      return punctOps
+        .filter((o) => Math.abs(o.y - ys[idx]!) < 0.1)
+        .sort((a, b) => a.x - b.x)
+        .map((o) => o.text)
+        .join('');
+    };
+    expect(byLine(0)).toBe('ملاع Hello ابحرم •');
+    expect(byLine(1)).toBe('»ملاع Hello ابحرم«');
+    expect(byLine(2)).toBe('”ملاع Hello ابحرم“');
+    expect(byLine(3)).toBe('Hello ملاع — ابحرم world');
+
+    // 2) W7 after W5: % stays attached to 100 after Hello in RTL line.
+    const pctBytes = await generatePdfText({
+      blocks: 'مرحبا Hello 100% عالم',
+      fonts: { regular: tajawalRegular },
+    });
+    const pctOps = (await extractDrawnTextOps(pctBytes)).sort((a, b) => a.x - b.x);
+    expect(pctOps.map((o) => o.text).join('')).toBe('ملاع Hello 100% ابحرم');
+
+    // 3) Odd-level neutral reversal when neutral run contains Arabic comma / question mark.
+    const arPunctBytes = await generatePdfText({
+      blocks: ['مرحبا 123، 456 عالم', 'مرحبا 123؟ 456 عالم'],
+      fonts: { regular: tajawalRegular },
+    });
+    const arPunctOps = await extractDrawnTextOps(arPunctBytes);
+    const arYs = [...new Set(arPunctOps.map((o) => o.y))].sort((a, b) => b - a);
+    const arLine = (idx: number): string =>
+      arPunctOps
+        .filter((o) => Math.abs(o.y - arYs[idx]!) < 0.1)
+        .sort((a, b) => a.x - b.x)
+        .map((o) => o.text)
+        .join('');
+    expect(arLine(0)).toBe('ملاع 456 ،123 ابحرم');
+    expect(arLine(1)).toBe('ملاع 456 ؟123 ابحرم');
+
+    // 4) ZWNJ, ZWJ, Extended Arabic-Indic digits (۰-۹), and Arabic decimal/thousands separators
+    //    verified via exact drawText run strings and left-to-right x order.
+    const drawnRuns: Array<{ text: string; x: number; y: number }> = [];
+    const origDraw = PDFPage.prototype.drawText;
+    const drawSpy = vi.spyOn(PDFPage.prototype, 'drawText').mockImplementation(function (
+      this: PDFPage,
+      text,
+      opts,
+    ) {
+      drawnRuns.push({ text, x: opts?.x ?? 0, y: opts?.y ?? 0 });
+      return origDraw.call(this, text, opts);
+    });
+    try {
+      await generatePdfText({
+        blocks: [
+          'Hello مرحبا\u200Cبكم world',
+          'ب\u200D',
+          '۱۲۳ Hello',
+          'مرحبا ۱۲۳ عالم',
+          'مرحبا ١٢٣٫٤٥ عالم',
+          'مرحبا ١٢٣٬٤٥٦ عالم',
+        ],
+        fonts: { regular: tajawalRegular },
+      });
+      const ys = [...new Set(drawnRuns.map((r) => r.y))].sort((a, b) => b - a);
+      const runsForLine = (idx: number): string[] =>
+        drawnRuns
+          .filter((r) => Math.abs(r.y - ys[idx]!) < 0.1)
+          .sort((a, b) => a.x - b.x)
+          .map((r) => r.text);
+
+      // ZWNJ stays inside a single Arabic run (not split into 3 runs).
+      expect(runsForLine(0)).toEqual(['Hello ', 'مرحبا\u200Cبكم', ' world']);
+      // ZWJ stays attached in one run.
+      expect(runsForLine(1)).toEqual(['ب\u200D']);
+      // Extended Arabic-Indic digits isolated from 'Hello' and never reversed.
+      expect(runsForLine(2)).toEqual(['۱', '۲', '۳', ' Hello']);
+      expect(runsForLine(3)).toEqual([' عالم', '۱', '۲', '۳', 'مرحبا ']);
+      // Arabic decimal and thousands separators keep numbers intact left-to-right.
+      expect(runsForLine(4)).toEqual([' عالم', '١', '٢', '٣', '٫', '٤', '٥', 'مرحبا ']);
+      expect(runsForLine(5)).toEqual([' عالم', '١', '٢', '٣', '٬', '٤', '٥', '٦', 'مرحبا ']);
+    } finally {
+      drawSpy.mockRestore();
+    }
   });
 });
