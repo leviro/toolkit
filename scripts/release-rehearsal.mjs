@@ -39,7 +39,7 @@ function shouldCopy(src) {
   if (!rel) return true;
   const parts = rel.split(/[\\/]/);
   if (parts.includes('node_modules') || parts.includes('.git')) return false;
-  if (rel === 'plan.md' || rel.startsWith('scripts/.tmp')) return false;
+  if (rel.startsWith('scripts/.tmp')) return false;
   return true;
 }
 
