@@ -90,20 +90,26 @@ try {
     if (existsSync(p)) beforePackageJson.set(dir, JSON.parse(readFileSync(p, 'utf8')));
   }
 
-  execFileSync(process.execPath, [CHANGESET_BIN, 'version'], {
-    cwd: copy,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  // A version commit has no changesets left, and `changeset version` exits 1
+  // then. That commit is the one that publishes, so every other check still runs.
+  const pendingChangesets = () =>
+    readdirSync(join(copy, '.changeset')).filter((f) => f.endsWith('.md') && f !== 'README.md');
+  if (pendingChangesets().length > 0) {
+    execFileSync(process.execPath, [CHANGESET_BIN, 'version'], {
+      cwd: copy,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } else {
+    console.log('release-rehearsal: no pending changesets, versions are already set');
+  }
   const synced = syncManifestVersions(copy);
   console.log(
     `release-rehearsal: synced ${synced.length} manifest VERSION constant(s)` +
       (synced.length ? `: ${synced.map((s) => s.package).join(', ')}` : ''),
   );
 
-  const remainingChangesets = readdirSync(join(copy, '.changeset')).filter(
-    (f) => f.endsWith('.md') && f !== 'README.md',
-  );
+  const remainingChangesets = pendingChangesets();
   if (remainingChangesets.length > 0) {
     console.error(
       `release-rehearsal: unconsumed changeset files remain: ${remainingChangesets.join(', ')}`,
