@@ -63,6 +63,6 @@ test('only a 404 means "new package"; other registry errors stop the run', async
   assert.deepEqual(found.get(pdf.name), { versions: ['0.3.1'], latest: '0.3.1' });
 });
 
-test('all nine packages are read from the workspace', () => {
-  assert.equal(readPackages().length, 9);
+test('all ten packages are read from the workspace', () => {
+  assert.equal(readPackages().length, 10);
 });

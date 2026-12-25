@@ -234,6 +234,7 @@ export function discoverPublishable() {
     const thirdPartyDeps = [...new Set([...runtimeThirdPartyDeps, ...bundledThirdPartyDeps])];
     out.push({
       name: pkg.name,
+      version: pkg.version,
       dir,
       runtimeThirdPartyDeps,
       bundledThirdPartyDeps,
@@ -310,9 +311,9 @@ function main() {
     const tarballs = readdirSync(packDir).filter((f) => f.endsWith('.tgz'));
 
     for (const pkg of discoverPublishable()) {
-      const tarball = tarballs.find((f) =>
-        f.startsWith(`${pkg.name.replace('@', '').replace('/', '-')}-`),
-      );
+      // The exact name: "leviro-toolkit-" alone also starts the other packages.
+      const expected = `${pkg.name.replace('@', '').replace('/', '-')}-${pkg.version}.tgz`;
+      const tarball = tarballs.find((f) => f === expected);
       if (!tarball) {
         fail(`${pkg.name}: no tarball produced by pnpm pack`);
         continue;

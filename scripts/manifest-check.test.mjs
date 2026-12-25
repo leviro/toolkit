@@ -15,7 +15,7 @@ import {
 test('workspace manifests, exports, licenses, and peer isolation pass end-to-end', async () => {
   const { problems, packageCount, descriptorCount } = await checkAllPackages();
   assert.deepEqual(problems, []);
-  assert.equal(packageCount, 9);
+  assert.equal(packageCount, 10);
   assert.ok(descriptorCount >= 100, `expected >=100 descriptors, got ${descriptorCount}`);
 });
 

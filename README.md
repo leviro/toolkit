@@ -8,7 +8,7 @@
 **Small, typed TypeScript tools for PDF, images, text, data, audio and video.**<br>
 They run in the browser and in Node.js, on your machine, with no account and no API key.
 
-[![npm](https://img.shields.io/npm/v/@leviro/toolkit-core?label=npm&color=1755ED)](https://www.npmjs.com/search?q=%40leviro%2Ftoolkit)
+[![npm](https://img.shields.io/npm/v/@leviro/toolkit?label=npm&color=1755ED)](https://www.npmjs.com/package/@leviro/toolkit)
 [![CI](https://github.com/leviro/toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/leviro/toolkit/actions/workflows/ci.yml)
 [![Node](https://img.shields.io/badge/node-%E2%89%A5%2020-0CABC9)](#where-it-runs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1755ED)](./LICENSE)
@@ -20,16 +20,17 @@ They run in the browser and in Node.js, on your machine, with no account and no 
 ## Quick start
 
 ```sh
-npm install @leviro/toolkit-pdf
+npm install @leviro/toolkit
 ```
 
 ```ts
-import { mergePdf } from '@leviro/toolkit-pdf';
+import { mergePdf } from '@leviro/toolkit/pdf';
 
 const merged = await mergePdf([invoicePdf, receiptPdf]); // Uint8Array in, Uint8Array out
 ```
 
-Install only the packages you need. Each one works on its own, in ESM and CommonJS.
+Need one part only? Install that package, for example `npm install @leviro/toolkit-pdf`, and import
+from `@leviro/toolkit-pdf`. Both load the same code, in ESM and CommonJS.
 
 ## Packages
 
@@ -46,6 +47,7 @@ Install only the packages you need. Each one works on its own, in ESM and Common
 | [`toolkit-core`](./packages/core)           | The shared base: typed errors, file type detection, archive checks and safe file names.                                            |
 
 Every name starts with `@leviro/`. Each package has its own README with the full API.
+[`@leviro/toolkit`](./packages/toolkit) installs all nine, with a path for each one.
 
 ## Examples
 

@@ -82,6 +82,12 @@ Every package follows `docs/DEPENDENCY-POLICY.md` and
 - Comments explain _why_ (threats, traps), not _what_, and keep the
   load-bearing rationale for security-relevant choices.
 
+## The combined package
+
+`packages/toolkit` is `@leviro/toolkit`. It only re-exports the other packages. After a change to
+their `exports` or optional peers, run `pnpm --filter @leviro/toolkit sync`. The build fails until
+that is done.
+
 ## Release
 
 1. In the pull request run `pnpm changeset`, then `pnpm version-packages`, and

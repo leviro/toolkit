@@ -49,7 +49,7 @@ bundled or loaded at default/manifest import time.
   pins in `THIRD_PARTY_NOTICES.md` and `docs/DEPENDENCY-AUDIT.md`.
 - SBOM — `node scripts/sbom.mjs --check`: 223 components match the lockfile
   and runtime/development classification.
-- Manifest consistency — `pnpm test:manifest`: 9 packages, 113 descriptors
+- Manifest consistency — `pnpm test:manifest`: 10 packages, 113 descriptors
   matched to built exports and package versions.
 - Consumer smoke — packed tarballs installed into isolated projects: all nine
   packages and public subpaths across Node ESM, CJS, TypeScript `NodeNext`,
