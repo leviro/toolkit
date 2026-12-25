@@ -91,13 +91,9 @@ bundled or loaded at default/manifest import time.
   WASM core is bundled, fetched, or simulated as real.
 - **Node SEA**: feasibility proven by `scripts/sea-verify.mjs` across all nine
   packed tarballs; Node's SEA remains experimental and the entry must be CJS.
-- **npm publication: disabled.** `scripts/publish-gate.mjs` no-ops unless the
-  repository variable `TOOLKIT_PUBLISH_ENABLED` is exactly `true` and the
-  same-workflow verification job passed for the exact commit and the commit
-  is a demonstrated version-packages release commit. Nothing is published.
-- **Release PR creation permissions** are repository configuration; if
-  Actions is not permitted to create pull requests, an owner must adjust that
-  setting in the repository UI.
+- **npm publication:** started by hand with the Release workflow on `main`.
+  `scripts/publish-gate.mjs` publishes the versions that npm does not have,
+  after every check passed for the same commit.
 
 ## Known limitations (stated, not hidden)
 

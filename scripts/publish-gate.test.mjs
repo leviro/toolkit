@@ -2,134 +2,67 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   evaluatePublishGate,
-  hasReleaseIntent,
-  parseChangesetPackages,
-  parseDiffStatus,
+  isVerified,
+  lookUp,
+  planRelease,
+  readPackages,
 } from './publish-gate.mjs';
 
-const releaseEntries = parseDiffStatus(
-  ['D\t.changeset/pdf-0.2.md', 'M\tpackages/pdf/package.json', 'M\tpackages/pdf/CHANGELOG.md'].join(
-    '\n',
-  ),
-);
-const releaseEvidence = {
-  changedEntries: releaseEntries,
-  pendingChangesets: [],
-  deletedChangesets: [{ path: '.changeset/pdf-0.2.md', packages: ['@leviro/toolkit-pdf'] }],
-  packageBumps: [
-    {
-      path: 'packages/pdf/package.json',
-      name: '@leviro/toolkit-pdf',
-      previousVersion: '0.2.0',
-      currentVersion: '0.3.0',
-    },
-  ],
-};
+const pdf = { name: '@leviro/toolkit-pdf', version: '0.3.2' };
+const npm = (versions) => new Map([[pdf.name, { versions, latest: versions.at(-1) }]]);
+const gate = (plan, pendingChangesets = []) => evaluatePublishGate({ ...plan, pendingChangesets });
 
-test('parseDiffStatus preserves file status and path including renames', () => {
-  const entries = parseDiffStatus('D\t.changeset/a.md\nM\tpackages/pdf/package.json\n');
-  assert.deepEqual(entries, [
-    { status: 'D', path: '.changeset/a.md' },
-    { status: 'M', path: 'packages/pdf/package.json' },
-  ]);
+test('a version that npm does not have is a release', () => {
+  const plan = planRelease([pdf], npm(['0.3.1']));
+  assert.deepEqual(plan, { release: [pdf], problems: [] });
+  assert.equal(gate(plan).action, 'publish');
 });
 
-test('parseChangesetPackages reads quoted and unquoted frontmatter package keys', () => {
-  assert.deepEqual(
-    parseChangesetPackages(
-      '---\n\'@leviro/toolkit-pdf\': minor\n"@leviro/toolkit-core": patch\n---\nbody',
-    ),
-    ['@leviro/toolkit-pdf', '@leviro/toolkit-core'],
-  );
-  assert.deepEqual(parseChangesetPackages('no frontmatter'), []);
+test('a package that is new on npm is a release', () => {
+  assert.deepEqual(planRelease([pdf], new Map([[pdf.name, null]])).release, [pdf]);
 });
 
-test('release intent requires no pending changesets and real consumed changeset + manifest bump', () => {
-  assert.equal(hasReleaseIntent(releaseEvidence), true);
-  assert.equal(hasReleaseIntent({ ...releaseEvidence, pendingChangesets: ['pending.md'] }), false);
-  assert.equal(
-    hasReleaseIntent({
-      ...releaseEvidence,
-      changedEntries: parseDiffStatus('D\t.changeset/a.md'),
-    }),
-    false,
-  );
-  assert.equal(
-    hasReleaseIntent({
-      ...releaseEvidence,
-      changedEntries: parseDiffStatus('M\tpackages/pdf/package.json'),
-    }),
-    false,
-  );
-  assert.equal(
-    hasReleaseIntent({
-      ...releaseEvidence,
-      packageBumps: [
-        {
-          path: 'packages/pdf/package.json',
-          name: '@leviro/toolkit-pdf',
-          previousVersion: '0.2.0',
-          currentVersion: '0.2.0',
-        },
-      ],
-    }),
-    false,
-  );
-  assert.equal(
-    hasReleaseIntent({
-      ...releaseEvidence,
-      deletedChangesets: [{ path: '.changeset/pdf-0.2.md', packages: ['@leviro/toolkit-data'] }],
-    }),
-    false,
-  );
-  assert.equal(
-    hasReleaseIntent({
-      ...releaseEvidence,
-      changedEntries: parseDiffStatus(
-        'D\t.changeset/pdf-0.2.md\nM\tpackages/pdf/package.json\nM\tpackages/data/package.json',
-      ),
-      packageBumps: [
-        ...releaseEvidence.packageBumps,
-        {
-          path: 'packages/data/package.json',
-          name: '@leviro/toolkit-data',
-          previousVersion: '0.1.0',
-          currentVersion: '0.1.1',
-        },
-      ],
-    }),
-    false,
-  );
-  assert.equal(hasReleaseIntent({ ...releaseEvidence, diffOk: false }), false);
+test('nothing new means nothing to publish, without a failure', () => {
+  const plan = planRelease([pdf], npm(['0.3.1', '0.3.2']));
+  assert.deepEqual(plan.release, []);
+  assert.equal(gate(plan).action, 'skip');
+  assert.equal(gate(plan, ['later.md']).action, 'skip');
 });
 
-test('gate is disabled by default and refuses unverified or non-release commits', () => {
+test('waiting changesets, lower versions and odd versions are refused', () => {
+  assert.equal(gate(planRelease([pdf], npm(['0.3.1'])), ['a.md']).action, 'refuse');
+  assert.equal(gate(planRelease([pdf], npm(['0.10.0']))).action, 'refuse');
   assert.equal(
-    evaluatePublishGate({}, { changedEntries: [], pendingChangesets: [] }).action,
-    'skip-disabled',
-  );
-  const enabled = { TOOLKIT_PUBLISH_ENABLED: 'true' };
-  assert.equal(evaluatePublishGate(enabled, releaseEvidence).action, 'refuse');
-  assert.equal(
-    evaluatePublishGate(
-      { ...enabled, RELEASE_VERIFIED_SHA: 'abc', GITHUB_SHA: 'def' },
-      releaseEvidence,
-    ).action,
+    gate(planRelease([{ ...pdf, version: '0.4.0-beta.1' }], npm(['0.3.1']))).action,
     'refuse',
   );
-  assert.equal(
-    evaluatePublishGate(
-      { ...enabled, RELEASE_VERIFIED_SHA: 'abc', GITHUB_SHA: 'abc' },
-      { changedEntries: [], pendingChangesets: [] },
-    ).action,
-    'refuse',
-  );
+  assert.equal(gate(planRelease([pdf], new Map())).action, 'refuse');
 });
 
-test('gate allows publish only with owner flag, verified exact SHA, and release intent', () => {
-  const decision = evaluatePublishGate(
-    { TOOLKIT_PUBLISH_ENABLED: 'true', RELEASE_VERIFIED_SHA: 'abc', GITHUB_SHA: 'abc' },
-    releaseEvidence,
+test('only the exact verified commit may publish', () => {
+  assert.equal(isVerified({}), false);
+  assert.equal(isVerified({ RELEASE_VERIFIED_SHA: '', GITHUB_SHA: '' }), false);
+  assert.equal(isVerified({ RELEASE_VERIFIED_SHA: 'abc', GITHUB_SHA: 'def' }), false);
+  assert.equal(isVerified({ RELEASE_VERIFIED_SHA: 'abc', GITHUB_SHA: 'abc' }), true);
+});
+
+test('only a 404 means "new package"; other registry errors stop the run', async () => {
+  const answer =
+    (status, body = {}) =>
+    async () => ({
+      status,
+      ok: status === 200,
+      json: async () => body,
+    });
+  assert.equal((await lookUp([pdf], answer(404))).get(pdf.name), null);
+  await assert.rejects(lookUp([pdf], answer(503)), /503/);
+  const found = await lookUp(
+    [pdf],
+    answer(200, { versions: { '0.3.1': {} }, 'dist-tags': { latest: '0.3.1' } }),
   );
-  assert.equal(decision.action, 'publish');
+  assert.deepEqual(found.get(pdf.name), { versions: ['0.3.1'], latest: '0.3.1' });
+});
+
+test('all nine packages are read from the workspace', () => {
+  assert.equal(readPackages().length, 9);
 });

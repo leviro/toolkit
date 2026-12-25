@@ -84,7 +84,14 @@ Every package follows `docs/DEPENDENCY-POLICY.md` and
 
 ## Release
 
-Changesets. Publishing happens only from GitHub Actions with npm OIDC
-Trusted Publishing + provenance, and only with explicit owner approval.
+1. In the pull request run `pnpm changeset`, then `pnpm version-packages`, and
+   commit the result. That sets the version numbers and changelogs.
+2. Merge it. A merge never publishes.
+3. With explicit owner approval, start the Release workflow by hand on `main`.
+   It publishes every version that npm does not have, then creates a tag and a
+   GitHub release for each package, for example `@leviro/toolkit-pdf@0.3.1`.
+
+Publishing happens only from GitHub Actions with npm OIDC Trusted Publishing +
+provenance.
 The first publish of a package uses the short-lived `NPM_TOKEN` secret instead,
 because a trusted publisher is configured on an existing package.
