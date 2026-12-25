@@ -14,18 +14,15 @@ const paths = siblings.flatMap((dir) => {
 });
 
 describe('@leviro/toolkit', () => {
-  it.each(paths)(
-    '%s is the same module as %s',
-    async (path, source) => {
-      const [actual, expected] = await Promise.all([import(path), import(source)]);
-      expect(Object.keys(actual).sort()).toEqual(Object.keys(expected).sort());
-      expect(Object.keys(actual).length).toBeGreaterThan(0);
-      for (const key of Object.keys(expected)) expect(actual[key]).toBe(expected[key]);
-      expect({ ...require(path) }).toEqual({ ...require(source) });
-      // The first import compiles the whole package, which is slow on a busy machine.
-    },
-    30_000,
-  );
+  it.each(paths)('%s is the same module as %s', async (path, source) => {
+    // One after the other: Vitest can load a shared module twice when two imports race.
+    const expected = await import(source);
+    const actual = await import(path);
+    expect(Object.keys(actual).sort()).toEqual(Object.keys(expected).sort());
+    expect(Object.keys(actual).length).toBeGreaterThan(0);
+    for (const key of Object.keys(expected)) expect(actual[key]).toBe(expected[key]);
+    expect({ ...require(path) }).toEqual({ ...require(source) });
+  });
 
   it('groups every package by name at the root', async () => {
     const root = await import('@leviro/toolkit');
