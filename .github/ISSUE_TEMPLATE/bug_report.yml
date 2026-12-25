@@ -1,0 +1,42 @@
+name: Bug report
+description: Something gives a wrong result, an unexpected error or a crash.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach private documents or photos. A small file that you made for the report is best. Report security problems privately, not here.
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options: [core, pdf, image, text, data, documents, audio, video, utils]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      placeholder: 0.2.1
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Where it runs
+      placeholder: Node.js 24 on Linux, or Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code that shows the problem
+      render: ts
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What you expected and what happened
+      description: Include the error code if there is one, for example `MALFORMED_INPUT`.
+    validations:
+      required: true
