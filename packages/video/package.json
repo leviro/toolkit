@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-video",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/video"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI video toolkit: pure FFmpeg argument builders (mute, trim, convert) with whitelist validation, browser media-tier limits, and engine-injected runners — /node-ffmpeg (external FFmpeg binary via execFile/spawn, never a shell) and /browser-ffmpeg (wrapper around a caller-supplied @ffmpeg/ffmpeg instance with self-hosted core). No FFmpeg binary or GPL WASM core is bundled. Pure functions, Browser + Node.",
@@ -87,6 +92,10 @@
       "optional": true
     }
   },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
@@ -102,7 +111,6 @@
       "gzip": true,
       "limit": "8 kB"
     },
-
     {
       "name": "browser-ffmpeg subpath (gzip, wrapper only — @ffmpeg/ffmpeg stays external)",
       "path": "dist/browser-ffmpeg.mjs",

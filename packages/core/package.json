@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-core",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/core"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Shared contracts for Leviro Toolkit packages: typed errors, binary input handling, format sniffing, ZIP-bomb guards, and filename sanitization. Zero dependencies.",
@@ -39,6 +44,10 @@
     "LICENSE",
     "README.md"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",

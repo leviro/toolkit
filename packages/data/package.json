@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-data",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/data"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI data toolkit: JSON formatting/validation, JSON↔YAML↔CSV↔XML conversion, CSV parsing/serialization with formula injection guard, bounded XML entity expansion, and type inference. Pure functions, Browser + Node.",
@@ -104,6 +109,10 @@
   ],
   "dependencies": {
     "@leviro/toolkit-core": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",

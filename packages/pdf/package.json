@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-pdf",
   "version": "0.3.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/pdf"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI PDF toolkit: merge, split, organize (reorder/rotate), inspect, validated page-range parsing, bounded image-to-PDF assembly (jpegForPdf, rasterWithinBudget, imagesToPdf), and opt-in browser page rendering (/browser-render) and text extraction (/text-extract) on pdfjs-dist. Consistent Uint8Array binary API, Browser + Node.",

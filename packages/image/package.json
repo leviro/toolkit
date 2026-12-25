@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-image",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/image"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI image toolkit: bounds-hardened EXIF/GPS parsing, lossless JPEG metadata stripping, social upload presets, resize/crop/transform geometry, and image⇄data-URI conversion. Pure root entry; opt-in /browser (Canvas2D) and /node-sharp (optional peer) adapters. Browser + Node.",
@@ -87,6 +92,10 @@
     "sharp": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",

@@ -86,3 +86,5 @@ Every package follows `docs/DEPENDENCY-POLICY.md` and
 
 Changesets. Publishing happens only from GitHub Actions with npm OIDC
 Trusted Publishing + provenance, and only with explicit owner approval.
+The first publish of a package uses the short-lived `NPM_TOKEN` secret instead,
+because a trusted publisher is configured on an existing package.

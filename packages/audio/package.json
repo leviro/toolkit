@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-audio",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/audio"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI audio toolkit: pure FFmpeg argument builders with whitelist validation for trim, extract, convert, and voice-note (Opus/OGG) presets. No engine bundled — the caller injects an FfmpegRunner (see @leviro/toolkit-video/node-ffmpeg or their own). Pure functions, Browser + Node.",
@@ -54,6 +59,10 @@
   ],
   "dependencies": {
     "@leviro/toolkit-core": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",
