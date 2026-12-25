@@ -1,0 +1,21 @@
+name: New tool or option
+description: Suggest a tool, or an option for one that exists.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What do you want to do?
+      description: Describe the task and the files involved.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: How would you like to call it?
+      render: ts
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Does it need a library?
+      description: Small tools without a dependency are the easiest to accept. GPL, AGPL, LGPL and SSPL code cannot be used.

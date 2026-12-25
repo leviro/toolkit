@@ -46,5 +46,7 @@ pnpm verify          # full local gate
 pnpm changeset       # describe your change for release notes
 ```
 
-Releases are cut by the maintainer via Changesets + npm OIDC Trusted
-Publishing. You do not need npm publish rights to contribute.
+You can leave the changeset file as it is. To release, the maintainer runs
+`pnpm version-packages` in the pull request, which sets the versions and
+changelogs, and starts the Release workflow by hand after the merge. You do not
+need npm publish rights to contribute.

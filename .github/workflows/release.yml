@@ -1,22 +1,38 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
-# Publishing is owner-gated and disabled by default. Every mandatory
-# verification gate runs in this workflow on the exact checked-out pin; the
-# release job cannot start unless that verification job succeeded for the same
-# commit, and scripts/publish-gate.mjs additionally requires the owner flag
-# TOOLKIT_PUBLISH_ENABLED=true and a demonstrated version-packages commit.
+# Started by hand only: Actions, Release, Run workflow, on main. A merge never
+# publishes. The plan job lists the versions that npm does not have. If there are
+# none, the run ends there. Otherwise every check runs on this exact commit, then
+# the packages go to npm, and each one gets a tag and a GitHub release.
 permissions:
   contents: read
 
 jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: plan
+        run: node scripts/publish-gate.mjs --plan
+
   verify:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ github.sha }}
@@ -69,13 +85,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -85,20 +100,15 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Create or update release PR
-        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
-        with:
-          version-script: pnpm version-packages
-          publish-script: pnpm release
-          pr-title: "chore: version packages"
-          commit-message: "chore: version packages"
+      - name: Publish to npm
+        run: pnpm release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
           # First publish only: a trusted publisher is set in the settings of a
           # package that already exists. Remove this token once all nine have one.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
-          # Owner gate: scripts/publish-gate.mjs no-ops (exit 0, nothing
-          # published) unless this repository variable is exactly "true".
-          TOOLKIT_PUBLISH_ENABLED: ${{ vars.TOOLKIT_PUBLISH_ENABLED }}
+      - name: Create the tags and GitHub releases
+        run: node scripts/github-releases.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -3,7 +3,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-24T21:02:11.405Z",
+    "timestamp": "2026-12-25T22:43:10.634Z",
     "tools": [
       {
         "vendor": "leviro",
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "leviro:lockfile-sha256",
-        "value": "14bb603ddbafbc250303f3a93aa808c7d22173c5358e196cc2c4b1938ed33afa"
+        "value": "2fe36930156072f47deabf59e74bc7b79341a9958d8b51407a1c361e16bf98d6"
       },
       {
         "name": "leviro:workspace",

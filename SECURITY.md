@@ -31,9 +31,7 @@ High-value reports:
 
 ## Supported versions
 
-| Package                | Version | Supported |
-| ---------------------- | ------- | --------- |
-| `@leviro/toolkit-core` | 0.1.x   | Yes       |
+The newest version of each `@leviro/toolkit-*` package is supported.
 
 Pre-1.0 releases may change APIs across minors; security fixes are
 backported to the latest 0.x minor only.

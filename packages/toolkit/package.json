@@ -1,0 +1,672 @@
+{
+  "name": "@leviro/toolkit",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/toolkit"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "description": "All Leviro Toolkit packages in one install: PDF, images, text, data, documents, audio, video and utilities. Typed, for the browser and Node.js.",
+  "keywords": [
+    "leviro",
+    "toolkit",
+    "pdf",
+    "image",
+    "text",
+    "data",
+    "xlsx",
+    "audio",
+    "video",
+    "arabic"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "audio": [
+        "./dist/audio.d.ts"
+      ],
+      "audio/manifest": [
+        "./dist/audio/manifest.d.ts"
+      ],
+      "core": [
+        "./dist/core.d.ts"
+      ],
+      "data": [
+        "./dist/data.d.ts"
+      ],
+      "data/json": [
+        "./dist/data/json.d.ts"
+      ],
+      "data/csv": [
+        "./dist/data/csv.d.ts"
+      ],
+      "data/yaml": [
+        "./dist/data/yaml.d.ts"
+      ],
+      "data/xml": [
+        "./dist/data/xml.d.ts"
+      ],
+      "data/manifest": [
+        "./dist/data/manifest.d.ts"
+      ],
+      "documents": [
+        "./dist/documents.d.ts"
+      ],
+      "documents/xlsx": [
+        "./dist/documents/xlsx.d.ts"
+      ],
+      "documents/pdf-text": [
+        "./dist/documents/pdf-text.d.ts"
+      ],
+      "documents/manifest": [
+        "./dist/documents/manifest.d.ts"
+      ],
+      "image": [
+        "./dist/image.d.ts"
+      ],
+      "image/browser": [
+        "./dist/image/browser.d.ts"
+      ],
+      "image/node-sharp": [
+        "./dist/image/node-sharp.d.ts"
+      ],
+      "image/manifest": [
+        "./dist/image/manifest.d.ts"
+      ],
+      "pdf": [
+        "./dist/pdf.d.ts"
+      ],
+      "pdf/browser-render": [
+        "./dist/pdf/browser-render.d.ts"
+      ],
+      "pdf/text-extract": [
+        "./dist/pdf/text-extract.d.ts"
+      ],
+      "pdf/manifest": [
+        "./dist/pdf/manifest.d.ts"
+      ],
+      "text": [
+        "./dist/text.d.ts"
+      ],
+      "text/manifest": [
+        "./dist/text/manifest.d.ts"
+      ],
+      "text/markdown": [
+        "./dist/text/markdown.d.ts"
+      ],
+      "text/html-to-markdown": [
+        "./dist/text/html-to-markdown.d.ts"
+      ],
+      "utils": [
+        "./dist/utils.d.ts"
+      ],
+      "utils/crypto": [
+        "./dist/utils/crypto.d.ts"
+      ],
+      "utils/encoding": [
+        "./dist/utils/encoding.d.ts"
+      ],
+      "utils/codes": [
+        "./dist/utils/codes.d.ts"
+      ],
+      "utils/qr": [
+        "./dist/utils/qr.d.ts"
+      ],
+      "utils/dates": [
+        "./dist/utils/dates.d.ts"
+      ],
+      "utils/calculators": [
+        "./dist/utils/calculators.d.ts"
+      ],
+      "utils/color": [
+        "./dist/utils/color.d.ts"
+      ],
+      "utils/prayer-times": [
+        "./dist/utils/prayer-times.d.ts"
+      ],
+      "utils/manifest": [
+        "./dist/utils/manifest.d.ts"
+      ],
+      "video": [
+        "./dist/video.d.ts"
+      ],
+      "video/node-ffmpeg": [
+        "./dist/video/node-ffmpeg.d.ts"
+      ],
+      "video/browser-ffmpeg": [
+        "./dist/video/browser-ffmpeg.d.ts"
+      ],
+      "video/manifest": [
+        "./dist/video/manifest.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.mjs"
+    },
+    "./audio": {
+      "import": {
+        "types": "./dist/audio.d.ts",
+        "default": "./dist/audio.mjs"
+      },
+      "require": {
+        "types": "./dist/audio.d.cts",
+        "default": "./dist/audio.cjs"
+      },
+      "default": "./dist/audio.mjs"
+    },
+    "./audio/manifest": {
+      "import": {
+        "types": "./dist/audio/manifest.d.ts",
+        "default": "./dist/audio/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/audio/manifest.d.cts",
+        "default": "./dist/audio/manifest.cjs"
+      },
+      "default": "./dist/audio/manifest.mjs"
+    },
+    "./core": {
+      "import": {
+        "types": "./dist/core.d.ts",
+        "default": "./dist/core.mjs"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "default": "./dist/core.cjs"
+      },
+      "default": "./dist/core.mjs"
+    },
+    "./data": {
+      "import": {
+        "types": "./dist/data.d.ts",
+        "default": "./dist/data.mjs"
+      },
+      "require": {
+        "types": "./dist/data.d.cts",
+        "default": "./dist/data.cjs"
+      },
+      "default": "./dist/data.mjs"
+    },
+    "./data/json": {
+      "import": {
+        "types": "./dist/data/json.d.ts",
+        "default": "./dist/data/json.mjs"
+      },
+      "require": {
+        "types": "./dist/data/json.d.cts",
+        "default": "./dist/data/json.cjs"
+      },
+      "default": "./dist/data/json.mjs"
+    },
+    "./data/csv": {
+      "import": {
+        "types": "./dist/data/csv.d.ts",
+        "default": "./dist/data/csv.mjs"
+      },
+      "require": {
+        "types": "./dist/data/csv.d.cts",
+        "default": "./dist/data/csv.cjs"
+      },
+      "default": "./dist/data/csv.mjs"
+    },
+    "./data/yaml": {
+      "import": {
+        "types": "./dist/data/yaml.d.ts",
+        "default": "./dist/data/yaml.mjs"
+      },
+      "require": {
+        "types": "./dist/data/yaml.d.cts",
+        "default": "./dist/data/yaml.cjs"
+      },
+      "default": "./dist/data/yaml.mjs"
+    },
+    "./data/xml": {
+      "import": {
+        "types": "./dist/data/xml.d.ts",
+        "default": "./dist/data/xml.mjs"
+      },
+      "require": {
+        "types": "./dist/data/xml.d.cts",
+        "default": "./dist/data/xml.cjs"
+      },
+      "default": "./dist/data/xml.mjs"
+    },
+    "./data/manifest": {
+      "import": {
+        "types": "./dist/data/manifest.d.ts",
+        "default": "./dist/data/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/data/manifest.d.cts",
+        "default": "./dist/data/manifest.cjs"
+      },
+      "default": "./dist/data/manifest.mjs"
+    },
+    "./documents": {
+      "import": {
+        "types": "./dist/documents.d.ts",
+        "default": "./dist/documents.mjs"
+      },
+      "require": {
+        "types": "./dist/documents.d.cts",
+        "default": "./dist/documents.cjs"
+      },
+      "default": "./dist/documents.mjs"
+    },
+    "./documents/xlsx": {
+      "import": {
+        "types": "./dist/documents/xlsx.d.ts",
+        "default": "./dist/documents/xlsx.mjs"
+      },
+      "require": {
+        "types": "./dist/documents/xlsx.d.cts",
+        "default": "./dist/documents/xlsx.cjs"
+      },
+      "default": "./dist/documents/xlsx.mjs"
+    },
+    "./documents/pdf-text": {
+      "import": {
+        "types": "./dist/documents/pdf-text.d.ts",
+        "default": "./dist/documents/pdf-text.mjs"
+      },
+      "require": {
+        "types": "./dist/documents/pdf-text.d.cts",
+        "default": "./dist/documents/pdf-text.cjs"
+      },
+      "default": "./dist/documents/pdf-text.mjs"
+    },
+    "./documents/manifest": {
+      "import": {
+        "types": "./dist/documents/manifest.d.ts",
+        "default": "./dist/documents/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/documents/manifest.d.cts",
+        "default": "./dist/documents/manifest.cjs"
+      },
+      "default": "./dist/documents/manifest.mjs"
+    },
+    "./image": {
+      "import": {
+        "types": "./dist/image.d.ts",
+        "default": "./dist/image.mjs"
+      },
+      "require": {
+        "types": "./dist/image.d.cts",
+        "default": "./dist/image.cjs"
+      },
+      "default": "./dist/image.mjs"
+    },
+    "./image/browser": {
+      "import": {
+        "types": "./dist/image/browser.d.ts",
+        "default": "./dist/image/browser.mjs"
+      },
+      "require": {
+        "types": "./dist/image/browser.d.cts",
+        "default": "./dist/image/browser.cjs"
+      },
+      "default": "./dist/image/browser.mjs"
+    },
+    "./image/node-sharp": {
+      "import": {
+        "types": "./dist/image/node-sharp.d.ts",
+        "default": "./dist/image/node-sharp.mjs"
+      },
+      "require": {
+        "types": "./dist/image/node-sharp.d.cts",
+        "default": "./dist/image/node-sharp.cjs"
+      },
+      "default": "./dist/image/node-sharp.mjs"
+    },
+    "./image/manifest": {
+      "import": {
+        "types": "./dist/image/manifest.d.ts",
+        "default": "./dist/image/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/image/manifest.d.cts",
+        "default": "./dist/image/manifest.cjs"
+      },
+      "default": "./dist/image/manifest.mjs"
+    },
+    "./pdf": {
+      "import": {
+        "types": "./dist/pdf.d.ts",
+        "default": "./dist/pdf.mjs"
+      },
+      "require": {
+        "types": "./dist/pdf.d.cts",
+        "default": "./dist/pdf.cjs"
+      },
+      "default": "./dist/pdf.mjs"
+    },
+    "./pdf/browser-render": {
+      "import": {
+        "types": "./dist/pdf/browser-render.d.ts",
+        "default": "./dist/pdf/browser-render.mjs"
+      },
+      "require": {
+        "types": "./dist/pdf/browser-render.d.cts",
+        "default": "./dist/pdf/browser-render.cjs"
+      },
+      "default": "./dist/pdf/browser-render.mjs"
+    },
+    "./pdf/text-extract": {
+      "import": {
+        "types": "./dist/pdf/text-extract.d.ts",
+        "default": "./dist/pdf/text-extract.mjs"
+      },
+      "require": {
+        "types": "./dist/pdf/text-extract.d.cts",
+        "default": "./dist/pdf/text-extract.cjs"
+      },
+      "default": "./dist/pdf/text-extract.mjs"
+    },
+    "./pdf/manifest": {
+      "import": {
+        "types": "./dist/pdf/manifest.d.ts",
+        "default": "./dist/pdf/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/pdf/manifest.d.cts",
+        "default": "./dist/pdf/manifest.cjs"
+      },
+      "default": "./dist/pdf/manifest.mjs"
+    },
+    "./text": {
+      "import": {
+        "types": "./dist/text.d.ts",
+        "default": "./dist/text.mjs"
+      },
+      "require": {
+        "types": "./dist/text.d.cts",
+        "default": "./dist/text.cjs"
+      },
+      "default": "./dist/text.mjs"
+    },
+    "./text/manifest": {
+      "import": {
+        "types": "./dist/text/manifest.d.ts",
+        "default": "./dist/text/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/text/manifest.d.cts",
+        "default": "./dist/text/manifest.cjs"
+      },
+      "default": "./dist/text/manifest.mjs"
+    },
+    "./text/markdown": {
+      "import": {
+        "types": "./dist/text/markdown.d.ts",
+        "default": "./dist/text/markdown.mjs"
+      },
+      "require": {
+        "types": "./dist/text/markdown.d.cts",
+        "default": "./dist/text/markdown.cjs"
+      },
+      "default": "./dist/text/markdown.mjs"
+    },
+    "./text/html-to-markdown": {
+      "import": {
+        "types": "./dist/text/html-to-markdown.d.ts",
+        "default": "./dist/text/html-to-markdown.mjs"
+      },
+      "require": {
+        "types": "./dist/text/html-to-markdown.d.cts",
+        "default": "./dist/text/html-to-markdown.cjs"
+      },
+      "default": "./dist/text/html-to-markdown.mjs"
+    },
+    "./utils": {
+      "import": {
+        "types": "./dist/utils.d.ts",
+        "default": "./dist/utils.mjs"
+      },
+      "require": {
+        "types": "./dist/utils.d.cts",
+        "default": "./dist/utils.cjs"
+      },
+      "default": "./dist/utils.mjs"
+    },
+    "./utils/crypto": {
+      "import": {
+        "types": "./dist/utils/crypto.d.ts",
+        "default": "./dist/utils/crypto.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/crypto.d.cts",
+        "default": "./dist/utils/crypto.cjs"
+      },
+      "default": "./dist/utils/crypto.mjs"
+    },
+    "./utils/encoding": {
+      "import": {
+        "types": "./dist/utils/encoding.d.ts",
+        "default": "./dist/utils/encoding.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/encoding.d.cts",
+        "default": "./dist/utils/encoding.cjs"
+      },
+      "default": "./dist/utils/encoding.mjs"
+    },
+    "./utils/codes": {
+      "import": {
+        "types": "./dist/utils/codes.d.ts",
+        "default": "./dist/utils/codes.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/codes.d.cts",
+        "default": "./dist/utils/codes.cjs"
+      },
+      "default": "./dist/utils/codes.mjs"
+    },
+    "./utils/qr": {
+      "import": {
+        "types": "./dist/utils/qr.d.ts",
+        "default": "./dist/utils/qr.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/qr.d.cts",
+        "default": "./dist/utils/qr.cjs"
+      },
+      "default": "./dist/utils/qr.mjs"
+    },
+    "./utils/dates": {
+      "import": {
+        "types": "./dist/utils/dates.d.ts",
+        "default": "./dist/utils/dates.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/dates.d.cts",
+        "default": "./dist/utils/dates.cjs"
+      },
+      "default": "./dist/utils/dates.mjs"
+    },
+    "./utils/calculators": {
+      "import": {
+        "types": "./dist/utils/calculators.d.ts",
+        "default": "./dist/utils/calculators.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/calculators.d.cts",
+        "default": "./dist/utils/calculators.cjs"
+      },
+      "default": "./dist/utils/calculators.mjs"
+    },
+    "./utils/color": {
+      "import": {
+        "types": "./dist/utils/color.d.ts",
+        "default": "./dist/utils/color.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/color.d.cts",
+        "default": "./dist/utils/color.cjs"
+      },
+      "default": "./dist/utils/color.mjs"
+    },
+    "./utils/prayer-times": {
+      "import": {
+        "types": "./dist/utils/prayer-times.d.ts",
+        "default": "./dist/utils/prayer-times.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/prayer-times.d.cts",
+        "default": "./dist/utils/prayer-times.cjs"
+      },
+      "default": "./dist/utils/prayer-times.mjs"
+    },
+    "./utils/manifest": {
+      "import": {
+        "types": "./dist/utils/manifest.d.ts",
+        "default": "./dist/utils/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/manifest.d.cts",
+        "default": "./dist/utils/manifest.cjs"
+      },
+      "default": "./dist/utils/manifest.mjs"
+    },
+    "./video": {
+      "import": {
+        "types": "./dist/video.d.ts",
+        "default": "./dist/video.mjs"
+      },
+      "require": {
+        "types": "./dist/video.d.cts",
+        "default": "./dist/video.cjs"
+      },
+      "default": "./dist/video.mjs"
+    },
+    "./video/node-ffmpeg": {
+      "import": {
+        "types": "./dist/video/node-ffmpeg.d.ts",
+        "default": "./dist/video/node-ffmpeg.mjs"
+      },
+      "require": {
+        "types": "./dist/video/node-ffmpeg.d.cts",
+        "default": "./dist/video/node-ffmpeg.cjs"
+      },
+      "default": "./dist/video/node-ffmpeg.mjs"
+    },
+    "./video/browser-ffmpeg": {
+      "import": {
+        "types": "./dist/video/browser-ffmpeg.d.ts",
+        "default": "./dist/video/browser-ffmpeg.mjs"
+      },
+      "require": {
+        "types": "./dist/video/browser-ffmpeg.d.cts",
+        "default": "./dist/video/browser-ffmpeg.cjs"
+      },
+      "default": "./dist/video/browser-ffmpeg.mjs"
+    },
+    "./video/manifest": {
+      "import": {
+        "types": "./dist/video/manifest.d.ts",
+        "default": "./dist/video/manifest.mjs"
+      },
+      "require": {
+        "types": "./dist/video/manifest.d.cts",
+        "default": "./dist/video/manifest.cjs"
+      },
+      "default": "./dist/video/manifest.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@leviro/toolkit-audio": "workspace:^",
+    "@leviro/toolkit-core": "workspace:^",
+    "@leviro/toolkit-data": "workspace:^",
+    "@leviro/toolkit-documents": "workspace:^",
+    "@leviro/toolkit-image": "workspace:^",
+    "@leviro/toolkit-pdf": "workspace:^",
+    "@leviro/toolkit-text": "workspace:^",
+    "@leviro/toolkit-utils": "workspace:^",
+    "@leviro/toolkit-video": "workspace:^"
+  },
+  "peerDependencies": {
+    "@ffmpeg/ffmpeg": ">=0.12 <0.13",
+    "adhan": "^4.4.4",
+    "marked": ">=12 <18",
+    "pdfjs-dist": ">=6.2.108 <7.0.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "turndown": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@ffmpeg/ffmpeg": {
+      "optional": true
+    },
+    "adhan": {
+      "optional": true
+    },
+    "marked": {
+      "optional": true
+    },
+    "pdfjs-dist": {
+      "optional": true
+    },
+    "qrcode": {
+      "optional": true
+    },
+    "sharp": {
+      "optional": true
+    },
+    "turndown": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sync": "node scripts/build.mjs --write",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "size": "size-limit",
+    "lint:pack": "publint --strict && attw --pack ."
+  },
+  "size-limit": [
+    {
+      "name": "text path (gzip, only that package is pulled in)",
+      "path": "dist/text.mjs",
+      "gzip": true,
+      "limit": "14 kB"
+    }
+  ],
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/node": "^26.6.12",
+    "publint": "^0.3.25",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

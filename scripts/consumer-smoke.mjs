@@ -2,7 +2,7 @@
 /**
  * Consumer smoke test against ACTUAL PACKED TARBALLS — no workspace links, no dist aliases.
  *
- * Packs all nine publishable workspace packages with `pnpm pack`, installs the
+ * Packs all ten publishable workspace packages with `pnpm pack`, installs the
  * tarballs into isolated temporary consumer projects, and verifies:
  *
  *   1. Node ESM ("type": "module", `import`) across all packages & subpaths
@@ -1148,6 +1148,81 @@ export async function run(fontBytes) {
       return 'ESM + CJS + TS + SEA + browser bundle OK';
     },
   );
+
+  // =========================================================================
+  // 6b. @leviro/toolkit: one install, every package behind its own path
+  // =========================================================================
+  await check('@leviro/toolkit in one install (ESM, CJS, TS NodeNext)', async () => {
+    const version = JSON.parse(
+      readFileSync(join(ROOT, 'packages', 'toolkit', 'package.json'), 'utf8'),
+    ).version;
+    const all = join(PACK_DIR, `leviro-toolkit-${version}.tgz`);
+    const dir = join(work, 'all');
+    mkdirSafe(dir);
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: 'smoke-all', private: true, type: 'module' }),
+    );
+    npmInstallOnline(dir, [all, ...Object.values(tgz)]);
+    writeFileSync(
+      join(dir, 'run.mjs'),
+      `import assert from 'node:assert/strict';
+import { pdf, text } from '@leviro/toolkit';
+import { generatePdfText } from '@leviro/toolkit/documents';
+import { inspectPdf, mergePdf } from '@leviro/toolkit/pdf';
+import { slugify } from '@leviro/toolkit/text';
+import { shaHex } from '@leviro/toolkit/utils/crypto';
+import manifest from '@leviro/toolkit/video/manifest';
+import * as original from '@leviro/toolkit-pdf';
+const page = await generatePdfText({ blocks: ['Hello'] });
+assert.equal((await inspectPdf(await mergePdf([page, page]))).pageCount, 2);
+assert.equal(pdf.mergePdf, mergePdf);
+assert.equal(original.mergePdf, mergePdf);
+assert.equal(text.slugify, slugify);
+assert.equal(typeof shaHex, 'function');
+assert.ok(manifest.length > 0);
+`,
+    );
+    writeFileSync(
+      join(dir, 'run.cjs'),
+      `const assert = require('node:assert/strict');
+const all = require('@leviro/toolkit');
+assert.deepEqual(Object.keys(all).sort(), ${JSON.stringify([...PACKAGES].sort())});
+assert.equal(require('@leviro/toolkit/pdf').mergePdf, all.pdf.mergePdf);
+assert.ok(require('@leviro/toolkit/video/manifest').default.length > 0);
+`,
+    );
+    writeFileSync(
+      join(dir, 'types.ts'),
+      `import { pdf } from '@leviro/toolkit';
+import { mergePdf } from '@leviro/toolkit/pdf';
+import { type QrOutcome, qrSvg } from '@leviro/toolkit/utils/qr';
+export const same: typeof pdf.mergePdf = mergePdf;
+export const qr: typeof qrSvg = qrSvg;
+export type Outcome = QrOutcome<string>;
+// @ts-expect-error a wrong name must not type-check, which proves the types load
+import { notThere } from '@leviro/toolkit/pdf';
+`,
+    );
+    writeFileSync(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          target: 'ES2022',
+          lib: ['ES2022', 'DOM'],
+          types: [],
+          strict: true,
+          noEmit: true,
+        },
+        files: ['types.ts'],
+      }),
+    );
+    run(process.execPath, ['run.mjs'], { cwd: dir });
+    run(process.execPath, ['run.cjs'], { cwd: dir });
+    tscCheck(dir);
+  });
 
   // =========================================================================
   // 7. Installed optional peers (each isolated so failures report cleanly)

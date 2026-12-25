@@ -48,9 +48,13 @@ const EXPECTED_PACKAGES = [
   'image',
   'pdf',
   'text',
+  'toolkit',
   'utils',
   'video',
 ];
+// Re-exports the other packages. It has no descriptors, and `typesVersions`
+// stands in for the per-path package.json files.
+const AGGREGATE = 'toolkit';
 const OPTIONAL_PEERS = [
   'sharp',
   'pdfjs-dist',
@@ -341,7 +345,7 @@ export function validatePackageManifestEntry({
         problems.push(`${label}: exports["${subpath}"] target "${rel}" does not exist`);
       }
     }
-    if (subpath === '.' || subpath === './package.json') continue;
+    if (subpath === '.' || subpath === './package.json' || dirName === AGGREGATE) continue;
     const subDirName = subpath.replace(/^\.\//, '');
     const shimPath = join(pkgDir, subDirName, 'package.json');
     if (!fileExists(shimPath)) {
@@ -365,7 +369,7 @@ export function validatePackageManifestEntry({
     }
   }
 
-  if (dirName !== 'core' && !exportsMap['./manifest']) {
+  if (dirName !== 'core' && dirName !== AGGREGATE && !exportsMap['./manifest']) {
     problems.push(`${label}: missing "./manifest" export`);
   }
 
@@ -636,6 +640,8 @@ export async function checkAllPackages(rootDir = ROOT) {
       }
       continue;
     }
+
+    if (dirName === AGGREGATE) continue;
 
     const manifestPath = resolveImportPath(pkgDir, pkg.exports ?? {}, './manifest');
     if (!manifestPath || !existsSync(manifestPath)) {

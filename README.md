@@ -1,75 +1,145 @@
-# Leviro Toolkit
+<div align="center">
 
-Zero-dependency-first TypeScript toolkit. Simple functions, web-standards binary contracts (`Uint8Array`), dual ESM+CJS builds, browser and Node.js compatibility, defense-by-default input limits.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+  <img src=".github/assets/logo-light.svg" alt="Leviro Toolkit" width="380">
+</picture>
 
-**Status: Phase 1 (in progress).** Currently ships `@leviro/toolkit-core`, `@leviro/toolkit-text`, `@leviro/toolkit-data`, `@leviro/toolkit-pdf`, `@leviro/toolkit-documents`, `@leviro/toolkit-audio`, `@leviro/toolkit-video`, `@leviro/toolkit-utils`, and `@leviro/toolkit-image`.
+**Small, typed TypeScript tools for PDF, images, text, data, audio and video.**<br>
+They run in the browser and in Node.js, on your machine, with no account and no API key.
+
+[![npm](https://img.shields.io/npm/v/@leviro/toolkit?label=npm&color=1755ED)](https://www.npmjs.com/package/@leviro/toolkit)
+[![CI](https://github.com/leviro/toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/leviro/toolkit/actions/workflows/ci.yml)
+[![Node](https://img.shields.io/badge/node-%E2%89%A5%2020-0CABC9)](#where-it-runs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1755ED)](./LICENSE)
+
+[Packages](#packages) · [Examples](#examples) · [Safety](#safe-with-files-from-strangers) · [Contributing](./CONTRIBUTING.md)
+
+</div>
+
+## Quick start
+
+```sh
+npm install @leviro/toolkit
+```
+
+```ts
+import { mergePdf } from '@leviro/toolkit/pdf';
+
+const merged = await mergePdf([invoicePdf, receiptPdf]); // Uint8Array in, Uint8Array out
+```
+
+Need one part only? Install that package, for example `npm install @leviro/toolkit-pdf`, and import
+from `@leviro/toolkit-pdf`. Both load the same code, in ESM and CommonJS.
 
 ## Packages
 
-| Package                                             | Version | Deps                                                                      | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------------------------------------- | ------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@leviro/toolkit-core`](./packages/core)           | 0.1.0   | **none**                                                                  | `ToolkitError` + stable error codes, `toUint8Array` binary contract, `sniffFormat` magic bytes, ZIP-bomb / Zip Slip / ZIP64 / office-polyglot guards (`inspectZip`, `assertSafeArchive`, `assertOfficeArchive`), `sanitizeFilename`, abort/timeout/progress contracts, `ToolDescriptor` types.                                                                                                                                                                                                                                                                                                                                                                                      |
-| [`@leviro/toolkit-text`](./packages/text)           | 0.2.0   | core                                                                      | `markdownToWhatsapp` (locale-neutral table blocks), `removeTashkeel`, `normalizeArabic`, `normalizeDigits`, `detectScript`/`arabicLetterRatio`, `countTextStats`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| [`@leviro/toolkit-data`](./packages/data)           | 0.1.0   | core, js-yaml, fast-xml-parser                                            | `formatJson`/`validateJson`/`jsonToTypeScript`, `parseCsv`/`serializeCsv` (formula-injection guard), `parseYaml`/`dumpYaml`, `parseXml`/`serializeXml` (bounded entity expansion), `convertData` (JSON↔YAML↔CSV↔XML). Subpaths `/json` `/csv` `/yaml` `/xml`.                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| [`@leviro/toolkit-pdf`](./packages/pdf)             | 0.2.0   | core, @leviro/toolkit-image (pdf-lib inlined; `pdfjs-dist` optional peer) | `mergePdf` (input-order page contract), `splitPdf` (strict-range extract + chunked burst), `organizePdf` (reorder/drop/duplicate + rotation), `inspectPdf` (geometry/metadata/encrypted verdict), `parsePageRanges` (strict by default; tolerant mode), bounded image-to-PDF `jpegForPdf`/`rasterWithinBudget`/`imagesToPdf`/`inspectImageHeader`/`planRasterWithinBudget`. Byte/page/pixel/output budgets, typed encrypted/malformed handling, per-page progress + cancellation. Subpaths `/browser-render` (PNG pages, caller-injected canvas), `/text-extract`, `/manifest` (12 descriptors); pdfjs-dist is a lazy optional peer, never bundled.                                 |
-| [`@leviro/toolkit-documents`](./packages/documents) | 0.1.0   | core (fflate, pdf-lib)                                                    | Bomb-guarded `parseXlsx` (bounded inflation, formula cached-results), typed `buildXlsx` with formula neutralisation, and Unicode/Arabic-capable `generatePdfText` with caller-provided TTF bytes (no font assets ship, so no OFL obligations travel). Subpaths `/xlsx` `/pdf-text` `/manifest`.                                                                                                                                                                                                                                                                                                                                                                                     |
-| [`@leviro/toolkit-audio`](./packages/audio)         | 0.1.0   | core                                                                      | Pure FFmpeg argument builders: `trimAudio` (stream-copy default), `extractAudio` (`-vn`, mp3 default), `convertAudio` (format required; lossless-bitrate rejection), `toVoiceNote` (mono Opus/Ogg). Whitelist-only formats/codecs, validated numbers, `%input%`/`%output%` tokens — no engine bundled; execution via an injected `FfmpegRunner`. Subpath `/manifest`.                                                                                                                                                                                                                                                                                                               |
-| [`@leviro/toolkit-video`](./packages/video)         | 0.1.0   | core (`@ffmpeg/ffmpeg` optional peer, browser only)                       | Pure builders `muteVideo`/`trimVideo`/`convertVideo`, media-tier limits (250 MB full / 75 MB reduced), `/node-ffmpeg` runner (external binary, `spawn` shell:false, SIGTERM→SIGKILL cancel, byte budgets) and `/browser-ffmpeg` wrapper (caller-supplied `@ffmpeg/ffmpeg` + self-hosted core, terminate-on-cancel). No FFmpeg binary or GPL WASM core ships. Subpaths `/node-ffmpeg` `/browser-ffmpeg` `/manifest`.                                                                                                                                                                                                                                                                 |
-| [`@leviro/toolkit-utils`](./packages/utils)         | 0.1.0   | core (`qrcode`, `adhan` optional peers)                                   | `/crypto` (CSPRNG password/secret/UUID, `secureInt` with rejection sampling, SHA-256 via WebCrypto/Node, entropy math), `/encoding` (strict base64, hex/bin/dec, number bases, **decode-only** JWT, query params), `/codes` (Code-128B+SVG, vCard 3.0, WiFi-QR payload), `/dates` (age, duration, TZ meeting slots, Hijri Umm al-Qura, cron parse/next-run), `/calculators` (units, BMI, TDEE Mifflin-St Jeor, VAT, tip, discount, GPA, zakat with caller-provided prices), `/color` (hex/rgb/hsl, WCAG contrast, palettes), `/qr` (`qrMatrix`/`qrSvg`/`qrDataUrl` + ECC step-down, optional `qrcode` peer), `/prayer-times` (optional `adhan` peer), `/manifest` (33 descriptors). |
-| [`@leviro/toolkit-image`](./packages/image)         | 0.1.0   | core (`sharp` optional peer, Node only)                                   | Bounds-hardened `parseExif` (range-checked DataView reads, 256-entry IFD cap, cycle-guarded pointers), fail-closed `stripJpegMetadata` (lossless marker walk; rotated Exif/ICC/unusual SOF refused, never returns unstripped bytes), `jpegForPdf`, `computeResize`/`computeCrop`/`fitCropToRatio`/`planTransform` with pixel-ceiling checks before allocation, `SOCIAL_PRESETS`, strict image⇄data-URI (capped before atob). `/browser` (Canvas2D, injectable DOM, pixel-bomb guard), `/node-sharp` (bounded decode, `limitInputPixels`, typed ENGINE_MISSING), `/manifest`.                                                                                                        |
+| Package                                     | What it does                                                                                                                       |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [`toolkit-pdf`](./packages/pdf)             | Merge, split, reorder, rotate and inspect PDFs. Turn images into a PDF. Render pages and extract text with `pdfjs-dist`.           |
+| [`toolkit-image`](./packages/image)         | Read EXIF, strip JPEG metadata without quality loss, plan crops and resizes, social media sizes. Transform with Canvas or `sharp`. |
+| [`toolkit-text`](./packages/text)           | Markdown to WhatsApp, Arabic normalization, Franco-Arabic, slugs, diff, case and line tools.                                       |
+| [`toolkit-data`](./packages/data)           | Format JSON and convert between JSON, YAML, CSV and XML. Generate TypeScript types from JSON.                                      |
+| [`toolkit-documents`](./packages/documents) | Read and write XLSX files. Create text PDFs, including Arabic with your own font.                                                  |
+| [`toolkit-audio`](./packages/audio)         | FFmpeg plans to trim, extract and convert audio, and to make voice notes.                                                          |
+| [`toolkit-video`](./packages/video)         | FFmpeg plans to mute, trim and convert video, with runners for Node.js and the browser.                                            |
+| [`toolkit-utils`](./packages/utils)         | Passwords, hashes, QR and barcodes, Hijri dates, time zones, cron, calculators, colors and prayer times.                           |
+| [`toolkit-core`](./packages/core)           | The shared base: typed errors, file type detection, archive checks and safe file names.                                            |
 
-## Install
+Every name starts with `@leviro/`. Each package has its own README with the full API.
+[`@leviro/toolkit`](./packages/toolkit) installs all nine, with a path for each one.
 
-```sh
-npm install @leviro/toolkit-core
-# or pnpm / yarn / bun
-```
+## Examples
 
-No peer dependencies are required for any core API. No Leviro account, no API key, no telemetry, no network calls.
+**Take pages out of a PDF**
 
 ```ts
-import {
-  ToolkitError,
-  toUint8Array,
-  sniffFormat,
-  assertSafeArchive,
-  sanitizeFilename,
-} from '@leviro/toolkit-core';
+import { inspectPdf, splitPdf } from '@leviro/toolkit-pdf';
 
-const bytes = await toUint8Array(file, { maxBytes: 50 * 1024 * 1024 });
-const format = sniffFormat(bytes); // { category: 'pdf', mime: 'application/pdf', ext: '.pdf' }
-assertSafeArchive(bytes, 'XLSX'); // throws ToolkitError('ARCHIVE_BOMB' | ...) before any decompression
-const name = sanitizeFilename(inputName, { suffix: 'split', ext: '.pdf' });
+const { pageCount } = await inspectPdf(pdf);
+const firstPages = await splitPdf(pdf, { ranges: '1-3,7' });
 ```
 
-Works in Node.js ≥ 20 (ESM and CJS), all evergreen browsers, and edge runtimes.
+**Work with Arabic text**
+
+```ts
+import { francoToArabic, markdownToWhatsapp, normalizeForMatching } from '@leviro/toolkit-text';
+
+normalizeForMatching('الإدارة ١٢٣'); // 'الاداره 123'
+markdownToWhatsapp('**مهم:** الاجتماع الساعة ٥'); // '*مهم:* الاجتماع الساعة ٥'
+```
+
+**Convert data**
+
+```ts
+import { convertData, jsonToTypeScript } from '@leviro/toolkit-data';
+
+convertData('id,name\n1,Mona\n', 'csv', 'json');
+jsonToTypeScript('{"users":[{"id":1,"name":"Mona"}]}');
+```
+
+**Remove location data from a photo**
+
+```ts
+import { parseExif, stripJpegMetadata } from '@leviro/toolkit-image';
+
+const { gps } = await parseExif(photo);
+const { bytes } = await stripJpegMetadata(photo); // the picture itself is not re-encoded
+```
+
+**Make a voice note**
+
+```ts
+import { toVoiceNote } from '@leviro/toolkit-audio';
+import { createNodeFfmpegRunner } from '@leviro/toolkit-video/node-ffmpeg';
+
+const ffmpeg = createNodeFfmpegRunner({ ffmpegPath: 'ffmpeg' });
+const ogg = await ffmpeg.run({ plan: toVoiceNote(), input: mp3, inputExt: 'mp3' });
+```
+
+## Safe with files from strangers
+
+A bot or a web app opens files that it did not create. The toolkit expects that.
+
+- File size, page, pixel and row limits are on by default. Input size is checked before the file is parsed.
+- Archive checks refuse ZIP bombs, path traversal and files that only pretend to be Office documents.
+- Spreadsheet output neutralizes formulas, so a cell cannot run one when someone opens the file.
+- Long operations accept an `AbortSignal` and a time limit.
+- Errors are `ToolkitError` with a stable `code`, so your app can show its own message.
+
+```ts
+import { isToolkitError } from '@leviro/toolkit-core';
+
+try {
+  await mergePdf(files);
+} catch (error) {
+  if (isToolkitError(error) && error.code === 'LIMIT_EXCEEDED') showFileTooLarge();
+}
+```
+
+The limits reduce risk. They do not replace a sandbox. Found a way around one? [Report it privately](./SECURITY.md).
+
+## Where it runs
+
+|                            | Node.js 20+                 | Browser                    |
+| -------------------------- | --------------------------- | -------------------------- |
+| PDF, text, data, documents | yes                         | yes                        |
+| Images                     | with `sharp` for pixel work | with Canvas for pixel work |
+| Audio and video            | with your FFmpeg binary     | with `@ffmpeg/ffmpeg`      |
+
+Large engines are never installed for you. `sharp`, `pdfjs-dist`, `qrcode`, `adhan`, `marked`, `turndown` and FFmpeg are added only when you use a feature that needs one. The toolkit makes no network calls and collects no usage data.
 
 ## Development
 
 ```sh
 pnpm install
-pnpm verify        # lint + typecheck + build + test + size-limit + consumer & browser smoke + package & compliance gates
+pnpm verify
 ```
 
-- `pnpm lint` — Biome
-- `pnpm typecheck` — strict TypeScript (`NodeNext`)
-- `pnpm build` — tsup dual ESM/CJS + declarations
-- `pnpm test` — Vitest unit + adversarial tests
-- `pnpm test:consumer` — installs the **packed tarball** into isolated temp projects (ESM, CJS, esbuild CJS bundle) and runs them
-- `pnpm test:browser` — runs the same core suite inside headless Chromium
-- `pnpm test:compliance` — packs every tarball and asserts `LICENSE`, `README.md`, and (for packages bundling third-party code) `THIRD_PARTY_NOTICES.md` with the exact per-dependency copyright attributions actually ship inside the artifact
-- `pnpm test:docker` — installs the packed tarballs into a clean `node:24-slim` container and runs the PDF pipeline (CI runs it; exits 2 when no local Docker daemon)
-- `pnpm test:sea` — Node SEA feasibility harness: packed tarball → esbuild CJS bundle → injected into a real Node single-executable (exits 2 when postject is unavailable)
+`pnpm verify` runs every local check, including installs of the packed packages and a real Chromium run. [CONTRIBUTING.md](./CONTRIBUTING.md) explains the rules for tests and dependencies.
 
-## Governance
-
-- [CONTRIBUTING.md](./CONTRIBUTING.md) — no copyleft deps, adversarial fixture requirements, Arabic/Unicode checklist.
-- [SECURITY.md](./SECURITY.md) — responsible disclosure.
-- [NOTICE](./NOTICE) — third-party attributions.
-- [docs/LEVIX-INTEGRATION.md](./docs/LEVIX-INTEGRATION.md) — how a bundled Levix-style consumer consumes these packages (runtime ports, injected engines, capability manifests).
-- [docs/FINAL-STATUS.md](./docs/FINAL-STATUS.md) — verified state per commit: test counts, gate results, and the honest list of what is skipped or unproven.
-- Releases: Changesets + npm OIDC Trusted Publishing with provenance (see `.github/workflows/release.yml`; publishing is owner-gated).
+More detail: [verified status](./docs/FINAL-STATUS.md) · [dependency policy](./docs/DEPENDENCY-POLICY.md) · [license policy](./docs/LICENSE-POLICY.md) · [use inside a bundled app](./docs/LEVIX-INTEGRATION.md)
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+[MIT](./LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
