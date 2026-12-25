@@ -14,7 +14,7 @@
 import type { ToolDescriptor } from '@leviro/toolkit-core';
 
 const PKG = '@leviro/toolkit-text';
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const RUNTIMES: ToolDescriptor['runtimes'] = ['browser', 'node', 'worker'];
 
 const DEFAULT_LIMITS = {

@@ -11,7 +11,7 @@
 import type { ToolDescriptor } from '@leviro/toolkit-core';
 
 const PACKAGE = '@leviro/toolkit-pdf';
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const ALL_RUNTIMES: ToolDescriptor['runtimes'] = ['browser', 'node', 'worker'];
 
 const LIMITS_SCHEMA = {
