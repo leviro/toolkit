@@ -1,6 +1,6 @@
 import type { ToolDescriptor } from '@leviro/toolkit-core';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 
 /**
  * Static catalog metadata. The builders are `pure: true` (no I/O, spawns

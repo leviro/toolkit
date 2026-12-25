@@ -1,5 +1,13 @@
 # @leviro/toolkit-documents
 
+## 0.2.1
+
+### Patch Changes
+
+- 9c5340d: Add the repository link and public access settings that npm needs to publish with provenance.
+- Updated dependencies [9c5340d]
+  - @leviro/toolkit-core@0.2.1
+
 ## 0.2.0
 
 ### Minor Changes
