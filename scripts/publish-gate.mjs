@@ -97,7 +97,7 @@ export async function lookUp(packages, fetchImpl = fetch) {
   const published = new Map();
   await Promise.all(
     packages.map(async ({ name }) => {
-      const response = await fetchImpl(`${REGISTRY}/${name.replace('/', '%2f')}`, {
+      const response = await fetchImpl(`${REGISTRY}/${encodeURIComponent(name)}`, {
         headers: { accept: 'application/vnd.npm.install-v1+json' },
         signal: AbortSignal.timeout(30_000),
       });
