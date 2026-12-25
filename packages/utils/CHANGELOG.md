@@ -1,5 +1,11 @@
 # @leviro/toolkit-utils
 
+## 0.2.2
+
+### Patch Changes
+
+- 80b77ed: First release on npm. No code changes.
+
 ## 0.2.1
 
 ### Patch Changes
