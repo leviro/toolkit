@@ -30,13 +30,12 @@ describe('pdf manifest', () => {
     expect(Array.isArray(PDF_TOOL_DESCRIPTORS)).toBe(true);
   });
 
-  it('lists every 0.2.0 tool id exactly once with package/version metadata', () => {
+  it('lists every tool id exactly once with package/version metadata', () => {
     expect(PDF_TOOL_DESCRIPTORS.map((d) => d.id)).toEqual(EXPECTED_IDS);
     expect(new Set(PDF_TOOL_DESCRIPTORS.map((d) => d.id)).size).toBe(EXPECTED_IDS.length);
     for (const descriptor of PDF_TOOL_DESCRIPTORS) {
       expect(descriptor.package).toBe(PACKAGE_JSON.name);
       expect(descriptor.version).toBe(PACKAGE_JSON.version);
-      expect(descriptor.version).toBe('0.2.0');
       expect(descriptor.runtimes.length).toBeGreaterThan(0);
       for (const runtime of descriptor.runtimes) {
         expect(['browser', 'node', 'worker', 'edge']).toContain(runtime);

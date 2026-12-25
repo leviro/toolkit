@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-text",
   "version": "0.3.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/text"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI text toolkit: Markdown→WhatsApp conversion, Arabic normalization, Franco-Arab transliteration, tashkeel removal, script detection, text statistics, case conversion, line tools, diff, slugify, find/replace, SQL/CSS minify+beautify, Morse, SEO meta tags, fancy text — plus Markdown→HTML and HTML→Markdown subpaths on optional marked/turndown peers. Pure functions, Browser + Node.",
@@ -90,6 +95,10 @@
     "turndown": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",

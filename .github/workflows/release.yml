@@ -95,6 +95,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+          # First publish only: a trusted publisher is set in the settings of a
+          # package that already exists. Remove this token once all nine have one.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
           # Owner gate: scripts/publish-gate.mjs no-ops (exit 0, nothing
           # published) unless this repository variable is exactly "true".

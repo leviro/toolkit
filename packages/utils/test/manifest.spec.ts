@@ -3,9 +3,15 @@
  * entries, and the root must re-export every PURE subpath while leaving the
  * engine-backed ones (qr, prayer-times) out.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as root from '../src/index.js';
 import { UTILS_TOOL_DESCRIPTORS } from '../src/manifest.js';
+
+const PACKAGE_JSON = JSON.parse(
+  readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
+) as { version: string };
 
 describe('manifest — descriptors', () => {
   it('ids are unique and dotted', () => {
@@ -17,7 +23,7 @@ describe('manifest — descriptors', () => {
   it('every descriptor carries package, version, runtimes and purity', () => {
     for (const d of UTILS_TOOL_DESCRIPTORS) {
       expect(d.package).toBe('@leviro/toolkit-utils');
-      expect(d.version).toBe('0.1.0');
+      expect(d.version).toBe(PACKAGE_JSON.version);
       expect(d.runtimes.length).toBeGreaterThan(0);
       expect(typeof d.pure).toBe('boolean');
     }

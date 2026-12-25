@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-utils",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/utils"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Zero-UI utilities toolkit: CSPRNG password/secret/UUID/random-int generators, MD5+SHA hashes, base64/URL/JWT/binary/number-base encoders, WiFi-QR/vCard/Code-128 payloads, QR generation (optional qrcode peer), date/timestamp/age/timezone/Hijri/cron helpers, calculators (unit, BMI, TDEE, VAT, tip, discount, percentage, GPA, savings, zakat), color conversion/palettes, and prayer times (optional adhan peer). Pure functions, Browser + Node.",
@@ -168,6 +173,10 @@
     "qrcode": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",

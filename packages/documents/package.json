@@ -2,6 +2,11 @@
   "name": "@leviro/toolkit-documents",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leviro/toolkit.git",
+    "directory": "packages/documents"
+  },
   "type": "module",
   "sideEffects": false,
   "description": "Office-document toolkit: safe XLSX parsing (bomb/path-guarded, formula-aware), typed XLSX generation with formula neutralisation, and Unicode/Arabic-capable PDF text generation with caller-provided fonts. Pure functions, Browser + Node.",
@@ -82,6 +87,10 @@
     "@pdf-lib/fontkit": "^1.1.1",
     "fflate": "^0.8.4",
     "pdf-lib": "^1.17.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",
