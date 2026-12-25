@@ -33,17 +33,17 @@ Install only the packages you need. Each one works on its own, in ESM and Common
 
 ## Packages
 
-| Package | What it does |
-| --- | --- |
-| [`toolkit-pdf`](./packages/pdf) | Merge, split, reorder, rotate and inspect PDFs. Turn images into a PDF. Render pages and extract text with `pdfjs-dist`. |
-| [`toolkit-image`](./packages/image) | Read EXIF, strip JPEG metadata without quality loss, plan crops and resizes, social media sizes. Transform with Canvas or `sharp`. |
-| [`toolkit-text`](./packages/text) | Markdown to WhatsApp, Arabic normalization, Franco-Arabic, slugs, diff, case and line tools. |
-| [`toolkit-data`](./packages/data) | Format JSON and convert between JSON, YAML, CSV and XML. Generate TypeScript types from JSON. |
-| [`toolkit-documents`](./packages/documents) | Read and write XLSX files. Create text PDFs, including Arabic with your own font. |
-| [`toolkit-audio`](./packages/audio) | FFmpeg plans to trim, extract and convert audio, and to make voice notes. |
-| [`toolkit-video`](./packages/video) | FFmpeg plans to mute, trim and convert video, with runners for Node.js and the browser. |
-| [`toolkit-utils`](./packages/utils) | Passwords, hashes, QR and barcodes, Hijri dates, time zones, cron, calculators, colors and prayer times. |
-| [`toolkit-core`](./packages/core) | The shared base: typed errors, file type detection, archive checks and safe file names. |
+| Package                                     | What it does                                                                                                                       |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [`toolkit-pdf`](./packages/pdf)             | Merge, split, reorder, rotate and inspect PDFs. Turn images into a PDF. Render pages and extract text with `pdfjs-dist`.           |
+| [`toolkit-image`](./packages/image)         | Read EXIF, strip JPEG metadata without quality loss, plan crops and resizes, social media sizes. Transform with Canvas or `sharp`. |
+| [`toolkit-text`](./packages/text)           | Markdown to WhatsApp, Arabic normalization, Franco-Arabic, slugs, diff, case and line tools.                                       |
+| [`toolkit-data`](./packages/data)           | Format JSON and convert between JSON, YAML, CSV and XML. Generate TypeScript types from JSON.                                      |
+| [`toolkit-documents`](./packages/documents) | Read and write XLSX files. Create text PDFs, including Arabic with your own font.                                                  |
+| [`toolkit-audio`](./packages/audio)         | FFmpeg plans to trim, extract and convert audio, and to make voice notes.                                                          |
+| [`toolkit-video`](./packages/video)         | FFmpeg plans to mute, trim and convert video, with runners for Node.js and the browser.                                            |
+| [`toolkit-utils`](./packages/utils)         | Passwords, hashes, QR and barcodes, Hijri dates, time zones, cron, calculators, colors and prayer times.                           |
+| [`toolkit-core`](./packages/core)           | The shared base: typed errors, file type detection, archive checks and safe file names.                                            |
 
 Every name starts with `@leviro/`. Each package has its own README with the full API.
 
@@ -119,11 +119,11 @@ The limits reduce risk. They do not replace a sandbox. Found a way around one? [
 
 ## Where it runs
 
-| | Node.js 20+ | Browser |
-| --- | --- | --- |
-| PDF, text, data, documents | yes | yes |
-| Images | with `sharp` for pixel work | with Canvas for pixel work |
-| Audio and video | with your FFmpeg binary | with `@ffmpeg/ffmpeg` |
+|                            | Node.js 20+                 | Browser                    |
+| -------------------------- | --------------------------- | -------------------------- |
+| PDF, text, data, documents | yes                         | yes                        |
+| Images                     | with `sharp` for pixel work | with Canvas for pixel work |
+| Audio and video            | with your FFmpeg binary     | with `@ffmpeg/ffmpeg`      |
 
 Large engines are never installed for you. `sharp`, `pdfjs-dist`, `qrcode`, `adhan`, `marked`, `turndown` and FFmpeg are added only when you use a feature that needs one. The toolkit makes no network calls and collects no usage data.
 
