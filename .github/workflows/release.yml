@@ -8,8 +8,9 @@ concurrency:
 
 # Started by hand only: Actions, Release, Run workflow, on main. A merge never
 # publishes. The plan job lists the versions that npm does not have. If there are
-# none, the run ends there. Otherwise every check runs on this exact commit, then
-# the packages go to npm, and each one gets a tag and a GitHub release.
+# any, every check runs on this exact commit, then the packages are staged on npm.
+# A maintainer approves them there with 2FA, then starts this workflow again: the
+# tag job gives each version that is public on npm a tag and a GitHub release.
 permissions:
   contents: read
 
@@ -83,8 +84,11 @@ jobs:
   release:
     needs: verify
     runs-on: ubuntu-latest
+    # The npm trusted publishers name this environment. It must allow only main,
+    # because a branch can carry its own version of this file.
+    environment: npm
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,19 +99,32 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          # No cache here: another run could have written to it.
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Publish to npm
+      # npm logs in with the OIDC token of this job. There is no npm token.
+      - name: Stage on npm
         run: pnpm release
         env:
           NPM_CONFIG_PROVENANCE: true
-          # First publish only: a trusted publisher is set in the settings of a
-          # package that already exists. Remove this token once all nine have one.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+
+  tag:
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Create the tags and GitHub releases
         run: node scripts/github-releases.mjs
         env:

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { builtFrom } from './github-releases.mjs';
 import {
   evaluatePublishGate,
   isVerified,
   lookUp,
   planRelease,
   readPackages,
+  readStageResult,
 } from './publish-gate.mjs';
 
 const pdf = { name: '@leviro/toolkit-pdf', version: '0.3.2' };
@@ -61,6 +63,37 @@ test('only a 404 means "new package"; other registry errors stop the run', async
     answer(200, { versions: { '0.3.1': {} }, 'dist-tags': { latest: '0.3.1' } }),
   );
   assert.deepEqual(found.get(pdf.name), { versions: ['0.3.1'], latest: '0.3.1' });
+});
+
+test('only the "staged before" answer of npm is not a failure', () => {
+  const failed = (code, summary) =>
+    readStageResult({
+      status: 1,
+      stdout: JSON.stringify({ error: { code, summary } }),
+      stderr: '',
+    });
+  assert.equal(readStageResult({ status: 0, stdout: '', stderr: '' }).state, 'staged');
+  assert.equal(failed('E409', 'Cannot stage previously published version').state, 'waiting');
+  assert.equal(failed('E409', 'Conflict').state, 'failed');
+  assert.equal(failed('ENEEDAUTH', 'log in').message, 'ENEEDAUTH log in');
+  assert.equal(readStageResult({ status: 1, stdout: '', stderr: 'boom' }).message, 'boom');
+});
+
+test('the tag commit comes from the npm provenance', async () => {
+  const answer = (gitCommit) => async () => {
+    const predicate = {
+      buildDefinition: { resolvedDependencies: [{ digest: { gitCommit } }] },
+    };
+    const payload = Buffer.from(JSON.stringify({ predicate })).toString('base64');
+    const slsa = {
+      predicateType: 'https://slsa.dev/provenance/v1',
+      bundle: { dsseEnvelope: { payload } },
+    };
+    return { ok: true, json: async () => ({ attestations: [slsa] }) };
+  };
+  const commit = 'a'.repeat(40);
+  assert.equal(await builtFrom(pdf.name, pdf.version, answer(commit)), commit);
+  await assert.rejects(builtFrom(pdf.name, pdf.version, answer('main')), /no commit/);
 });
 
 test('all ten packages are read from the workspace', () => {
