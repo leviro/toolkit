@@ -1,7 +1,14 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/browser-render.ts', 'src/text-extract.ts', 'src/manifest.ts'],
+  entry: [
+    'src/index.ts',
+    'src/browser-render.ts',
+    'src/text-extract.ts',
+    'src/manifest.ts',
+    'src/sharp-engine.ts',
+    'src/sharp-engine.browser.ts',
+  ],
   format: ['esm', 'cjs'],
   dts: true,
   sourcemap: true,
@@ -13,6 +20,7 @@ export default defineConfig({
   // tarball entry stays self-contained; /browser-render, /text-extract, and
   // /manifest do not import pdf-lib so they pay zero bytes for it.
   external: [
+    '#sharp-engine',
     '@leviro/toolkit-core',
     '@leviro/toolkit-image',
     '@leviro/toolkit-image/node-sharp',

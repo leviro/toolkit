@@ -18,9 +18,14 @@ describe('countTextStats', () => {
   it('counts Arabic text — whitespace words, not [a-zA-Z] tokens', () => {
     const stats = countTextStats('مرحبا بالعالم\n\nكيف حالك اليوم؟');
     expect(stats.words).toBe(5);
-    // Pinned semantics: `؟`/`۔` are not sentence terminators, only .!?.
     expect(stats.sentences).toBe(1);
     expect(stats.paragraphs).toBe(2);
+  });
+
+  it('treats Arabic question mark (؟) as a sentence terminator', () => {
+    expect(countTextStats('من هنا؟ أنا هنا.').sentences).toBe(2);
+    expect(countTextStats('كيف حالك؟ بخير! وأنت؟').sentences).toBe(3);
+    expect(countTextStats('من هنا؟؟؟ أنا هنا.').sentences).toBe(2);
   });
 
   it('counts mixed-script text in one pass', () => {

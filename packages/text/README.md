@@ -238,7 +238,7 @@ countTextStats('مرحبا بالعالم\n\nكيف حالك؟');
 // { words: 4, characters: 24, sentences: 1, paragraphs: 2, readingTimeSec: 2 }
 ```
 
-Words are whitespace-separated (works identically in any script); sentences split on `.!?` runs; paragraphs on blank lines. `readingTimeSec` is an estimate at `options.readingWpm` (default 200; must be a positive finite number). All functions accept `limits`/`maxChars` (default 5 MB) and throw `ToolkitError('LIMIT_EXCEEDED')`.
+Words are whitespace-separated (works identically in any script); sentences split on `.!?؟` runs; paragraphs on blank lines. `readingTimeSec` is an estimate at `options.readingWpm` (default 200; must be a positive finite number). All functions accept `limits`/`maxChars` (default 5 MB) and throw `ToolkitError('LIMIT_EXCEEDED')`.
 
 ### `decodeUnicodeEscapes(text, options?)`
 
@@ -263,9 +263,8 @@ All functions throw `ToolkitError` from `@leviro/toolkit-core`:
 options (non-function `rowLabel`, non-positive or NaN limits). The functions
 are pure and total over all string inputs: no other failure mode exists.
 
-Inherited behavior quirks (angle-bracket autolinks deleted, heading blank-line
-eater, Arabic sentence terminators, UTF-16 character counts) are documented
-with proposed fixes in [QUIRKS.md](./QUIRKS.md).
+Inherited behavior quirks (heading blank-line eater, Urdu full stop, UTF-16
+character counts) are documented with proposed fixes in [QUIRKS.md](./QUIRKS.md).
 
 ## Development
 

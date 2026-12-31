@@ -6,18 +6,12 @@ quirks below are preserved on purpose: changing them silently would change
 every converted document. Each one lists the proposed fix and why it is not
 applied yet.
 
-## 1. Angle-bracket autolinks are deleted, not kept
+## 1. Angle-bracket autolinks — fixed
 
-`<https://example.com>` comes out as an empty line, not as the URL.
-
-Cause: step 2 strips HTML tags (`<` + letter … `>`) before step 4's autolink
-rule ever sees the text, and `<https:…>` starts with a letter. The old
-pipeline's autolink regex was therefore dead code — the Toolkit port removed
-it entirely (it cost 115 s on 4 MB of `<https:aaa…` input).
-
-Proposed fix: run autolink extraction before HTML stripping, or exclude
-`https?:`/`mailto:` prefixes from the tag rule. Breaking: documents that
-relied on the deletion keep their URLs instead — visible output change.
+`<https://example.com>` and `<mailto:a@b.co>` previously came out empty because
+step 2's HTML tag strip ran before autolinks were handled. Autolinks are now
+unwrapped linearly in step 1b (after code-span/fence extraction, before HTML
+stripping).
 
 ## 2. A heading eats the blank line after it
 
@@ -30,14 +24,13 @@ same newline-eating shape.
 Proposed fix: replace the trailing `\s*#*\s*$` with `[ \t]*#*[ \t]*$`.
 Breaking: every converted document with headings gains a blank line.
 
-## 3. Arabic sentence terminators are not counted
+## 3. Urdu full stop is not a sentence terminator
 
-`countTextStats` splits sentences on `[.!?]+` only. The Arabic question mark
-`؟` and Urdu full stop `۔` do not split, so Arabic prose routinely reports
-fewer sentences than a reader counts.
+`countTextStats` splits sentences on `[.!?؟]+` (Latin `.!?` and Arabic question
+mark `؟`). The Urdu full stop `۔` does not split.
 
-Proposed fix: opt-in option `sentenceTerminators: RegExp` (or a built-in
-`arabic: true` flag adding `؟۔`), default off for compatibility.
+Proposed fix: opt-in option `sentenceTerminators: RegExp`, default off for
+compatibility.
 
 ## 4. `characters` counts UTF-16 code units
 

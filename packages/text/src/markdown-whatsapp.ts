@@ -168,6 +168,63 @@ function isAsciiLetter(ch: string | undefined): boolean {
 }
 
 /**
+ * Unwrap angle-bracket autolinks `<http://...>`, `<https://...>`, `<mailto:...>`.
+ *
+ * Runs right after step 1 (code spans/fences already pulled out) and before
+ * step 2 (`stripHtmlTags`), otherwise the HTML tag stripper deletes them
+ * because they start with `<` + ASCII letter.
+ *
+ * Linear O(n): mirrors `/<((?:https?|mailto):[^>\s]+)>/g` without backtracking.
+ * When a scan from `<scheme:` stops at whitespace `j`, no `<` in `(lt, j)` can
+ * close before the same whitespace either, so advancing `i = j + 1` skips no
+ * valid autolink; hitting EOF proves no `>` remains anywhere in the tail.
+ */
+function unwrapAutolinks(s: string): string {
+  if (!s.includes('<') || !s.includes('>') || !s.includes(':')) return s;
+  let out: string[] | null = null;
+  let last = 0;
+  let i = 0;
+
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt === -1) break;
+    const ch = s.charCodeAt(lt + 1);
+    let schemeEnd = -1;
+    if (ch === 104 /* h */) {
+      if (s.startsWith('https:', lt + 1)) schemeEnd = lt + 7;
+      else if (s.startsWith('http:', lt + 1)) schemeEnd = lt + 6;
+    } else if (ch === 109 /* m */ && s.startsWith('mailto:', lt + 1)) {
+      schemeEnd = lt + 8;
+    }
+
+    if (schemeEnd !== -1) {
+      let j = schemeEnd;
+      while (j < s.length && s[j] !== '>' && !WS.test(s[j]!)) j++;
+      if (j === s.length) {
+        // No `>` anywhere after `schemeEnd`; no later `<` can close either.
+        break;
+      }
+      if (s[j] === '>' && j > schemeEnd) {
+        if (!out) out = [];
+        out.push(s.slice(last, lt), s.slice(lt + 1, j));
+        last = j + 1;
+        i = j + 1;
+        continue;
+      }
+      // Stopped at whitespace (or empty body `<https:>`): no `<` inside
+      // `[lt, j]` can reach a `>` before `s[j]`.
+      i = j + 1;
+      continue;
+    }
+
+    i = lt + 1;
+  }
+  if (!out) return s;
+  out.push(s.slice(last));
+  return out.join('');
+}
+
+/**
  * Strip HTML tags: `<tag attrs>` and `</tag>`, attribute span allowed to run
  * across newlines (the old regex's `[^>]*` did too).
  *
@@ -842,6 +899,11 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
     inlineCodes.push(body);
     return CODEI + (inlineCodes.length - 1) + CODEI;
   });
+
+  // 1b. Autolinks are angle-bracket links, not HTML tags. Unwrap them before
+  // HTML stripping (code spans/fences were already pulled out above), or
+  // `<https://example.com>` is deleted by the tag rule below.
+  s = unwrapAutolinks(s);
 
   // 2. Strip HTML tags (divs, spans, etc.) - keep their text content
   s = stripHtmlTags(s);

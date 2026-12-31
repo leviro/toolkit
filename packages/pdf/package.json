@@ -29,6 +29,30 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "imports": {
+    "#sharp-engine": {
+      "browser": {
+        "import": {
+          "types": "./dist/sharp-engine.browser.d.ts",
+          "default": "./dist/sharp-engine.browser.mjs"
+        },
+        "require": {
+          "types": "./dist/sharp-engine.browser.d.cts",
+          "default": "./dist/sharp-engine.browser.cjs"
+        },
+        "default": "./dist/sharp-engine.browser.mjs"
+      },
+      "import": {
+        "types": "./dist/sharp-engine.d.ts",
+        "default": "./dist/sharp-engine.mjs"
+      },
+      "require": {
+        "types": "./dist/sharp-engine.d.cts",
+        "default": "./dist/sharp-engine.cjs"
+      },
+      "default": "./dist/sharp-engine.mjs"
+    }
+  },
   "exports": {
     ".": {
       "import": {

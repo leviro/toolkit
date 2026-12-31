@@ -2,9 +2,9 @@
  * Text statistics.
  *
  * Counting semantics: words are whitespace-separated after trimming,
- * sentences split on runs of `.!?` (Arabic full stop `۔` and `؟` are NOT
- * sentence terminators here — see QUIRKS.md #3), paragraphs are
- * blank-line separated blocks. `readingTimeSec`
+ * sentences split on runs of `.!?؟` (Arabic question mark `؟` ends a sentence
+ * alongside Latin `.!?`; Urdu full stop `۔` is not a terminator — see
+ * QUIRKS.md #3), paragraphs are blank-line separated blocks. `readingTimeSec`
  * is documented as an estimate at a caller-configurable rate.
  */
 import { ToolkitError } from '@leviro/toolkit-core';
@@ -61,7 +61,7 @@ export function countTextStats(text: string, options?: CountTextStatsOptions): T
     .trim()
     .split(/\s+/)
     .filter((word) => word.length > 0).length;
-  const sentences = text.split(/[.!?]+/).filter((sentence) => sentence.trim().length > 0).length;
+  const sentences = text.split(/[.!?؟]+/).filter((sentence) => sentence.trim().length > 0).length;
   const paragraphs = text.split(/\n+/).filter((para) => para.trim().length > 0).length;
 
   // Rounded up so a partial minute still shows as a minute; zero text is zero.

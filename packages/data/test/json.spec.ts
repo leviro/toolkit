@@ -173,6 +173,39 @@ describe('jsonToTypeScript — interface generation', () => {
   it('deduplicates identical interface shapes', () => {
     const out = jsonToTypeScript('{"a":{"x":1},"b":{"x":2}}');
     expect(out.match(/export interface A/g)).toHaveLength(1);
+    expect(out).not.toContain('export interface B');
+  });
+
+  it('deduplicates identical object shapes across different keys', () => {
+    const out = jsonToTypeScript('{"first":{"a":1},"second":{"a":1}}');
+    expect(out).toBe(
+      'export interface First {\n  a: number;\n}\n\nexport interface Root {\n  first: First;\n  second: First;\n}',
+    );
+    expect(out.match(/export interface\b/g)).toHaveLength(2);
+    assertStrictTypeScriptCompiles(out, 'cross-key-dedup');
+
+    const nested = jsonToTypeScript('{"nested":{"a":{"x":1}},"again":{"x":1}}');
+    expect(nested).toContain('export interface A {\n  x: number;\n}');
+    expect(nested).not.toContain('export interface Again');
+    expect(nested).toContain('again: A;');
+    assertStrictTypeScriptCompiles(nested, 'cross-level-dedup');
+
+    const reordered = jsonToTypeScript('{"first":{"a":1,"b":"s"},"second":{"b":"t","a":2}}');
+    expect(reordered.match(/export interface\b/g)).toHaveLength(2);
+    expect(reordered).toContain('first: First;\n  second: First;');
+    assertStrictTypeScriptCompiles(reordered, 'cross-key-reordered-dedup');
+
+    const shape = { a1: 1, a2: 2, a3: 3, a4: 4, a5: 5, a6: 6, a7: 7, a8: 8 };
+    const exactSample = JSON.stringify({ first: shape, second: { ...shape, a1: 99 } });
+    const exactOut = jsonToTypeScript(exactSample);
+    expect(exactOut.match(/export interface\b/g)).toHaveLength(2);
+    expect(jsonToTypeScript(exactSample, { limits: { maxOutputChars: exactOut.length } })).toBe(
+      exactOut,
+    );
+    expect(() =>
+      jsonToTypeScript(exactSample, { limits: { maxOutputChars: exactOut.length - 1 } }),
+    ).toThrow(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    assertStrictTypeScriptCompiles(exactOut, 'cross-key-exact-budget');
   });
 
   it('quotes non-identifier keys', () => {
