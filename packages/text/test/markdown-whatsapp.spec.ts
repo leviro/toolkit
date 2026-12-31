@@ -213,13 +213,26 @@ describe('markdownToWhatsapp — Toolkit additions', () => {
     expect(convert('- [ ] todo\n- [x] done')).toBe('- ☐ todo\n- ☑ done');
   });
 
-  it('links collapse to bare URLs; angle-bracket autolinks are stripped as HTML', () => {
+  it('links collapse to bare URLs; angle-bracket autolinks unwrap to bare URLs', () => {
     expect(convert('See [docs](https://example.com) now')).toBe('See https://example.com now');
-    // Pipeline order, pinned: the HTML-tag strip (step 2) runs before
-    // the autolink rule (step 4), so `<https://x>` is removed as a tag and the
-    // line goes empty. WhatsApp auto-links bare URLs anyway; consumers who
-    // want the URL preserved should not wrap it in angle brackets.
-    expect(convert('<https://example.com/a>')).toBe('');
+    expect(convert('<https://example.com/a>')).toBe('https://example.com/a');
+  });
+
+  it('preserves angle-bracket autolinks in prose and tables while leaving code spans and fenced blocks byte-identical', () => {
+    expect(convert('see <https://example.com> now')).toBe('see https://example.com now');
+    expect(convert('contact <mailto:a@b.co> today')).toBe('contact mailto:a@b.co today');
+    expect(convert('visit <http://example.com/p?a=1&b=2> now')).toBe(
+      'visit http://example.com/p?a=1&b=2 now',
+    );
+    expect(convert('| Link | Mail |\n|---|---|\n| <https://example.com> | <mailto:a@b.co> |')).toBe(
+      '*Item 1*\n- Link: https://example.com\n- Mail: mailto:a@b.co',
+    );
+    expect(convert('`<https://example.com>` and `<mailto:a@b.co>`')).toBe(
+      '`<https://example.com>` and `<mailto:a@b.co>`',
+    );
+    const fenced = '```\n<https://example.com>\n<mailto:a@b.co>\n```';
+    expect(convert(fenced)).toBe(fenced);
+    expect(convert('<div class="x"><https://example.com></div>')).toBe('https://example.com');
   });
 
   it('reference-style links keep their text', () => {

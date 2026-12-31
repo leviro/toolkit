@@ -17,13 +17,13 @@ function legacySteps234(md: string): string {
   // HTML — a `<script` without `>` survives as literal characters the
   // recipient's chat app renders as text. The production scanner
   // (stripHtmlTags) has the same behaviour, pinned as a quirk in QUIRKS.md.
+  s = s.replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1');
   s = s.replace(/<\/?[a-zA-Z][^>]*>/g, ''); // codeql[js/incomplete-multi-character-sanitization]
   s = s.replace(/!\[[^\]]*]\([^)]*\)/g, '');
   s = s.replace(
     /\[([^\]]+)]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
     (_m: string, _text: string, url: string): string => url,
   );
-  s = s.replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1');
   s = s.replace(/^\s*\[[^\]]+]:\s*\S+.*$/gm, '');
   s = s.replace(/\[([^\]]+)\]\[[^\]]*]/g, '$1');
   return s;
@@ -245,10 +245,10 @@ describe('markdownToWhatsapp — linear scanners (quadratic elimination)', () =>
     expectLinear(build, 15_000, 3000);
   });
 
-  it('angle-bracket autolinks (stripped as HTML by step 2) are linear', () => {
+  it('angle-bracket autolinks (unwrapped by step 1b) are linear', () => {
     // The old pipeline's autolink regex scanned to end-of-input per start
-    // position: 115 s on this input. The rule is dead code after the HTML
-    // strip (documented in QUIRKS.md); the scan must still be linear.
+    // position: 115 s on this input. The linear unwrapAutolinks scanner must
+    // handle unclosed `<https:` runs in O(n).
     // 4.1 MB on one line: the line-indexed rules build their Int32Arrays per
     // pass, so the budget is generous — the point is linearity, not speed.
     // Absolute-ms budgets are machine-dependent (a loaded laptop measured

@@ -601,10 +601,10 @@ async function runDefaultSharpEngine(
   originalWidth: number;
   originalHeight: number;
 }> {
-  const { openImage } = await import('@leviro/toolkit-image/node-sharp');
-  let image: Awaited<ReturnType<typeof openImage>>;
+  const { openDefaultSharpImage } = await import('#sharp-engine');
+  let image: Awaited<ReturnType<typeof openDefaultSharpImage>>;
   try {
-    image = await openImage(bytes, {
+    image = await openDefaultSharpImage(bytes, {
       limitInputPixels: request.limitInputPixels,
       maxBytes: options.maxBytes,
       timeoutMs: options.timeoutMs,

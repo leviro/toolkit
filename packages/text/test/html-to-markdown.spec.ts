@@ -35,6 +35,28 @@ describe('htmlToMarkdown — with the turndown peer installed (real engine)', ()
     expect(out).toContain('| 1 | 2 |');
   });
 
+  it('GFM tables with TH heading row inside tbody or directly in table become pipe tables', async () => {
+    const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
+    const expected = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+    expect(
+      await htmlToMarkdown(
+        '<table><tbody><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></tbody></table>',
+      ),
+    ).toBe(expected);
+    expect(
+      await htmlToMarkdown(
+        '<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>',
+      ),
+    ).toBe(expected);
+    // Mixed th/td first row is not a heading row -> stays raw HTML.
+    const mixed =
+      '<table><tbody><tr><th>A</th><td>B</td></tr><tr><td>1</td><td>2</td></tr></tbody></table>';
+    expect(await htmlToMarkdown(mixed)).toBe(mixed);
+    // Empty first row is not a heading row -> stays raw HTML.
+    const emptyRow = '<table><tbody><tr></tr><tr><td>1</td></tr></tbody></table>';
+    expect(await htmlToMarkdown(emptyRow)).toBe(emptyRow);
+  });
+
   it('GFM rule: a table WITHOUT a heading row stays raw HTML', async () => {
     const { htmlToMarkdown } = await import('../src/html-to-markdown.js');
     const html = '<table><tbody><tr><td>1</td></tr></tbody></table>';

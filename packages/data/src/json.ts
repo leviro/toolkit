@@ -136,7 +136,7 @@ const safeKey = (k: string): string =>
 interface TsContext {
   shapeToName: Map<string, string>;
   usedNames: Set<string>;
-  usedBaseNames: Set<string>;
+  usedArities: Set<number>;
   interfaces: Map<string, string>;
   order: string[];
   /** Running declaration size, charged as interfaces and root type are added. */
@@ -147,13 +147,13 @@ interface TsContext {
 function allocateInterfaceName(
   baseName: string,
   canonicalShape: string,
+  arity: number,
   body: string,
   ctx: TsContext,
   limits: DataLimits,
   isRoot: boolean,
 ): string {
-  const shapeKey = `${baseName}\0${canonicalShape}`;
-  const existing = ctx.shapeToName.get(shapeKey);
+  const existing = ctx.shapeToName.get(canonicalShape);
   if (existing && (!isRoot || existing === ctx.reservedRootName)) {
     return existing;
   }
@@ -178,8 +178,8 @@ function allocateInterfaceName(
   }
 
   ctx.usedNames.add(candidate);
-  ctx.usedBaseNames.add(baseName);
-  ctx.shapeToName.set(shapeKey, candidate);
+  ctx.usedArities.add(arity);
+  ctx.shapeToName.set(canonicalShape, candidate);
   ctx.interfaces.set(candidate, decl);
   ctx.order.push(candidate);
   return candidate;
@@ -228,7 +228,7 @@ function tsType(
     const entries = Object.entries(value as Record<string, unknown>);
     const baseName = isRoot ? ctx.reservedRootName : pascal(name, 'Item');
     const headerMinLen = `export interface ${baseName} {\n`.length;
-    const mayDeduplicate = ctx.usedBaseNames.has(baseName);
+    const mayDeduplicate = !isRoot && ctx.usedArities.has(entries.length);
     const resolved: Array<[string, string, string]> = [];
     const lines: string[] = [];
     let pendingLineChars = 0;
@@ -259,7 +259,15 @@ function tsType(
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
             .map(([k, opt, t]) => `${JSON.stringify(k)}${opt}:${t}`)
             .join('|');
-    return allocateInterfaceName(baseName, canonicalShape, lines.join('\n'), ctx, limits, isRoot);
+    return allocateInterfaceName(
+      baseName,
+      canonicalShape,
+      entries.length,
+      lines.join('\n'),
+      ctx,
+      limits,
+      isRoot,
+    );
   }
   if (typeof value === 'number') return 'number';
   if (typeof value === 'boolean') return 'boolean';
@@ -275,8 +283,8 @@ export interface JsonToTypeScriptOptions {
 /**
  * Generate TypeScript interface and type declarations from a JSON sample.
  *
- * Identical shapes sharing a base PascalCase name are deduplicated regardless
- * of property order; distinct shapes with colliding names are disambiguated
+ * Identical object shapes are deduplicated across keys regardless of property
+ * order; distinct shapes with colliding names are disambiguated
  * deterministically. Array item names are naively singularised (trailing 's'
  * dropped), non-identifier keys are escaped as string literals, `null` members
  * become optional, empty arrays become `unknown[]`, and root arrays or scalars
@@ -311,7 +319,7 @@ export function jsonToTypeScript(input: string, options: JsonToTypeScriptOptions
   const ctx: TsContext = {
     shapeToName: new Map(),
     usedNames: new Set(),
-    usedBaseNames: new Set(),
+    usedArities: new Set(),
     interfaces: new Map(),
     order: [],
     chars: 0,

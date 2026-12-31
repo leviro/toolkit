@@ -93,7 +93,8 @@ function isHeadingRow(tr: Node | undefined): boolean {
     parentNode.nodeName === 'THEAD' ||
     (parentNode.firstChild === tr &&
       (parentNode.nodeName === 'TABLE' || isFirstTbody(parentNode)) &&
-      Array.from(parentNode.childNodes).every((n) => n.nodeName === 'TH'))
+      tr.childNodes.length > 0 &&
+      Array.from(tr.childNodes).every((n) => n.nodeName === 'TH'))
   );
 }
 
