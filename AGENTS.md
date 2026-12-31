@@ -99,5 +99,5 @@ that is done.
 
 Publishing happens only from GitHub Actions with npm OIDC Trusted Publishing +
 provenance.
-The first publish of a package uses the short-lived `NPM_TOKEN` secret instead,
-because a trusted publisher is configured on an existing package.
+Configure each package on npm to trust leviro/toolkit's release.yml for npm publish
+and disallow traditional tokens. Do not add a token fallback for new packages.
