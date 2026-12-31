@@ -92,8 +92,8 @@ bundled or loaded at default/manifest import time.
 - **Node SEA**: feasibility proven by `scripts/sea-verify.mjs` across all nine
   packed tarballs; Node's SEA remains experimental and the entry must be CJS.
 - **npm publication:** started by hand with the Release workflow on `main`.
-  `scripts/publish-gate.mjs` publishes the versions that npm does not have,
-  after every check passed for the same commit.
+  `scripts/publish-gate.mjs` stages the versions that npm does not have,
+  after every check passed for the same commit. The owner approves them on npm with 2FA.
 
 ## Known limitations (stated, not hidden)
 
