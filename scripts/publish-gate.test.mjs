@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { builtFrom } from './github-releases.mjs';
+import { builtFrom, waitForPublicVersions } from './github-releases.mjs';
 import {
   evaluatePublishGate,
   isVerified,
   lookUp,
+  orderRelease,
   planRelease,
+  publishAll,
+  publishPackage,
   readPackages,
-  readStageResult,
+  readPublishResult,
 } from './publish-gate.mjs';
 
 const pdf = { name: '@leviro/toolkit-pdf', version: '0.3.2' };
@@ -65,18 +68,84 @@ test('only a 404 means "new package"; other registry errors stop the run', async
   assert.deepEqual(found.get(pdf.name), { versions: ['0.3.1'], latest: '0.3.1' });
 });
 
-test('only the "staged before" answer of npm is not a failure', () => {
+test('publish is successful only on exit zero; even a staging conflict fails', () => {
   const failed = (code, summary) =>
-    readStageResult({
+    readPublishResult({
       status: 1,
       stdout: JSON.stringify({ error: { code, summary } }),
       stderr: '',
     });
-  assert.equal(readStageResult({ status: 0, stdout: '', stderr: '' }).state, 'staged');
-  assert.equal(failed('E409', 'Cannot stage previously published version').state, 'waiting');
-  assert.equal(failed('E409', 'Conflict').state, 'failed');
+  assert.equal(readPublishResult({ status: 0, stdout: '', stderr: '' }).state, 'published');
+  assert.equal(failed('E409', 'Cannot stage previously published version').state, 'failed');
   assert.equal(failed('ENEEDAUTH', 'log in').message, 'ENEEDAUTH log in');
-  assert.equal(readStageResult({ status: 1, stdout: '', stderr: 'boom' }).message, 'boom');
+  assert.equal(readPublishResult({ status: 1, stdout: '', stderr: 'boom' }).message, 'boom');
+});
+
+test('packs via pnpm and publishes only the resulting tarball directly', () => {
+  const calls = [];
+  const run = (cmd, args) => {
+    calls.push([cmd, args]);
+    return cmd === 'pnpm'
+      ? { status: 0, stdout: JSON.stringify({ filename: 'pdf.tgz' }) }
+      : { status: 0, stdout: '', stderr: '' };
+  };
+  assert.equal(publishPackage(pdf, '/tmp/toolkit-test', run).state, 'published');
+  assert.deepEqual(calls, [
+    ['pnpm', ['pack', '--json', '--pack-destination', '/tmp/toolkit-test']],
+    [
+      'npm',
+      ['publish', '/tmp/toolkit-test/pdf.tgz', '--json', '--access', 'public', '--tag', 'latest'],
+    ],
+  ]);
+});
+
+test('pack failure never calls npm publish', () => {
+  const calls = [];
+  const run = (cmd) => {
+    calls.push(cmd);
+    return { status: 1, stderr: 'pack failed' };
+  };
+  assert.equal(publishPackage(pdf, '/tmp/toolkit-test', run).state, 'failed');
+  assert.deepEqual(calls, ['pnpm']);
+});
+
+test('direct releases publish internal dependencies before their dependents', () => {
+  const core = { name: 'core', version: '1.0.0' };
+  const data = { name: 'data', version: '1.0.0', dependencies: ['core'] };
+  const toolkit = { name: 'toolkit', version: '1.0.0', dependencies: ['data', 'core'] };
+  assert.deepEqual(orderRelease([toolkit, data, core]), [core, data, toolkit]);
+  assert.deepEqual(orderRelease([toolkit]), [toolkit]); // dependencies already public
+  assert.throws(
+    () => orderRelease([{ ...core, dependencies: ['data'] }, data]),
+    /dependency cycle/,
+  );
+});
+
+test('a failed package prevents publishing later packages', () => {
+  const core = { name: 'core', version: '1.0.0' };
+  const data = { name: 'data', version: '1.0.0', dependencies: ['core'] };
+  const calls = [];
+  const result = publishAll([data, core], (pkg) => {
+    calls.push(pkg.name);
+    return { state: 'failed', message: 'mock failure' };
+  });
+  assert.equal(result, 1);
+  assert.deepEqual(calls, ['core']);
+});
+
+test('tagging waits for npm visibility and fails if a version never appears', async () => {
+  let calls = 0;
+  const eventuallyPublished = async () => npm(++calls < 3 ? ['0.3.1'] : ['0.3.2']);
+  await waitForPublicVersions([pdf], eventuallyPublished, async () => {});
+  assert.equal(calls, 3);
+  await assert.rejects(
+    waitForPublicVersions(
+      [pdf],
+      async () => npm(['0.3.1']),
+      async () => {},
+    ),
+    /npm versions not public/,
+  );
 });
 
 test('the tag commit comes from the npm provenance', async () => {
