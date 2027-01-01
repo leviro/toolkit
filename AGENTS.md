@@ -94,13 +94,15 @@ that is done.
    commit the result. That sets the version numbers and changelogs.
 2. Merge it. A merge never publishes.
 3. With explicit owner approval, start the Release workflow by hand on `main`.
-   It stages every version that npm does not have.
-4. The owner approves the staged packages on npmjs.com with 2FA. Then they are public.
-5. Start the Release workflow again. It creates a tag and a GitHub release for each
-   package that is public, for example `@leviro/toolkit-pdf@0.3.1`.
+   It directly publishes every missing version via OIDC, dependencies first.
+4. After publishing succeeds, the same run creates tags and GitHub releases for
+   the public versions, for example `@leviro/toolkit-pdf@0.3.1`. A tag-only rerun
+   can recover missing GitHub releases without republishing versions.
 
 Publishing happens only from GitHub Actions with npm OIDC Trusted Publishing +
 provenance.
 The trusted publisher of each package names `release.yml` and the `npm` environment, and
-allows only `npm stage publish`. The workflow has no npm token. A new package needs one manual
-`npm stage publish` first, because a trusted publisher is configured on an existing package.
+allows direct `npm publish`. Keep token publishing disabled and the GitHub environment
+restricted to main. The workflow has no npm token. A new package needs one manual
+bootstrap before a trusted publisher can be configured. Previously staged versions
+must be reviewed and approved (or rejected) by a maintainer on npm before switching.

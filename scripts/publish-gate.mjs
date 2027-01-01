@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 /**
- * Decides whether this commit has a release, and stages it on npm.
+ * Decides whether this commit has a release, and publishes it on npm.
  *
  * A release is a version in `packages/<name>/package.json` that npm does not have.
  * The versions are set in the pull request. The Release workflow, started by
- * hand, runs `npm stage publish`. A version becomes public only after a
- * maintainer approves it on npm with 2FA.
+ * hand, publishes packed tarballs directly using the npm trusted publisher.
  *
  *   node scripts/publish-gate.mjs --plan   print the plan, write the job output
- *   node scripts/publish-gate.mjs          stage the packages
+ *   node scripts/publish-gate.mjs          publish the packages
  *
  * Nothing reaches npm unless all of these hold:
  * 1. `RELEASE_VERIFIED_SHA` equals `GITHUB_SHA`: every check passed for this
@@ -41,7 +40,18 @@ export function readPackages(root = ROOT) {
     .filter((file) => existsSync(file))
     .map((file) => ({ dir: dirname(file), pkg: JSON.parse(readFileSync(file, 'utf8')) }))
     .filter(({ pkg }) => pkg.private !== true)
-    .map(({ dir, pkg }) => ({ name: pkg.name, version: pkg.version, dir }));
+    .map(({ dir, pkg }) => ({
+      name: pkg.name,
+      version: pkg.version,
+      dir,
+      dependencies: [
+        ...new Set([
+          ...Object.keys(pkg.dependencies ?? {}),
+          ...Object.keys(pkg.optionalDependencies ?? {}),
+          ...Object.keys(pkg.peerDependencies ?? {}),
+        ]),
+      ],
+    }));
 }
 
 export function readPendingChangesets(root = ROOT) {
@@ -108,7 +118,7 @@ export async function lookUp(packages, fetchImpl = fetch) {
   await Promise.all(
     packages.map(async ({ name }) => {
       const response = await fetchImpl(`${REGISTRY}/${encodeURIComponent(name)}`, {
-        headers: { accept: 'application/vnd.npm.install-v1+json' },
+        headers: { accept: 'application/vnd.npm.install-v1+json', 'cache-control': 'no-cache' },
         signal: AbortSignal.timeout(30_000),
       });
       if (response.status === 404) return published.set(name, null);
@@ -123,59 +133,71 @@ export async function lookUp(packages, fetchImpl = fetch) {
   return published;
 }
 
-/**
- * Reads the result of `npm stage publish --json`. npm answers E409 when the
- * version is staged already, which happens when a run is started again before
- * the approval. Any other error is a failure.
- */
-export function readStageResult({ status, stdout, stderr }) {
-  if (status === 0) return { state: 'staged' };
+/** Order pending packages so their internal dependencies are public first. */
+export function orderRelease(release) {
+  const pending = new Map(release.map((pkg) => [pkg.name, pkg]));
+  const ordered = [];
+  while (pending.size > 0) {
+    const ready = [...pending.values()].filter(
+      (pkg) => !(pkg.dependencies ?? []).some((name) => name !== pkg.name && pending.has(name)),
+    );
+    if (ready.length === 0) throw new Error('release: workspace dependency cycle');
+    for (const pkg of ready) {
+      pending.delete(pkg.name);
+      ordered.push(pkg);
+    }
+  }
+  return ordered;
+}
+
+/** A failed publish must never be reported as a successful release. */
+export function readPublishResult({ status, stdout, stderr, error: spawnError }) {
+  if (status === 0) return { state: 'published' };
   let error;
   try {
     error = JSON.parse(stdout.slice(stdout.indexOf('{'))).error;
   } catch {}
   const summary = error?.summary ?? '';
-  if (error?.code === 'E409' && summary.includes('Cannot stage previously published version'))
-    return { state: 'waiting' };
-  return { state: 'failed', message: `${error?.code ?? ''} ${summary}`.trim() || stderr || stdout };
+  return {
+    state: 'failed',
+    message: `${error?.code ?? ''} ${summary}`.trim() || stderr || stdout || String(spawnError),
+  };
 }
 
-/**
- * pnpm packs, because only pnpm rewrites the `workspace:` ranges. npm stages the
- * tarball, because the pinned pnpm 10 has no `stage` command.
- */
-function stagePackage({ dir }, outDir) {
-  const run = (command, args) => spawnSync(command, args, { cwd: dir, encoding: 'utf8' });
+/** pnpm packs so workspace ranges are rewritten; npm publishes the exact tarball via OIDC. */
+export function publishPackage(
+  { dir },
+  outDir,
+  run = (command, args) => spawnSync(command, args, { cwd: dir, encoding: 'utf8' }),
+) {
   const packed = run('pnpm', ['pack', '--json', '--pack-destination', outDir]);
   if (packed.status !== 0)
     return { state: 'failed', message: packed.stderr || packed.stdout || String(packed.error) };
   const { filename } = JSON.parse(packed.stdout.slice(packed.stdout.indexOf('{')));
   const tarball = resolve(outDir, filename);
-  return readStageResult(
-    run('npm', ['stage', 'publish', tarball, '--json', '--access', 'public', '--tag', 'latest']),
+  return readPublishResult(
+    run('npm', ['publish', tarball, '--json', '--access', 'public', '--tag', 'latest']),
   );
 }
 
-function stageAll(release) {
-  const outDir = mkdtempSync(join(tmpdir(), 'toolkit-stage-'));
-  let failed = false;
+export function publishAll(release, publish = publishPackage) {
+  // Refuse a cycle before publishing anything.
+  const ordered = orderRelease(release);
+  const outDir = mkdtempSync(join(tmpdir(), 'toolkit-publish-'));
   try {
-    for (const pkg of release) {
-      const { state, message } = stagePackage(pkg, outDir);
+    for (const pkg of ordered) {
+      const { state, message } = publish(pkg, outDir);
       const id = `${pkg.name}@${pkg.version}`;
-      if (state === 'failed') {
-        failed = true;
-        console.error(`stage: ${id} failed\n${message}`);
-      } else if (state === 'waiting') {
-        // The staged files can come from an older commit, so say how to replace them.
-        console.log(`stage: ${id} was staged before. To replace it, reject it on npm first.`);
-      } else console.log(`stage: ${id} is staged`);
+      if (state !== 'published') {
+        console.error(`publish: ${id} failed\n${message}`);
+        return 1;
+      }
+      console.log(`publish: ${id} is published`);
     }
+    return 0;
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
-  if (!failed) console.log('stage: approve the packages on npmjs.com, then run Release again');
-  return failed ? 1 : 0;
 }
 
 async function main() {
@@ -198,7 +220,7 @@ async function main() {
     console.error('publish: refuse (the checks did not pass for this exact commit)');
     return 1;
   }
-  return stageAll(plan.release);
+  return publishAll(plan.release);
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

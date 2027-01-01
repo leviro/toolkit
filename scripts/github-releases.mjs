@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Creates the GitHub release, and its tag, for every package version that is
- * public on npm and has none. A staged version is not public, so it is skipped
- * until a maintainer approves it. Safe to run again.
+ * public on npm and has none. Safe to run again after a failed tag job.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { lookUp, readPackages } from './publish-gate.mjs';
 
@@ -25,8 +25,8 @@ export function changelogSection(changelog, version) {
 }
 
 /**
- * The commit that npm's provenance names for this version. The approval can come
- * after newer merges, so the commit of the current run can be the wrong one.
+ * The commit that npm's provenance names for this version. A later tag-only run
+ * can occur after newer merges, so never use the current workflow commit.
  */
 export async function builtFrom(name, version, fetchImpl = fetch) {
   const url = `https://registry.npmjs.org/-/npm/v1/attestations/${encodeURIComponent(name)}@${version}`;
@@ -46,15 +46,30 @@ function gh(args, input) {
   return spawnSync('gh', args, { cwd: ROOT, encoding: 'utf8', input });
 }
 
+export async function waitForPublicVersions(
+  packages,
+  lookup = lookUp,
+  pause = () => delay(10_000),
+) {
+  for (let attempt = 0; attempt < 7; attempt++) {
+    const published = await lookup(packages);
+    const missing = packages.filter(
+      ({ name, version }) => !published.get(name)?.versions.includes(version),
+    );
+    if (missing.length === 0) return published;
+    if (attempt === 6)
+      throw new Error(
+        `npm versions not public: ${missing.map((p) => `${p.name}@${p.version}`).join(', ')}`,
+      );
+    await pause();
+  }
+}
+
 async function main() {
   const packages = readPackages();
-  const published = await lookUp(packages);
+  await waitForPublicVersions(packages);
   for (const { name, version, dir } of packages) {
     const tag = `${name}@${version}`;
-    if (!published.get(name)?.versions.includes(version)) {
-      console.log(`release: ${tag} is not public on npm yet`);
-      continue;
-    }
     if (gh(['release', 'view', tag]).status === 0) continue;
     let commit;
     try {

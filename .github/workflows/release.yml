@@ -8,9 +8,8 @@ concurrency:
 
 # Started by hand only: Actions, Release, Run workflow, on main. A merge never
 # publishes. The plan job lists the versions that npm does not have. If there are
-# any, every check runs on this exact commit, then the packages are staged on npm.
-# A maintainer approves them there with 2FA, then starts this workflow again: the
-# tag job gives each version that is public on npm a tag and a GitHub release.
+# any, every check runs on this exact commit, then the packages publish directly
+# via npm OIDC. After successful publishing (or a no-op), tag public versions.
 permissions:
   contents: read
 
@@ -105,14 +104,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       # npm logs in with the OIDC token of this job. There is no npm token.
-      - name: Stage on npm
+      - name: Publish on npm
         run: pnpm release
         env:
           NPM_CONFIG_PROVENANCE: true
           RELEASE_VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
 
   tag:
-    needs: plan
+    needs: [plan, release]
+    if: >-
+      always() && needs.plan.result == 'success' &&
+      (needs.release.result == 'success' ||
+       (needs.plan.outputs.publish == 'false' && needs.release.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
