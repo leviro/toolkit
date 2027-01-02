@@ -113,7 +113,7 @@
       "name": "default entry (gzip)",
       "path": "dist/index.mjs",
       "gzip": true,
-      "limit": "15 kB"
+      "limit": "18 kB"
     }
   ],
   "devDependencies": {

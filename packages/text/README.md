@@ -203,6 +203,24 @@ markdownToWhatsapp('| المنتج | السعر |\n|---|---|\n| قمح | ١٠٠ 
 // - السعر: ١٠٠
 ```
 
+Additive options keep the default output unchanged and unlock idempotent
+chat/display-boundary formatting (`mode: 'chat'`):
+
+- **`mode?: 'default' | 'chat'`** — `'chat'` shields bare URLs (`https://`, `www.`),
+  backslash escapes, `~~~`/unclosed code fences, and double-backtick spans
+  (` `x` ` → ` ```x``` `); preserves native WhatsApp `*bold*`/`_italic_`/`~strike~`,
+  `> ` blockquotes, and blank lines; converts `***`/`___`, word-bounded `__`,
+  Setext headings, `label: url` links/images (with balanced parentheses and
+  `<url> "title"`), `• ` bullets, `1)` → `1. `, horizontal rules, and card tables.
+- **`tableStyle?: 'blocks' | 'cards'`** — defaults to `'blocks'` in `'default'`
+  mode and `'cards'` in `'chat'` mode (`📋 *<col0>*` + `  • *<Header>:* <val>`,
+  single-column lists, header-only summaries, `<br>` continuation indentation,
+  and adjacent table separation).
+- **`columnLabel?: (index: number) => string`** — fallback label for extra
+  table cells beyond the header count in `'cards'` tables (default `#N`).
+- **`horizontalRule?: string`** (default `'──────────'`), **`cardPrefix?: string`**
+  (default `'📋 '`), **`emptyCell?: string`** (default `'—'`).
+
 `options.limits` (merged with legacy `options.maxChars` / `options.maxOutputChars` via `Math.min`, defaults 5,000,000 / 25,000,000) rejects oversized input with `ToolkitError('LIMIT_EXCEEDED')` and oversized converted output, checked as the table step renders and before code-placeholder expansion. Invalid (non-positive/non-integer/NaN) limits throw `ToolkitError('INVALID_INPUT')` rather than silently disabling the check.
 
 ### Arabic helpers

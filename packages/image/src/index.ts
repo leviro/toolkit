@@ -24,6 +24,11 @@ export type {
   ImageToDataUriOptions,
 } from './datauri.js';
 export { dataUriToBytes, imageToDataUri } from './datauri.js';
+export {
+  allowsSwappedDimensions,
+  inspectImageDimensions,
+  readExifOrientation,
+} from './dimensions.js';
 export type { ExifResult, ExifTag, GpsCoordinates, ParseExifOptions } from './exif.js';
 export { parseExif } from './exif.js';
 export type {
@@ -44,6 +49,19 @@ export {
   validateDimension,
   validateSize,
 } from './geometry.js';
+export type {
+  ImageFormat,
+  ImageFrameInfo,
+  ImageInfo,
+  ImageMime,
+  InspectImageOptions,
+} from './inspect.js';
+export {
+  DEFAULT_MAX_CHUNKS,
+  DEFAULT_MAX_FRAME_PARTS,
+  DEFAULT_MAX_FRAMES,
+  inspectImage,
+} from './inspect.js';
 export type { JpegStripResult, StripJpegOptions } from './jpeg.js';
 export { jpegForPdf, stripJpegMetadata } from './jpeg.js';
 export {

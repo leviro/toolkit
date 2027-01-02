@@ -658,7 +658,7 @@
       "name": "text path (gzip, only that package is pulled in)",
       "path": "dist/text.mjs",
       "gzip": true,
-      "limit": "15 kB"
+      "limit": "18 kB"
     }
   ],
   "devDependencies": {

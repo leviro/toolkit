@@ -6,6 +6,7 @@ export {
   extractAudio,
   type FfmpegPlan,
   INPUT_TOKEN,
+  type OpusApplication,
   OUTPUT_TOKEN,
   type TrimAudioOptions,
   toVoiceNote,

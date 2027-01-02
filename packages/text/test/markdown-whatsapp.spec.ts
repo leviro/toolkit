@@ -344,3 +344,169 @@ describe('markdownToWhatsapp — Toolkit additions', () => {
     ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
   });
 });
+
+describe('markdownToWhatsapp — mode: "chat" (Levix markdownParser parity)', () => {
+  const format = (md: string) =>
+    markdownToWhatsapp(md, {
+      mode: 'chat',
+      rowLabel: (n) => `Item ${n}`,
+      columnLabel: (n) => `Column ${n}`,
+    });
+
+  it('formats WhatsApp styles without corrupting literal content', () => {
+    for (const [input, output] of [
+      ['**Bold** __Italic__ ~~Strike~~', '*Bold* _Italic_ ~Strike~'],
+      ['***Both*** ___Both___', '*_Both_* *_Both_*'],
+      ['**عريض** __مائل__', '*عريض* _مائل_'],
+      [
+        '*Already bold* _already italic_ ~already struck~',
+        '*Already bold* _already italic_ ~already struck~',
+      ],
+      ['**Bold _and italic_**', '*Bold _and italic_*'],
+      ['my__file__name and __italic__', 'my__file__name and _italic_'],
+      ['# **Title** ###\n\nParagraph', '*Title*\n\nParagraph'],
+      ['Title\n=====\n\n---', '*Title*\n\n──────────'],
+      ['# Be **kind** now', '*Be kind now*'],
+      ['This is not # a heading', 'This is not # a heading'],
+      ['- One\n  + Nested\n* Two\n2) Next', '• One\n  • Nested\n• Two\n2. Next'],
+      ['- [x] Done\n- [ ] Waiting\n> Quote', '☑ Done\n☐ Waiting\n> Quote'],
+      ['- - -\n\n* * *', '──────────\n\n──────────'],
+      ['', ''],
+      ['\x00WA0\x00 **real**', '\x00WA0\x00 *real*'],
+      ['**hello**\r\n\r\n__world__', '*hello*\n\n_world_'],
+      ['\\*literal\\* and \\_kept\\_', '*literal* and _kept_'],
+    ] as const) {
+      expect(format(input), JSON.stringify(input)).toBe(output);
+    }
+  });
+
+  it('retains code, links, images, and bare URLs intact', () => {
+    for (const [input, output] of [
+      ['`**raw** | __id__` **outside**', '`**raw** | __id__` *outside*'],
+      [
+        "```js\nconst x = '**raw**';\n  x += 1;\n```\n**outside**",
+        "```\nconst x = '**raw**';\n  x += 1;\n```\n*outside*",
+      ],
+      ['~~~python\n# raw\n**raw**\n~~~', '```\n# raw\n**raw**\n```'],
+      ['```js\n**unfinished code**', '```\n**unfinished code**\n```'],
+      ['``a `tick` and **raw**``', '```a `tick` and **raw**```'],
+      ['https://example.com/a__b__c?q=**raw**', 'https://example.com/a__b__c?q=**raw**'],
+      [
+        '[**Docs**](https://example.com/a_(b)) and [Other](https://example.com/c_d)',
+        '*Docs*: https://example.com/a_(b) and Other: https://example.com/c_d',
+      ],
+      ['[Docs](<https://example.com/a_b> "Title")', 'Docs: https://example.com/a_b'],
+      ['![A chart](https://example.com/chart.png)', 'A chart: https://example.com/chart.png'],
+      ['[https://example.com](https://example.com)', 'https://example.com'],
+      ['[broken](missing', '[broken](missing'],
+      ['**https://example.com/a_b**', '*https://example.com/a_b*'],
+      ['`literal | pipe`', '`literal | pipe`'],
+      [
+        'HTTPS://example.com/__path__ www.example.com/__file__',
+        'HTTPS://example.com/__path__ www.example.com/__file__',
+      ],
+      ['[`fn()`](https://example.com/a_b)', '`fn()`: https://example.com/a_b'],
+    ] as const) {
+      expect(format(input), JSON.stringify(input)).toBe(output);
+    }
+  });
+
+  it('renders card tables, stays idempotent, and handles edge cases', () => {
+    const table =
+      '| **Name** | Role | City |\n| :--- | ---: | :---: |\n| **Alice** | Admin | Cairo |\n| Bob | Member | Alexandria |';
+    expect(format(table)).toBe(
+      '📋 *Alice*\n  • *Role:* Admin\n  • *City:* Cairo\n\n📋 *Bob*\n  • *Role:* Member\n  • *City:* Alexandria',
+    );
+    expect(format(format(table))).toBe(format(table));
+    expect(format('Name | Role\n--- | ---\nAlice | Admin')).toBe('📋 *Alice*\n  • *Role:* Admin');
+    expect(format('Name | Value\n--- | ---\nA\\|B | `x|y`')).toBe('📋 *A|B*\n  • *Value:* `x|y`');
+    expect(format('| Name | Value |\n| --- | --- |\n| A | |')).toBe('📋 *A*\n  • *Value:* —');
+    expect(format('| Name |\n| --- |\n| Alice |\n| Bob |')).toBe('*Name*\n• Alice\n• Bob');
+    expect(format('| Name | Value |\n| --- | --- |')).toBe('*Name* · *Value*');
+    expect(format('| Name | **Role** |\n| --- | --- |\n| A | **Admin** |')).toBe(
+      '📋 *A*\n  • *Role:* *Admin*',
+    );
+    expect(format('Name | Value\n--- | ---\nA | first<br>second')).toBe(
+      '📋 *A*\n  • *Value:* first\n    second',
+    );
+    expect(format('Use A | B\nThis is normal prose.')).toBe('Use A | B\nThis is normal prose.');
+    expect(format('A | B\n--- | nonsense\n1 | 2')).toBe('A | B\n--- | nonsense\n1 | 2');
+
+    const twoTables = format('A | B\n--- | ---\nx | y\nC | D\n--- | ---\nz | w');
+    expect(twoTables).toContain('*B:* y');
+    expect(twoTables).toContain('*D:* w');
+
+    expect(format('A | B\n--- | ---\nx | y | z')).toBe('📋 *x*\n  • *B:* y\n  • *Column 3:* z');
+    expect(
+      markdownToWhatsapp('| A | B |\n| --- | --- |\n| | value |', {
+        mode: 'chat',
+        rowLabel: (n) => `عنصر ${n}`,
+      }),
+    ).toContain('عنصر 1');
+
+    // Locale-neutral default labels when rowLabel/columnLabel omitted.
+    expect(markdownToWhatsapp('| A | B |\n| --- | --- |\n| | y | z |', { mode: 'chat' })).toBe(
+      '📋 *#1*\n  • *B:* y\n  • *#3:* z',
+    );
+
+    const codeTable = `\`\`\`\n${table}\n\`\`\``;
+    expect(format(codeTable)).toBe(codeTable);
+  });
+
+  it('supports orthogonal options, enforces budgets, and validates invalid option values', () => {
+    expect(markdownToWhatsapp('---', { mode: 'chat', horizontalRule: '---' })).toBe('---');
+    expect(
+      markdownToWhatsapp('| Name | Val |\n| --- | --- |\n| A | |', {
+        mode: 'chat',
+        cardPrefix: '',
+        emptyCell: 'N/A',
+      }),
+    ).toBe('*A*\n  • *Val:* N/A');
+    expect(
+      markdownToWhatsapp('| Name | Role |\n| --- | --- |\n| Alice | Admin |', {
+        mode: 'chat',
+        tableStyle: 'blocks',
+        rowLabel: (n) => `Row ${n}`,
+      }),
+    ).toBe('\n*Row 1*\n• Name: Alice\n• Role: Admin\n');
+    expect(
+      markdownToWhatsapp('| Name | Role |\n| --- | --- |\n| Alice | Admin |', {
+        tableStyle: 'cards',
+      }),
+    ).toBe('📋 *Alice*\n  • *Role:* Admin');
+
+    // Output budget checked during card-table expansion and placeholder restore.
+    expect(() =>
+      markdownToWhatsapp('| Name | Role |\n| --- | --- |\n| Alice | Admin |', {
+        mode: 'chat',
+        maxOutputChars: 10,
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+    expect(() =>
+      markdownToWhatsapp('`1234567890`', { mode: 'chat', maxOutputChars: 10 }),
+    ).toThrowError(expect.objectContaining({ code: 'LIMIT_EXCEEDED' }));
+
+    // Invalid additive options throw INVALID_INPUT.
+    expect(() => markdownToWhatsapp('x', { mode: 'other' as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { tableStyle: 'grid' as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { columnLabel: 'col' as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { horizontalRule: 1 as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { cardPrefix: null as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp('x', { emptyCell: 0 as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+    expect(() => markdownToWhatsapp(null as never, { mode: 'chat' })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+});

@@ -6,10 +6,10 @@
  * invalid dimensions with `MALFORMED_INPUT`, and excessive pixel budgets with
  * `PIXEL_LIMIT_EXCEEDED` using overflow-safe arithmetic.
  */
-import { ToolkitError } from '@leviro/toolkit-core';
+import { sniffFormat, ToolkitError } from '@leviro/toolkit-core';
 import { type ExifResult, parseExifBytes, parseTiffBytes } from './exif.js';
 import type { Size } from './geometry.js';
-import { assertPixelBudget } from './limits.js';
+import { assertPixelBudget, DEFAULT_MAX_PIXELS, resolvePositiveInt } from './limits.js';
 
 function malformed(reason: string, details?: Record<string, unknown>): ToolkitError {
   return new ToolkitError('MALFORMED_INPUT', `Malformed image header (${reason}).`, {
@@ -17,7 +17,7 @@ function malformed(reason: string, details?: Record<string, unknown>): ToolkitEr
   });
 }
 
-function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
+export function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
   let out = '';
   for (let i = 0; i < length; i++) {
     out += String.fromCharCode(bytes[offset + i] ?? 0);
@@ -134,7 +134,7 @@ function parseWebpDimensions(bytes: Uint8Array): Size {
   const fourcc = asciiAt(bytes, 12, 4);
   const chunkSize = dv.getUint32(16, true);
   const payloadOffset = 20;
-  if (chunkSize > bytes.length - payloadOffset) {
+  if (chunkSize > riffSize - 12 || chunkSize > bytes.length - payloadOffset) {
     throw malformed('truncated-webp-chunk', { fourcc, chunkSize });
   }
 
@@ -172,8 +172,8 @@ function parseWebpDimensions(bytes: Uint8Array): Size {
   }
 
   if (fourcc === 'VP8X') {
-    if (chunkSize < 10) {
-      throw malformed('truncated-webp-vp8x', { chunkSize });
+    if (chunkSize !== 10) {
+      throw malformed('invalid-webp-vp8x', { chunkSize });
     }
     const width =
       (bytes[payloadOffset + 4]! |
@@ -191,13 +191,28 @@ function parseWebpDimensions(bytes: Uint8Array): Size {
   throw malformed('unsupported-webp-chunk', { fourcc });
 }
 
+function requireBytes(bytes: unknown, fn: string): asserts bytes is Uint8Array {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new ToolkitError('INVALID_INPUT', `${fn} expects a Uint8Array.`);
+  }
+}
+
 /**
  * Inspect raw header dimensions for PNG, JPEG, GIF, or WebP and verify the
  * pixel budget before any decoder allocates.
+ *
+ * When `mime` is omitted, the format is sniffed from leading magic bytes.
  */
-export function inspectImageDimensions(bytes: Uint8Array, mime: string, maxPixels: number): Size {
+export function inspectImageDimensions(
+  bytes: Uint8Array,
+  mime?: string,
+  maxPixels: number = DEFAULT_MAX_PIXELS,
+): Size {
+  requireBytes(bytes, 'inspectImageDimensions');
+  const resolvedMaxPixels = resolvePositiveInt(maxPixels, DEFAULT_MAX_PIXELS, 'maxPixels');
+  const resolvedMime = mime ?? sniffFormat(bytes)?.mime;
   let size: Size;
-  switch (mime) {
+  switch (resolvedMime) {
     case 'image/png':
       size = parsePngDimensions(bytes);
       break;
@@ -211,11 +226,13 @@ export function inspectImageDimensions(bytes: Uint8Array, mime: string, maxPixel
       size = parseWebpDimensions(bytes);
       break;
     default:
-      throw new ToolkitError('UNSUPPORTED_FORMAT', `Unsupported image format "${mime}".`, {
-        details: { mime },
-      });
+      throw new ToolkitError(
+        'UNSUPPORTED_FORMAT',
+        `Unsupported image format "${String(resolvedMime ?? 'unknown')}".`,
+        { details: { mime: resolvedMime ?? null } },
+      );
   }
-  assertPixelBudget(size.width, size.height, maxPixels);
+  assertPixelBudget(size.width, size.height, resolvedMaxPixels);
   return size;
 }
 
@@ -254,14 +271,18 @@ function extractOrientation(exif: ExifResult): number | undefined {
 
 /**
  * Read the EXIF IFD0 Orientation tag (1..8) when present, or `undefined`.
+ * Supports JPEG APP1, PNG `eXIf`, and WebP VP8X `EXIF` chunks.
+ * When `mime` is omitted, the format is sniffed from leading magic bytes.
  * Never throws on malformed EXIF — used only for orientation hints.
  */
-export function readExifOrientation(bytes: Uint8Array, mime: string): number | undefined {
+export function readExifOrientation(bytes: Uint8Array, mime?: string): number | undefined {
+  requireBytes(bytes, 'readExifOrientation');
+  const resolvedMime = mime ?? sniffFormat(bytes)?.mime;
   try {
-    if (mime === 'image/jpeg') {
+    if (resolvedMime === 'image/jpeg') {
       return extractOrientation(parseExifBytes(bytes));
     }
-    if (mime === 'image/png') {
+    if (resolvedMime === 'image/png') {
       if (
         bytes.length < 33 ||
         bytes[0] !== 0x89 ||
@@ -293,14 +314,15 @@ export function readExifOrientation(bytes: Uint8Array, mime: string): number | u
         offset += 12 + chunkLength;
       }
     }
-    if (mime === 'image/webp' && bytes.length >= 30 && asciiAt(bytes, 12, 4) === 'VP8X') {
+    if (resolvedMime === 'image/webp' && bytes.length >= 30 && asciiAt(bytes, 12, 4) === 'VP8X') {
       const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const riffEnd = Math.min(bytes.length, dv.getUint32(4, true) + 8);
       let offset = 12;
-      while (offset + 8 <= bytes.length) {
+      while (offset + 8 <= riffEnd) {
         const fourcc = asciiAt(bytes, offset, 4);
         const chunkSize = dv.getUint32(offset + 4, true);
         const payloadStart = offset + 8;
-        if (chunkSize > bytes.length - payloadStart) break;
+        if (chunkSize > riffEnd - payloadStart) break;
         if (fourcc === 'EXIF') {
           let tiff = bytes.subarray(payloadStart, payloadStart + chunkSize);
           if (tiff.length >= 6 && asciiAt(tiff, 0, 6) === 'Exif\0\0') {
@@ -310,7 +332,7 @@ export function readExifOrientation(bytes: Uint8Array, mime: string): number | u
         }
         // RIFF chunks are padded to an even byte boundary.
         const padded = chunkSize + (chunkSize & 1);
-        if (padded > bytes.length - payloadStart) break;
+        if (padded > riffEnd - payloadStart) break;
         offset = payloadStart + padded;
       }
     }
@@ -324,7 +346,7 @@ export function readExifOrientation(bytes: Uint8Array, mime: string): number | u
  * True when EXIF orientation (5..8) swaps the width and height axes during
  * orientation-aware decoding (`createImageBitmap` with default `from-image`).
  */
-export function allowsSwappedDimensions(bytes: Uint8Array, mime: string): boolean {
+export function allowsSwappedDimensions(bytes: Uint8Array, mime?: string): boolean {
   const orientation = readExifOrientation(bytes, mime);
   return orientation !== undefined && orientation >= 5 && orientation <= 8;
 }
