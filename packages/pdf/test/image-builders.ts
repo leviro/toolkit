@@ -55,6 +55,8 @@ export interface JpegOptions {
   jfif?: boolean;
   /** Include an APP2/ICC stand-in (forces a lossless strip refusal). */
   icc?: boolean;
+  /** Include an APP14/Adobe stand-in (forces a lossless strip refusal). */
+  adobe?: boolean;
   com?: string;
   /** Omit the trailing EOI (truncation test). */
   omitEoi?: boolean;
@@ -140,6 +142,7 @@ export function buildJpeg(options: JpegOptions = {}): Uint8Array {
     );
   }
   if (options.icc) parts.push(segment(0xe2, Uint8Array.of(1, 2, 3, 4)));
+  if (options.adobe) parts.push(segment(0xee, Uint8Array.of(0x41, 0x64, 0x6f, 0x62, 0x65, 0)));
   if (options.com !== undefined) {
     const payload = new Uint8Array(options.com.length);
     for (let i = 0; i < options.com.length; i++) payload[i] = options.com.charCodeAt(i);

@@ -28,9 +28,9 @@ export interface JpegStripResult {
   /** Metadata-stripped JPEG. Scan data is byte-identical to the input. */
   bytes: Uint8Array;
   /**
-   * Orientation tag the source claimed (1 = normal). Always 1 on success:
-   * a rotated Exif fails the strip closed rather than being silently kept
-   * or silently dropped.
+   * Orientation tag the source claimed (1 = normal). A rotated Exif fails the
+   * strip closed unless `allowRotated` is set; the Exif is removed either way,
+   * so that caller must apply the reported rotation itself.
    */
   orientation: number;
 }
@@ -39,6 +39,8 @@ export interface StripJpegOptions {
   /** Input size cap (default 25 MB). */
   maxBytes?: number;
   signal?: AbortSignal;
+  /** Strip a photo with orientation 2..8 instead of refusing it. */
+  allowRotated?: boolean;
 }
 
 function fail(
@@ -66,11 +68,11 @@ export async function stripJpegMetadata(
 ): Promise<JpegStripResult> {
   const maxBytes = resolvePositiveInt(options?.maxBytes, DEFAULT_MAX_INPUT_BYTES, 'maxBytes');
   const bytes = await toUint8Array(input, { maxBytes, signal: options?.signal });
-  const stripped = stripJpegBytes(bytes);
+  const stripped = stripJpegBytes(bytes, options?.allowRotated === true);
   return stripped;
 }
 
-function stripJpegBytes(bytes: Uint8Array): JpegStripResult {
+function stripJpegBytes(bytes: Uint8Array, allowRotated: boolean): JpegStripResult {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
     throw fail('UNSUPPORTED_FORMAT', 'not-a-jpeg');
   }
@@ -107,7 +109,8 @@ function stripJpegBytes(bytes: Uint8Array): JpegStripResult {
       const orientationTag = exif.ifd0.find((t) => t.tag === 0x0112);
       const claimed =
         orientationTag && Array.isArray(orientationTag.value) ? orientationTag.value[0] : undefined;
-      if (typeof claimed === 'number' && claimed !== 1) {
+      const rotated = typeof claimed === 'number' && claimed >= 2 && claimed <= 8;
+      if (typeof claimed === 'number' && claimed !== 1 && !(allowRotated && rotated)) {
         throw fail('UNSUPPORTED_FORMAT', 'rotated-exif', { orientation: claimed });
       }
       if (typeof claimed === 'number') orientation = claimed;

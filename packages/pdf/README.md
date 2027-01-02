@@ -185,14 +185,19 @@ Assembles N images (one page each) into a PDF via `pdf-lib`. Options:
 `loadSharpEngine`, `quality`, `limits`, `signal`, `timeoutMs`, `onProgress`.
 
 - **Page presets (deliberately minimal):** `'fit'` makes each page exactly
-  the normalized image's pixel dimensions in points plus `2 × margin` — zero
-  cropping, zero aspect mismatch (so a 3000 px image makes a 3000 pt page
-  unless `budget` limits it). `'a4'` is `595.28 × 841.89` pt and
-  `'a4-landscape'` is `841.89 × 595.28` pt (ISO 216); the image is centred in
-  the printable box (`page − 2 × margin`), aspect preserved, `'contain'`
-  scaling up or down, `'scale-down'` never above 1 pt/px.
-- **Default path** runs `rasterWithinBudget` per input (pure JS for compliant
-  JPEG/PNG within budget; otherwise `engine` or the optional `sharp` peer).
+  the normalized image's displayed pixel dimensions in points (swapped for
+  EXIF orientations `5..8`) plus `2 × margin` — zero cropping, zero aspect
+  mismatch (so a 3000 px image makes a 3000 pt page unless `budget` limits
+  it). `'a4'` is `595.28 × 841.89` pt and `'a4-landscape'` is
+  `841.89 × 595.28` pt (ISO 216); the image is centred in the printable box
+  (`page − 2 × margin`) using its displayed dimensions, aspect preserved,
+  `'contain'` scaling up or down, `'scale-down'` never above 1 pt/px.
+- **Default path** runs pure JS for compliant JPEG/PNG within budget,
+  including JPEGs with EXIF orientation `2..8` (all 8 orientations, including
+  mirrored): metadata is stripped losslessly and orientation is applied via
+  the PDF page transformation matrix with no decoding, no re-encoding, and no
+  raster engine. CMYK, ICC/Adobe color-transform, oversized, or non-JPEG/PNG
+  inputs still require `engine` or the optional `sharp` peer.
 - **Custom decoder:** `decodeImage(input, { index, signal, budget, limits })`
   returns `Uint8Array | { bytes, format? }`. Its result must be JPEG or PNG
   within the pixel/dimension and `maxOutputBytes` budgets; the declared
