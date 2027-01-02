@@ -510,3 +510,19 @@ describe('markdownToWhatsapp — mode: "chat" (Levix markdownParser parity)', ()
     );
   });
 });
+
+describe('markdownToWhatsapp on long blank runs', () => {
+  const blanks = '\t'.repeat(40_000);
+  it.each([`|${blanks}x`, `${blanks}|a`, `| a |\n|---${blanks}x`, `# a${blanks}b`])(
+    'finishes in linear time',
+    (input) => {
+      const started = Date.now();
+      markdownToWhatsapp(input, { mode: 'chat', tableStyle: 'cards' });
+      expect(Date.now() - started).toBeLessThan(500);
+    },
+  );
+  it('keeps heading text and closing hashes as before', () => {
+    expect(markdownToWhatsapp('## Title ##  ', { mode: 'chat' })).toBe('*Title*');
+    expect(markdownToWhatsapp('# C#', { mode: 'chat' })).toBe('*C#*');
+  });
+});

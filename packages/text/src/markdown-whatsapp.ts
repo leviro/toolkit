@@ -1301,9 +1301,9 @@ function convertChatMode(
   const output: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i]!;
-    const heading = line.match(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/);
+    const heading = headingText(line);
     if (heading) {
-      line = wrapBoldChat(heading[1]!, '*');
+      line = wrapBoldChat(heading, '*');
     } else if (
       line.trim() &&
       !line.includes(prefix) &&
@@ -1323,10 +1323,31 @@ function convertChatMode(
         .replace(/^(\s*)(\d+)\)[ \t]+/, '$1$2. ')
         .replace(/^ {0,3}(?:>[ \t]*)+/, '> ');
     }
-    output.push(line.replace(/[ \t]+$/, ''));
+    output.push(trimBlanksEnd(line));
   }
 
   return restoreShielded(output.join('\n'), prefix, saved, options.maxOutputChars);
+}
+
+const isBlank = (char: string | undefined): boolean => char === ' ' || char === '\t';
+
+// A loop instead of /[ \t]+$/, which backtracks quadratically on long blank runs.
+function trimBlanksEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && isBlank(line[end - 1])) end--;
+  return line.slice(0, end);
+}
+
+// The text of an ATX heading without its optional closing `#` run, or ''.
+function headingText(line: string): string {
+  const open = /^ {0,3}#{1,6}[ \t]/.exec(line);
+  if (!open) return '';
+  let start = open[0].length;
+  while (isBlank(line[start])) start++;
+  const body = trimBlanksEnd(line.slice(start));
+  let cut = body.length;
+  while (body[cut - 1] === '#') cut--;
+  return cut < body.length && isBlank(body[cut - 1]) ? trimBlanksEnd(body.slice(0, cut)) : body;
 }
 
 function collapsedNewlineLength(s: string, from: number, to: number): number {
