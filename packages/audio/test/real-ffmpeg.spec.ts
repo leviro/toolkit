@@ -184,6 +184,13 @@ describe.skipIf(!available && !requireRealFfmpeg)(
       expect(info.streams).toHaveLength(1);
       expect(info.streams[0]?.codec_name).toBe('opus');
       expect(info.streams[0]?.channels).toBe(1);
+
+      const voipOut = join(dir, 'voice-voip.ogg');
+      await runPlan(toVoiceNote({ application: 'voip', sampleRateHz: 48000 }), sampleMp4, voipOut);
+      const voipInfo = await probeDurationAndStreams(voipOut);
+      expect(voipInfo.streams).toHaveLength(1);
+      expect(voipInfo.streams[0]?.codec_name).toBe('opus');
+      expect(voipInfo.streams[0]?.channels).toBe(1);
     }, 60_000);
   },
   180_000,

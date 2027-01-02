@@ -67,6 +67,9 @@ describe('IMAGE_TOOL_DESCRIPTORS', () => {
   it('covers the public surface of the root entry', () => {
     const ids = IMAGE_TOOL_DESCRIPTORS.map((d) => d.id);
     for (const expected of [
+      'image.inspect',
+      'image.dimensions',
+      'image.exif.orientation',
       'image.exif.parse',
       'image.jpeg.strip',
       'image.jpeg.for-pdf',

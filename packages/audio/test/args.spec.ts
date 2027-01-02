@@ -16,7 +16,7 @@ import {
  * executable: if any builder ever emits a caller string, this fails.
  */
 const ALLOWED_ARG =
-  /^(?:-[a-z0-9]+(?:[:._][A-Za-z0-9_]+)?|lib[a-z0-9_]+|pcm_[a-z0-9]+|aac|flac|wmav2|copy|%input%|%output%|\d+(?:\.\d+)?k?)$/;
+  /^(?:-[a-z0-9]+(?:[:._][A-Za-z0-9_]+)?|lib[a-z0-9_]+|pcm_[a-z0-9]+|aac|flac|wmav2|copy|voip|audio|%input%|%output%|\d+(?:\.\d+)?k?)$/;
 
 function expectSafeArgs(args: readonly string[]): void {
   for (const arg of args) {
@@ -248,6 +248,57 @@ describe('toVoiceNote', () => {
       expect(() => convertAudio({ format: 'opus', sampleRateHz: badRate })).toThrow(
         /Opus sampleRateHz/,
       );
+    }
+  });
+
+  it('accepts application "voip" | "audio" and leaves args unchanged when omitted', () => {
+    expect(toVoiceNote().args).not.toContain('-application');
+
+    const voip = toVoiceNote({ application: 'voip', sampleRateHz: 48000 });
+    expect(voip.args).toEqual([
+      '-i',
+      INPUT_TOKEN,
+      '-vn',
+      '-c:a',
+      'libopus',
+      '-b:a',
+      '32k',
+      '-ac',
+      '1',
+      '-ar',
+      '48000',
+      '-application',
+      'voip',
+      OUTPUT_TOKEN,
+    ]);
+    expect(voip.outputExt).toBe('ogg');
+    expectSafeArgs(voip.args);
+
+    const audio = toVoiceNote({ application: 'audio', bitrateKbps: 64, mono: false });
+    expect(audio.args).toEqual([
+      '-i',
+      INPUT_TOKEN,
+      '-vn',
+      '-c:a',
+      'libopus',
+      '-b:a',
+      '64k',
+      '-application',
+      'audio',
+      OUTPUT_TOKEN,
+    ]);
+    expectSafeArgs(audio.args);
+  });
+
+  it('rejects invalid application values with INVALID_INPUT', () => {
+    for (const bad of ['lowdelay', 'VOIP', '', 'voip; rm -rf /', null, 42, {}]) {
+      let err: unknown;
+      try {
+        toVoiceNote({ application: bad as never });
+      } catch (e) {
+        err = e;
+      }
+      expect(isToolkitError(err) && err.code, `application=${String(bad)}`).toBe('INVALID_INPUT');
     }
   });
 });

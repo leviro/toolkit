@@ -94,6 +94,12 @@ export const OPERATION_EXPORTS = {
   'documents.pdf.generate': { entry: './pdf-text', symbols: ['generatePdfText'] },
 
   // @leviro/toolkit-image
+  'image.inspect': { entry: '.', symbols: ['inspectImage'] },
+  'image.dimensions': { entry: '.', symbols: ['inspectImageDimensions'] },
+  'image.exif.orientation': {
+    entry: '.',
+    symbols: ['readExifOrientation', 'allowsSwappedDimensions'],
+  },
   'image.exif.parse': { entry: '.', symbols: ['parseExif'] },
   'image.jpeg.strip': { entry: '.', symbols: ['stripJpegMetadata'] },
   'image.jpeg.for-pdf': { entry: '.', symbols: ['jpegForPdf'] },

@@ -110,7 +110,7 @@
       "name": "root entry (gzip, pure)",
       "path": "dist/index.mjs",
       "gzip": true,
-      "limit": "8 kB"
+      "limit": "10 kB"
     },
     {
       "name": "browser entry (gzip)",

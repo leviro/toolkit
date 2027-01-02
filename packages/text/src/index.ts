@@ -40,7 +40,11 @@ export {
 } from './limits.js';
 export type { LineCase, LineSort, NumberLinesOptions, TransformLinesOptions } from './lines.js';
 export { transformLines } from './lines.js';
-export type { MarkdownToWhatsappOptions } from './markdown-whatsapp.js';
+export type {
+  MarkdownToWhatsappOptions,
+  MarkdownWhatsappMode,
+  MarkdownWhatsappTableStyle,
+} from './markdown-whatsapp.js';
 export {
   DEFAULT_MAX_CHARS,
   enforceCharLimit,

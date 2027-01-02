@@ -79,6 +79,8 @@ export interface ConvertAudioOptions extends EncodeOptions {
   format: string;
 }
 
+export type OpusApplication = 'voip' | 'audio';
+
 export interface VoiceNoteOptions extends Omit<EncodeOptions, 'format'> {
   /**
    * Opus bitrate in kbps. Defaults to 32 — transparent for speech at a
@@ -87,6 +89,11 @@ export interface VoiceNoteOptions extends Omit<EncodeOptions, 'format'> {
   bitrateKbps?: number;
   /** Force mono. Defaults to true (voice notes are mono). */
   mono?: boolean;
+  /**
+   * Optional libopus `-application` tuning (`'voip'` for speech/voice notes,
+   * `'audio'` for general audio/music). Omitted = `-application` is not emitted.
+   */
+  application?: OpusApplication;
 }
 
 const LOSSLESS_FORMATS = new Set(['wav', 'flac', 'aiff']);
@@ -268,6 +275,18 @@ export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
   if (options.mono === true && options.channels !== undefined && options.channels !== 1) {
     throw new ToolkitError('INVALID_INPUT', 'mono: true conflicts with channels !== 1.');
   }
+  let applicationArg: OpusApplication | undefined;
+  if (options.application !== undefined) {
+    if (options.application === 'voip' || options.application === 'audio') {
+      applicationArg = options.application;
+    } else {
+      throw new ToolkitError(
+        'INVALID_INPUT',
+        `application must be "voip" or "audio", got ${JSON.stringify(String(options.application))}.`,
+        { details: { application: options.application } },
+      );
+    }
+  }
   const args: string[] = ['-i', INPUT_TOKEN, '-vn', '-c:a', 'libopus'];
   args.push('-b:a', `${num(assertBitrateKbps(options.bitrateKbps ?? 32))}k`);
   if (options.channels !== undefined) {
@@ -277,6 +296,9 @@ export function toVoiceNote(options: VoiceNoteOptions = {}): FfmpegPlan {
   }
   if (options.sampleRateHz !== undefined) {
     args.push('-ar', num(assertOpusSampleRate(assertSampleRateHz(options.sampleRateHz))));
+  }
+  if (applicationArg !== undefined) {
+    args.push('-application', applicationArg);
   }
   args.push(OUTPUT_TOKEN);
   // Voice notes use an Ogg container (Opus-in-Ogg).

@@ -86,6 +86,7 @@ export const manifest: ToolDescriptor[] = [
         mono: { type: 'boolean' },
         sampleRateHz: { type: 'integer', minimum: 4000, maximum: 384000 },
         channels: { type: 'integer', minimum: 1, maximum: 16 },
+        application: { type: 'string', enum: ['voip', 'audio'] },
       },
     },
   },

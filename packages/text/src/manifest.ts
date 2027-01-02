@@ -93,6 +93,15 @@ export const textDescriptors: ToolDescriptor<typeof DEFAULT_LIMITS>[] = [
       properties: {
         md: { type: 'string' },
         rowLabel: { type: 'function', description: 'optional locale-neutral row heading' },
+        columnLabel: {
+          type: 'function',
+          description: 'optional fallback heading for extra columns in card tables',
+        },
+        mode: { type: 'string', enum: ['default', 'chat'], default: 'default' },
+        tableStyle: { type: 'string', enum: ['blocks', 'cards'] },
+        horizontalRule: { type: 'string', default: '──────────' },
+        cardPrefix: { type: 'string', default: '📋 ' },
+        emptyCell: { type: 'string', default: '—' },
         maxChars: { type: 'integer', minimum: 1 },
         limits: LIMITS_SCHEMA,
       },
