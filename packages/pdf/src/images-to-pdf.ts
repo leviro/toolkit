@@ -22,7 +22,15 @@ import {
 } from '@leviro/toolkit-core';
 import { assertPixelBudget } from '@leviro/toolkit-image';
 import type { SharpEngineLoader } from '@leviro/toolkit-image/node-sharp';
-import { PDFDocument } from 'pdf-lib';
+import {
+  concatTransformationMatrix,
+  drawObject,
+  PDFDocument,
+  type PDFImage,
+  type PDFPage,
+  popGraphicsState,
+  pushGraphicsState,
+} from 'pdf-lib';
 import { enforceBytes, enforcePages, resolveLimits, savePdf } from './internal.js';
 import { assertOptionsObject, type PdfLimits, resolvePositiveSafeInt } from './limits.js';
 import {
@@ -30,7 +38,7 @@ import {
   type PdfEmbeddableFormat,
   type RasterBudget,
   type RasterEngine,
-  rasterWithinBudget,
+  rasterForPdfPage,
 } from './raster.js';
 
 export const PDF_PAGE_PRESETS = {
@@ -79,6 +87,14 @@ export interface ImagesToPdfOptions {
   imageFit?: PdfImageFit;
   /** Page margin in points (`0..200`, default `0`). */
   margin?: number;
+  /**
+   * Turn a JPEG the way its EXIF orientation says (default `false`: the stored
+   * pixels are placed as they are). A JPEG that needs the raster engine is
+   * oriented by that engine.
+   */
+  autoOrient?: boolean;
+  /** Turn every image clockwise by a multiple of 90 degrees (default `0`). */
+  rotate?: number;
   /** Per-image pixel budget (`width`, `height`, `maxPixels`). */
   budget?: RasterBudget;
   /**
@@ -131,6 +147,71 @@ function validatePageLayout(options: ImagesToPdfOptions): {
   return { pageSize, imageFit, margin };
 }
 
+/**
+ * Compute the PDF CTM `[a, b, c, d, e, f]` mapping a PDF image XObject's unit
+ * square (`(0,1)` = stored top-left, `(0,0)` = stored bottom-left) into the
+ * displayed page rectangle `(x, y, w, h)` for EXIF orientation `1..8`.
+ * `w` and `h` are the post-orientation (displayed) dimensions in points.
+ */
+function orientationMatrix(
+  orientation: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): [number, number, number, number, number, number] {
+  switch (orientation) {
+    case 2:
+      return [-w, 0, 0, h, x + w, y];
+    case 3:
+      return [-w, 0, 0, -h, x + w, y + h];
+    case 4:
+      return [w, 0, 0, -h, x, y + h];
+    case 5:
+      return [0, -h, -w, 0, x + w, y + h];
+    case 6:
+      return [0, -h, w, 0, x, y + h];
+    case 7:
+      return [0, h, w, 0, x, y];
+    case 8:
+      return [0, h, -w, 0, x + w, y];
+    default:
+      return [w, 0, 0, h, x, y];
+  }
+}
+
+/** The EXIF orientation that results from turning each one 90 degrees clockwise. */
+const TURN_CLOCKWISE: Record<number, number> = { 1: 6, 6: 3, 3: 8, 8: 1, 2: 7, 7: 4, 4: 5, 5: 2 };
+
+function turnOrientation(orientation: number, degrees: number): number {
+  let result = TURN_CLOCKWISE[orientation] === undefined ? 1 : orientation;
+  for (let turns = (((degrees / 90) % 4) + 4) % 4; turns > 0; turns--) {
+    result = TURN_CLOCKWISE[result] ?? 1;
+  }
+  return result;
+}
+
+function drawOrientedImage(
+  page: PDFPage,
+  embedded: PDFImage,
+  rect: { x: number; y: number; width: number; height: number; orientation: number },
+): void {
+  const xObjectKey = page.node.newXObject('Image', embedded.ref);
+  const [a, b, c, d, e, f] = orientationMatrix(
+    rect.orientation,
+    rect.x,
+    rect.y,
+    rect.width,
+    rect.height,
+  );
+  page.pushOperators(
+    pushGraphicsState(),
+    concatTransformationMatrix(a, b, c, d, e, f),
+    drawObject(xObjectKey),
+    popGraphicsState(),
+  );
+}
+
 export async function imagesToPdf(
   inputs: ReadonlyArray<BinaryInput>,
   options: ImagesToPdfOptions = {},
@@ -152,6 +233,13 @@ export async function imagesToPdf(
   enforcePages(inputs.length, limits.maxPages, 'Images PDF');
   const { pageSize, imageFit, margin } = validatePageLayout(options);
 
+  const { autoOrient = false, rotate = 0 } = options;
+  if (typeof autoOrient !== 'boolean') {
+    throw new ToolkitError('INVALID_INPUT', 'options.autoOrient must be a boolean.');
+  }
+  if (!Number.isSafeInteger(rotate) || rotate % 90 !== 0) {
+    throw new ToolkitError('INVALID_INPUT', 'options.rotate must be a multiple of 90.');
+  }
   if (options.decodeImage !== undefined && typeof options.decodeImage !== 'function') {
     throw new ToolkitError('INVALID_INPUT', 'options.decodeImage must be a function.');
   }
@@ -203,6 +291,7 @@ export async function imagesToPdf(
 
       let embedBytes: Uint8Array;
       let embedFormat: PdfEmbeddableFormat;
+      let orientation = 1;
 
       if (options.decodeImage) {
         let decoded: DecodedPdfImage | Uint8Array;
@@ -267,8 +356,9 @@ export async function imagesToPdf(
           );
         }
         embedFormat = header.format;
+        orientation = header.orientation;
       } else {
-        const normalized = await rasterWithinBudget(raw, budget, {
+        const normalized = await rasterForPdfPage(raw, budget, {
           quality: options.quality,
           engine: options.engine,
           loadSharpEngine: options.loadSharpEngine,
@@ -278,6 +368,7 @@ export async function imagesToPdf(
         throwIfAbortedWithContext(ctx.signal);
         embedBytes = normalized.bytes;
         embedFormat = normalized.format;
+        orientation = normalized.orientation;
       }
 
       reportProgress(options.onProgress, {
@@ -287,7 +378,7 @@ export async function imagesToPdf(
         ratio: (i + 1) / total,
       });
 
-      let embedded: Awaited<ReturnType<PDFDocument['embedJpg']>>;
+      let embedded: PDFImage;
       try {
         embedded =
           embedFormat === 'jpeg' ? await doc.embedJpg(embedBytes) : await doc.embedPng(embedBytes);
@@ -302,28 +393,41 @@ export async function imagesToPdf(
       }
       throwIfAbortedWithContext(ctx.signal);
 
+      orientation = turnOrientation(autoOrient ? orientation : 1, rotate);
+
+      const swapsAxes = orientation >= 5 && orientation <= 8;
+      const displayWidth = swapsAxes ? embedded.height : embedded.width;
+      const displayHeight = swapsAxes ? embedded.width : embedded.height;
+
       if (pageSize === 'fit') {
-        const pageWidth = embedded.width + margin * 2;
-        const pageHeight = embedded.height + margin * 2;
+        const pageWidth = displayWidth + margin * 2;
+        const pageHeight = displayHeight + margin * 2;
         const page = doc.addPage([pageWidth, pageHeight]);
-        page.drawImage(embedded, {
+        drawOrientedImage(page, embedded, {
           x: margin,
           y: margin,
-          width: embedded.width,
-          height: embedded.height,
+          width: displayWidth,
+          height: displayHeight,
+          orientation,
         });
       } else {
         const [sheetW, sheetH] = PDF_PAGE_PRESETS[pageSize];
         const boxW = sheetW - margin * 2;
         const boxH = sheetH - margin * 2;
-        const rawScale = Math.min(boxW / embedded.width, boxH / embedded.height);
+        const rawScale = Math.min(boxW / displayWidth, boxH / displayHeight);
         const scale = imageFit === 'scale-down' ? Math.min(1, rawScale) : rawScale;
-        const drawW = embedded.width * scale;
-        const drawH = embedded.height * scale;
+        const drawW = displayWidth * scale;
+        const drawH = displayHeight * scale;
         const x = margin + (boxW - drawW) / 2;
         const y = margin + (boxH - drawH) / 2;
         const page = doc.addPage([sheetW, sheetH]);
-        page.drawImage(embedded, { x, y, width: drawW, height: drawH });
+        drawOrientedImage(page, embedded, {
+          x,
+          y,
+          width: drawW,
+          height: drawH,
+          orientation,
+        });
       }
 
       reportProgress(options.onProgress, {

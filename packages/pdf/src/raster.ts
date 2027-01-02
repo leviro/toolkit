@@ -669,15 +669,18 @@ async function runDefaultSharpEngine(
   return { bytes: encoded, originalWidth: origW, originalHeight: origH };
 }
 
-/**
- * Normalize and optionally resize an image so its pixel dimensions fit
- * `{ width, height, maxPixels }` and its format is PDF-embeddable (`jpeg` or `png`).
- */
-export async function rasterWithinBudget(
+/** Package-internal result carrying an unapplied EXIF orientation for PDF page drawing. */
+export interface PdfPageRasterResult extends RasterBudgetResult {
+  /** EXIF orientation (`1..8`) to apply when drawing onto a PDF page (`1` if already upright). */
+  orientation: number;
+}
+
+async function rasterWithinBudgetInternal(
   input: BinaryInput,
-  budget: RasterBudget & RasterWithinBudgetOptions = {},
-  options: RasterWithinBudgetOptions = {},
-): Promise<RasterBudgetResult> {
+  budget: RasterBudget & RasterWithinBudgetOptions,
+  options: RasterWithinBudgetOptions,
+  deferOrientation: boolean,
+): Promise<PdfPageRasterResult> {
   assertOptionsObject(budget, false, 'budget must be an object.');
   assertOptionsObject(options);
   const mergedOptions: RasterWithinBudgetOptions = { ...budget, ...options };
@@ -740,12 +743,15 @@ export async function rasterWithinBudget(
           originalWidth: plan.originalWidth,
           originalHeight: plan.originalHeight,
           resized: false,
+          orientation: 1,
         };
       }
       if (header.format === 'jpeg' && desiredFormat === 'jpeg') {
+        // A rotation left for the page transform keeps the pixels untouched.
         const stripped = await stripJpegLossless(bytes, {
           maxBytes: limits.maxFileBytes,
           signal: ctx.signal,
+          allowRotated: deferOrientation,
         });
         // The image helper translates any ToolkitError (including ABORTED /
         // TIMEOUT) into `null`; re-check the signal before falling through to
@@ -763,6 +769,7 @@ export async function rasterWithinBudget(
             originalWidth: plan.originalWidth,
             originalHeight: plan.originalHeight,
             resized: false,
+            orientation: deferOrientation ? header.orientation : 1,
           };
         }
       }
@@ -876,10 +883,42 @@ export async function rasterWithinBudget(
       originalWidth: origW,
       originalHeight: origH,
       resized: finalW !== origW || finalH !== origH,
+      orientation: outHeader.orientation,
     };
   } finally {
     ctx.cleanup();
   }
+}
+
+/**
+ * Normalize and optionally resize an image so its pixel dimensions fit
+ * `{ width, height, maxPixels }` and its format is PDF-embeddable (`jpeg` or `png`).
+ */
+export async function rasterWithinBudget(
+  input: BinaryInput,
+  budget: RasterBudget & RasterWithinBudgetOptions = {},
+  options: RasterWithinBudgetOptions = {},
+): Promise<RasterBudgetResult> {
+  const { orientation: _orientation, ...result } = await rasterWithinBudgetInternal(
+    input,
+    budget,
+    options,
+    false,
+  );
+  return result;
+}
+
+/**
+ * Package-internal variant for `imagesToPdf`: defers EXIF orientation `2..8`
+ * on compliant, budget-fitting JPEGs to a PDF drawing transform so no raster
+ * engine or re-encode is needed.
+ */
+export async function rasterForPdfPage(
+  input: BinaryInput,
+  budget: RasterBudget & RasterWithinBudgetOptions = {},
+  options: RasterWithinBudgetOptions = {},
+): Promise<PdfPageRasterResult> {
+  return rasterWithinBudgetInternal(input, budget, options, true);
 }
 
 /**

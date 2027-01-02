@@ -157,6 +157,8 @@ export const PDF_TOOL_DESCRIPTORS: ToolDescriptor[] = [
         pageSize: { type: 'string', enum: ['fit', 'a4', 'a4-landscape'], default: 'fit' },
         imageFit: { type: 'string', enum: ['contain', 'scale-down'], default: 'contain' },
         margin: { type: 'number', minimum: 0, maximum: 200, default: 0 },
+        autoOrient: { type: 'boolean', default: false },
+        rotate: { type: 'integer', default: 0 },
         budget: {
           type: 'object',
           properties: {

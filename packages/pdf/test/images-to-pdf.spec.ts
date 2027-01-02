@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
   type DecodedPdfImage,
@@ -31,6 +31,53 @@ async function pdfPageSizes(bytes: Uint8Array): Promise<Array<[number, number]>>
     const page = doc.getPage(i);
     return [page.getWidth(), page.getHeight()] as [number, number];
   });
+}
+
+async function readPageContent(bytes: Uint8Array, pageIndex = 0): Promise<string> {
+  const doc = await PDFDocument.load(bytes);
+  const page = doc.getPage(pageIndex);
+  const contents = page.node.get(PDFName.of('Contents'));
+  const resolved = contents ? doc.context.lookup(contents) : undefined;
+  const streams: PDFRawStream[] = [];
+  if (resolved instanceof PDFRawStream) {
+    streams.push(resolved);
+  } else if (resolved instanceof PDFArray) {
+    for (let i = 0; i < resolved.size(); i++) {
+      const item = doc.context.lookup(resolved.get(i));
+      if (item instanceof PDFRawStream) streams.push(item);
+    }
+  }
+  const decoder = new TextDecoder('latin1');
+  return streams.map((s) => decoder.decode(decodePDFRawStream(s).decode())).join('\n');
+}
+
+async function readPageImageMatrix(
+  bytes: Uint8Array,
+  pageIndex = 0,
+): Promise<[number, number, number, number, number, number]> {
+  const content = await readPageContent(bytes, pageIndex);
+  const match = content.match(
+    /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+cm\s+\/\S+\s+Do/,
+  );
+  if (!match) {
+    throw new Error(`No image cm + Do operator found in content stream:\n${content}`);
+  }
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6]),
+  ];
+}
+
+function applyCtm(
+  m: readonly [number, number, number, number, number, number],
+  u: number,
+  v: number,
+): [number, number] {
+  return [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]];
 }
 
 describe('imagesToPdf — validation and budgets', () => {
@@ -169,12 +216,274 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
     expect(PDF_PAGE_PRESETS['a4-landscape']).toEqual([841.89, 595.28]);
   });
 
-  it('needs an engine for rotated JPEGs and unsupported containers', async () => {
+  it('needs an engine for CMYK, ICC/Adobe, 12-bit, oversized JPEGs, and unsupported containers', async () => {
     expect(
-      await codeOf(() => imagesToPdf([buildJpeg({ width: 8, height: 6, orientation: 6 })])),
+      await codeOf(() =>
+        imagesToPdf([buildJpeg({ width: 8, height: 6, components: 4, orientation: 6 })]),
+      ),
+    ).toBe('ENGINE_MISSING');
+    expect(
+      await codeOf(() =>
+        imagesToPdf([buildJpeg({ width: 8, height: 6, icc: true, orientation: 6 })]),
+      ),
+    ).toBe('ENGINE_MISSING');
+    expect(
+      await codeOf(() =>
+        imagesToPdf([buildJpeg({ width: 8, height: 6, adobe: true, orientation: 6 })]),
+      ),
+    ).toBe('ENGINE_MISSING');
+    expect(
+      await codeOf(() =>
+        imagesToPdf([buildJpeg({ width: 8, height: 6, precision: 12, orientation: 6 })]),
+      ),
+    ).toBe('ENGINE_MISSING');
+    expect(
+      await codeOf(() =>
+        imagesToPdf([buildJpeg({ width: 20, height: 10, orientation: 6 })], {
+          budget: { width: 5 },
+        }),
+      ),
     ).toBe('ENGINE_MISSING');
     expect(await codeOf(() => imagesToPdf([buildTiff()]))).toBe('ENGINE_MISSING');
     expect(await codeOf(() => imagesToPdf([buildWebp('VP8 ', 10, 20)]))).toBe('ENGINE_MISSING');
+  });
+
+  it('applies all 8 EXIF orientations as PDF transforms without an engine or re-encoding', async () => {
+    // Raw stored JPEG is 20x10; margin = 5.
+    // Orientations 1..4 display as 20x10 inside [5..25] x [5..15] on a 30x20 page.
+    // Orientations 5..8 display as 10x20 inside [5..15] x [5..25] on a 20x30 page.
+    const rawW = 20;
+    const rawH = 10;
+    const margin = 5;
+    const scanMarker = Uint8Array.of(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88);
+
+    // Stored corners in PDF unit-square coordinates:
+    // TL=(0,1) [0th row, 0th col], TR=(1,1), BL=(0,0), BR=(1,0).
+    // Expected visual page coordinates for each stored corner:
+    const cases: Array<{
+      orientation: number;
+      pageSize: [number, number];
+      matrix: [number, number, number, number, number, number];
+      // Expected page coordinates for [TL, TR, BL, BR] of stored image:
+      corners: [[number, number], [number, number], [number, number], [number, number]];
+    }> = [
+      {
+        // 1: Normal (0th row=top, 0th col=left)
+        orientation: 1,
+        pageSize: [30, 20],
+        matrix: [20, 0, 0, 10, 5, 5],
+        corners: [
+          [5, 15],
+          [25, 15],
+          [5, 5],
+          [25, 5],
+        ],
+      },
+      {
+        // 2: Flip H (0th row=top, 0th col=right)
+        orientation: 2,
+        pageSize: [30, 20],
+        matrix: [-20, 0, 0, 10, 25, 5],
+        corners: [
+          [25, 15],
+          [5, 15],
+          [25, 5],
+          [5, 5],
+        ],
+      },
+      {
+        // 3: Rotate 180 (0th row=bottom, 0th col=right)
+        orientation: 3,
+        pageSize: [30, 20],
+        matrix: [-20, 0, 0, -10, 25, 15],
+        corners: [
+          [25, 5],
+          [5, 5],
+          [25, 15],
+          [5, 15],
+        ],
+      },
+      {
+        // 4: Flip V (0th row=bottom, 0th col=left)
+        orientation: 4,
+        pageSize: [30, 20],
+        matrix: [20, 0, 0, -10, 5, 15],
+        corners: [
+          [5, 5],
+          [25, 5],
+          [5, 15],
+          [25, 15],
+        ],
+      },
+      {
+        // 5: Transpose (0th row=left, 0th col=top)
+        orientation: 5,
+        pageSize: [20, 30],
+        matrix: [0, -20, -10, 0, 15, 25],
+        corners: [
+          [5, 25],
+          [5, 5],
+          [15, 25],
+          [15, 5],
+        ],
+      },
+      {
+        // 6: Rotate 90 CW (0th row=right, 0th col=top)
+        orientation: 6,
+        pageSize: [20, 30],
+        matrix: [0, -20, 10, 0, 5, 25],
+        corners: [
+          [15, 25],
+          [15, 5],
+          [5, 25],
+          [5, 5],
+        ],
+      },
+      {
+        // 7: Transverse (0th row=right, 0th col=bottom)
+        orientation: 7,
+        pageSize: [20, 30],
+        matrix: [0, 20, 10, 0, 5, 5],
+        corners: [
+          [15, 5],
+          [15, 25],
+          [5, 5],
+          [5, 25],
+        ],
+      },
+      {
+        // 8: Rotate 90 CCW (0th row=left, 0th col=bottom)
+        orientation: 8,
+        pageSize: [20, 30],
+        matrix: [0, 20, -10, 0, 15, 5],
+        corners: [
+          [5, 5],
+          [5, 25],
+          [15, 5],
+          [15, 25],
+        ],
+      },
+    ];
+
+    let engineCalls = 0;
+    const unexpectedEngine = async () => {
+      engineCalls++;
+      return buildJpeg();
+    };
+
+    for (const c of cases) {
+      const jpeg = buildJpeg({
+        width: rawW,
+        height: rawH,
+        orientation: c.orientation,
+        com: 'strip-me-comment',
+        scan: scanMarker,
+      });
+      const out = await imagesToPdf([jpeg], { margin, autoOrient: true, engine: unexpectedEngine });
+      expect(await pdfPageSizes(out), `orientation ${c.orientation} page size`).toEqual([
+        c.pageSize,
+      ]);
+      const matrix = await readPageImageMatrix(out);
+      expect(matrix, `orientation ${c.orientation} CTM`).toEqual(c.matrix);
+      const [tl, tr, bl, br] = c.corners;
+      expect(applyCtm(matrix, 0, 1), `orientation ${c.orientation} TL`).toEqual(tl);
+      expect(applyCtm(matrix, 1, 1), `orientation ${c.orientation} TR`).toEqual(tr);
+      expect(applyCtm(matrix, 0, 0), `orientation ${c.orientation} BL`).toEqual(bl);
+      expect(applyCtm(matrix, 1, 0), `orientation ${c.orientation} BR`).toEqual(br);
+
+      // Metadata stripped losslessly and original entropy scan preserved untouched.
+      const latin1 = new TextDecoder('latin1').decode(out);
+      expect(latin1).not.toContain('strip-me-comment');
+      expect(latin1).not.toContain('Exif');
+      expect(latin1).toContain(new TextDecoder('latin1').decode(scanMarker));
+    }
+    expect(engineCalls).toBe(0);
+
+    // Grayscale and JFIF-less oriented phone JPEGs also pass through without an engine.
+    const noJfif = buildJpeg({ width: 12, height: 8, orientation: 6, jfif: false, components: 1 });
+    const noJfifPdf = await imagesToPdf([noJfif], { autoOrient: true });
+    expect(await pdfPageSizes(noJfifPdf)).toEqual([[8, 12]]);
+    expect(await readPageImageMatrix(noJfifPdf)).toEqual([0, -12, 8, 0, 0, 12]);
+  });
+
+  it('uses displayed dimensions (swapped for 5..8) for fixed pageSize presets and imageFit modes', async () => {
+    // Stored 20x10 with orientation 6 -> displayed 10x20 (portrait).
+    const smallPortrait = buildJpeg({ width: 20, height: 10, orientation: 6 });
+    const [a4W, a4H] = PDF_PAGE_PRESETS.a4;
+
+    // contain on A4: scales up to fill A4 height (841.89 / 20), drawW = 420.945, drawH = 841.89.
+    const containPdf = await imagesToPdf([smallPortrait], {
+      pageSize: 'a4',
+      imageFit: 'contain',
+      autoOrient: true,
+    });
+    const containM = await readPageImageMatrix(containPdf);
+    const expectedScale = a4H / 20;
+    const expectedW = 10 * expectedScale;
+    const expectedH = 20 * expectedScale;
+    const expectedX = (a4W - expectedW) / 2;
+    expect(containM[0]).toBeCloseTo(0, 6);
+    expect(containM[1]).toBeCloseTo(-expectedH, 3);
+    expect(containM[2]).toBeCloseTo(expectedW, 3);
+    expect(containM[3]).toBeCloseTo(0, 6);
+    expect(containM[4]).toBeCloseTo(expectedX, 3);
+    expect(containM[5]).toBeCloseTo(expectedH, 3);
+
+    // scale-down on A4 for small 10x20: never upscales above 1 pt/px.
+    const smallDownPdf = await imagesToPdf([smallPortrait], {
+      pageSize: 'a4',
+      imageFit: 'scale-down',
+      autoOrient: true,
+    });
+    const smallDownM = await readPageImageMatrix(smallDownPdf);
+    expect(smallDownM[0]).toBeCloseTo(0, 6);
+    expect(smallDownM[1]).toBeCloseTo(-20, 4);
+    expect(smallDownM[2]).toBeCloseTo(10, 4);
+    expect(smallDownM[3]).toBeCloseTo(0, 6);
+    expect(smallDownM[4]).toBeCloseTo((a4W - 10) / 2, 4);
+    expect(smallDownM[5]).toBeCloseTo((a4H - 20) / 2 + 20, 4);
+
+    // Large stored 1000x400 with orientation 8 -> displayed 400x1000 on a4-landscape with margin 20.
+    const largePortrait = buildJpeg({ width: 1000, height: 400, orientation: 8 });
+    const [landW, landH] = PDF_PAGE_PRESETS['a4-landscape'];
+    const margin = 20;
+    const boxW = landW - margin * 2;
+    const boxH = landH - margin * 2;
+    const downScale = Math.min(1, boxW / 400, boxH / 1000);
+    const drawW = 400 * downScale;
+    const drawH = 1000 * downScale;
+    const x = margin + (boxW - drawW) / 2;
+    const y = margin + (boxH - drawH) / 2;
+    const landPdf = await imagesToPdf([largePortrait], {
+      pageSize: 'a4-landscape',
+      imageFit: 'scale-down',
+      margin,
+      autoOrient: true,
+    });
+    const landM = await readPageImageMatrix(landPdf);
+    // Orientation 8 CTM: [0, h, -w, 0, x + w, y]
+    expect(landM[0]).toBeCloseTo(0, 6);
+    expect(landM[1]).toBeCloseTo(drawH, 3);
+    expect(landM[2]).toBeCloseTo(-drawW, 3);
+    expect(landM[3]).toBeCloseTo(0, 6);
+    expect(landM[4]).toBeCloseTo(x + drawW, 3);
+    expect(landM[5]).toBeCloseTo(y, 3);
+  });
+
+  it('still calls an injected engine for CMYK JPEGs with orientation 6', async () => {
+    const requests: RasterEncodeRequest[] = [];
+    const cmyk = buildJpeg({ width: 12, height: 8, components: 4, orientation: 6 });
+    const out = await imagesToPdf([cmyk], {
+      engine: async (_input, request) => {
+        requests.push(request);
+        return buildJpeg({ width: request.width ?? 8, height: request.height ?? 12 });
+      },
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ width: 8, height: 12, orientation: 6, format: 'jpeg' });
+    expect(await pdfPageSizes(out)).toEqual([[8, 12]]);
+    // Engine already baked rotation into the returned orientation-1 JPEG.
+    expect(await readPageImageMatrix(out)).toEqual([8, 0, 0, 12, 0, 0]);
   });
 
   it('uses an injected raster engine, forwards quality and budget, and embeds the normalized result', async () => {
@@ -215,6 +524,31 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
     expect(tiffRequests[0]?.width).toBeUndefined();
     expect(await pdfPageSizes(tiffOut)).toEqual([[4, 3]]);
   });
+
+  it('keeps stored pixels unless asked, and turns clockwise on request', async () => {
+    const rotatedExif = buildJpeg({ width: 20, height: 10, orientation: 6 });
+    const plain = await imagesToPdf([rotatedExif]);
+    expect(await pdfPageSizes(plain)).toEqual([[20, 10]]);
+    expect(await readPageImageMatrix(plain)).toEqual([20, 0, 0, 10, 0, 0]);
+
+    const upright = buildJpeg({ width: 20, height: 10 });
+    const quarter = await imagesToPdf([upright], { rotate: 90 });
+    const exifSix = await imagesToPdf([rotatedExif], { autoOrient: true });
+    expect(await readPageImageMatrix(quarter)).toEqual(await readPageImageMatrix(exifSix));
+    expect(await pdfPageSizes(quarter)).toEqual([[10, 20]]);
+    expect(await readPageImageMatrix(await imagesToPdf([upright], { rotate: -270 }))).toEqual(
+      await readPageImageMatrix(quarter),
+    );
+    // A quarter turn on top of a quarter turn is a half turn.
+    expect(
+      await readPageImageMatrix(await imagesToPdf([rotatedExif], { autoOrient: true, rotate: 90 })),
+    ).toEqual(await readPageImageMatrix(await imagesToPdf([upright], { rotate: 180 })));
+
+    expect(await codeOf(() => imagesToPdf([upright], { rotate: 45 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => imagesToPdf([upright], { autoOrient: 1 as never }))).toBe(
+      'INVALID_INPUT',
+    );
+  });
 });
 
 describe('imagesToPdf — injected decodeImage hook', () => {
@@ -251,6 +585,16 @@ describe('imagesToPdf — injected decodeImage hook', () => {
       decodeImage: async () => buildPng({ width: 4, height: 3 }),
     });
     expect(await pdfPageSizes(out)).toEqual([[4, 3]]);
+  });
+
+  it('applies EXIF orientation returned by decodeImage', async () => {
+    const oriented = buildJpeg({ width: 20, height: 10, orientation: 6 });
+    const out = await imagesToPdf([oriented], {
+      decodeImage: async (input) => input,
+      autoOrient: true,
+    });
+    expect(await pdfPageSizes(out)).toEqual([[10, 20]]);
+    expect(await readPageImageMatrix(out)).toEqual([0, -20, 10, 0, 0, 20]);
   });
 
   it('rejects invalid decode results with typed errors', async () => {
