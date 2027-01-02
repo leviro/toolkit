@@ -39,6 +39,58 @@ const SHARP_COMMENT =
 
 export const IMAGE_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
   {
+    id: 'image.inspect',
+    package: PACKAGE,
+    version: VERSION,
+    runtimes: ALL_RUNTIMES,
+    pure: true,
+    defaultLimits: {
+      maxBytes: 25_000_000,
+      maxPixels: 40_000_000,
+      maxFrames: 10_000,
+      maxChunks: 10_032,
+      maxFrameParts: 8,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        maxBytes: { type: 'integer', minimum: 1, default: 25_000_000 },
+        maxPixels: { type: 'integer', minimum: 1, default: 40_000_000 },
+        maxFrames: { type: 'integer', minimum: 1, default: 10_000 },
+        maxChunks: { type: 'integer', minimum: 1, default: 10_032 },
+        maxFrameParts: { type: 'integer', minimum: 1, default: 8 },
+      },
+    },
+  },
+  {
+    id: 'image.dimensions',
+    package: PACKAGE,
+    version: VERSION,
+    runtimes: ALL_RUNTIMES,
+    pure: true,
+    defaultLimits: { maxPixels: 40_000_000 },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mime: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] },
+        maxPixels: { type: 'integer', minimum: 1, default: 40_000_000 },
+      },
+    },
+  },
+  {
+    id: 'image.exif.orientation',
+    package: PACKAGE,
+    version: VERSION,
+    runtimes: ALL_RUNTIMES,
+    pure: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mime: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] },
+      },
+    },
+  },
+  {
     id: 'image.exif.parse',
     package: PACKAGE,
     version: VERSION,

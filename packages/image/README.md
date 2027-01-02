@@ -25,6 +25,32 @@ npm install sharp
 
 ## Root entry
 
+### `inspectImage(bytes, options?)` → `ImageInfo`
+
+Pure, synchronous container inspection for PNG, JPEG, GIF, and WebP bytes —
+no FFmpeg, no Canvas, no `sharp`. Returns format, MIME, dimensions, EXIF
+orientation (JPEG APP1, PNG `eXIf`, WebP `EXIF`), alpha flag, and for animated
+GIF and WebP containers: `animated`, `frameCount`, `durationMs`, `loopCount`,
+and per-frame `frames` (`x`, `y`, `width`, `height`, `durationMs`, plus WebP
+ANMF `blend` and `dispose`).
+
+```ts
+import { inspectImage, inspectImageDimensions, readExifOrientation } from '@leviro/toolkit-image';
+
+const info = inspectImage(webpBytes);
+// { format: 'webp', mime: 'image/webp', width: 512, height: 512, alpha: true,
+//   animated: true, frameCount: 15, durationMs: 1000, loopCount: 0, frames: [...] }
+
+// Fast header-only helpers (work on leading head slices, MIME auto-sniffed when omitted):
+const size = inspectImageDimensions(headBytes); // { width, height } + pixel-budget check
+const orientation = readExifOrientation(headBytes); // 1..8 | undefined
+```
+
+Budgets: `maxBytes` (25 MB), `maxPixels` (40 MP), `maxFrames` (10,000),
+`maxChunks` (`max(10_032, maxFrames + 32)`), `maxFrameParts` (8). Excess
+chunks/frames/sub-chunks throw `LIMIT_EXCEEDED`; pixel bombs throw
+`PIXEL_LIMIT_EXCEEDED`; broken containers throw `MALFORMED_INPUT`.
+
 ### `parseExif(input, options?)` → `ExifResult`
 
 Bounds-hardened EXIF/GPS reader for JPEG APP1. Every DataView read is

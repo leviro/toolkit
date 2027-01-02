@@ -60,11 +60,12 @@ describe('malformed inputs', () => {
 
   it('rejects an encrypted document in every operation', async () => {
     const enc = fixture('encrypted.pdf');
-    const { splitPdf } = await import('../src/split.js');
+    const { splitPdf, splitPdfMany } = await import('../src/split.js');
     const { organizePdf } = await import('../src/organize.js');
     for (const run of [
       () => mergePdf([enc]),
       () => splitPdf(enc, { ranges: '1' }),
+      () => splitPdfMany(enc, { ranges: ['1'] }),
       () => organizePdf(enc, { order: [0] }),
     ]) {
       await expect(run()).rejects.toMatchObject({ code: 'ENCRYPTED_INPUT' });

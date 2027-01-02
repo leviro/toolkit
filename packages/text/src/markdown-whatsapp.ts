@@ -82,16 +82,49 @@ export const DEFAULT_MAX_OUTPUT_CHARS = 25_000_000;
  */
 export const defaultRowLabel = (index: number): string => `#${index}`;
 
+export type MarkdownWhatsappMode = 'default' | 'chat';
+export type MarkdownWhatsappTableStyle = 'blocks' | 'cards';
+
 export interface MarkdownToWhatsappOptions {
   /**
    * Heading for each table row's block, given the row's 1-based position —
    * e.g. `(n) => \`Item ${n}\`` or `(n) => \`البند ${n}\``.
+   * In `'cards'` tables, used as the fallback title when the first column is empty.
    *
    * Optional; the default `defaultRowLabel` is locale-neutral (`#1`). Any
    * value is rendered into the user's own output, so a pure package ships no
    * language of its own.
    */
   rowLabel?: (index: number) => string;
+  /**
+   * Fallback label for table cells beyond the header column count, given the
+   * 1-based column number (used when `tableStyle` is `'cards'`).
+   * Optional; defaults to `defaultRowLabel` (`#N`).
+   */
+  columnLabel?: (index: number) => string;
+  /**
+   * Conversion dialect:
+   * - `'default'` (default): existing pipeline, unchanged.
+   * - `'chat'`: idempotent display-boundary mode — shields bare URLs,
+   *   backslash escapes, `~~~`/unclosed fences and double-backtick spans;
+   *   keeps native WhatsApp `*bold*`/`_italic_`/`~strike~`, `> ` quotes and
+   *   blank lines; converts `***`/`___`, word-bounded `__`, Setext headings,
+   *   `label: url` links/images (with balanced parentheses), `• ` bullets,
+   *   `1)` → `1. `, horizontal rules, and card tables (`tableStyle: 'cards'`
+   *   by default).
+   */
+  mode?: MarkdownWhatsappMode;
+  /**
+   * Table layout: `'blocks'` (default in `'default'` mode) or `'cards'`
+   * (default in `'chat'` mode).
+   */
+  tableStyle?: MarkdownWhatsappTableStyle;
+  /** Replacement string for horizontal rules in `'chat'` mode. Default `'──────────'`. */
+  horizontalRule?: string;
+  /** Prefix before card-table row titles. Default `'📋 '`. */
+  cardPrefix?: string;
+  /** Placeholder for empty/missing cells in `'cards'` tables. Default `'—'`. */
+  emptyCell?: string;
   /**
    * Reject inputs longer than this many characters before processing.
    * Defaults to `DEFAULT_MAX_CHARS`. Must be a positive finite number.
@@ -737,6 +770,7 @@ function renderTable(
   rowLabel: (index: number) => string,
   maxOutputChars: number,
   startChars: number,
+  boldDelim: string = BOLD,
 ): string {
   const blocks: string[] = [];
   let chars = startChars;
@@ -776,7 +810,7 @@ function renderTable(
         { details: { outputChars: chars, maxOutputChars } },
       );
     }
-    blocks.push(`${BOLD}${heading}${BOLD}\n${lines.join('\n')}`);
+    blocks.push(`${boldDelim}${heading}${boldDelim}\n${lines.join('\n')}`);
   }
 
   return blocks.join('\n\n');
@@ -798,6 +832,7 @@ function convertTables(
   source: string,
   rowLabel: (index: number) => string,
   maxOutputChars: number,
+  boldDelim: string = BOLD,
 ): string {
   const lines = source.split('\n');
   const out: string[] = [];
@@ -826,7 +861,7 @@ function convertTables(
       cursor++;
     }
 
-    const rendered = renderTable(headers, rows, rowLabel, maxOutputChars, renderedChars);
+    const rendered = renderTable(headers, rows, rowLabel, maxOutputChars, renderedChars, boldDelim);
     renderedChars += rendered.length;
     if (renderedChars > maxOutputChars) {
       throw new ToolkitError(
@@ -846,6 +881,473 @@ function convertTables(
   }
 
   return out.join('\n');
+}
+
+const CARD_SEPARATOR_CELL = /^:?-{3,}:?$/;
+const URL_END_MARKERS = ['***', '**', '__', '~~', '*', '_'] as const;
+
+function splitCardCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let ticks = 0;
+  const text = line.trim();
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '\\' && text[i + 1] === '|') {
+      cell += '|';
+      i++;
+    } else if (ch === '`') {
+      let end = i + 1;
+      while (text[end] === '`') end++;
+      const run = end - i;
+      if (!ticks) ticks = run;
+      else if (ticks === run) ticks = 0;
+      cell += text.slice(i, end);
+      i = end - 1;
+    } else if (ch === '|' && !ticks) {
+      cells.push(cell.trim());
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  cells.push(cell.trim());
+  if (text.startsWith('|')) cells.shift();
+  if (text.endsWith('|') && !text.endsWith('\\|')) cells.pop();
+  return cells;
+}
+
+function parseCardTableHeader(
+  line0: string | undefined,
+  line1: string | undefined,
+): string[] | null {
+  if (!line0 || !line1 || !line0.includes('|')) return null;
+  const headers = splitCardCells(line0);
+  const separators = splitCardCells(line1);
+  if (
+    headers.length === 0 ||
+    headers.length !== separators.length ||
+    !separators.every((cell) => CARD_SEPARATOR_CELL.test(cell))
+  ) {
+    return null;
+  }
+  return headers;
+}
+
+function wrapBoldChat(value: string, delim: string): string {
+  // Flatten inner bold spans so headings/labels never emit doubled asterisks.
+  const text = value.trim().replace(/\*([^*\n]+)\*/g, '$1');
+  return `${delim}${text}${delim}`;
+}
+
+function callLabelFn(fn: (index: number) => string, index: number, name: string): string {
+  const out = fn(index);
+  if (typeof out !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', `${name} must return a string, got ${typeof out}.`);
+  }
+  return out;
+}
+
+function checkOutputBudget(chars: number, maxOutputChars: number): void {
+  if (chars > maxOutputChars) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `Converted output exceeds the limit of ${maxOutputChars} characters.`,
+      { details: { outputChars: chars, maxOutputChars } },
+    );
+  }
+}
+
+interface CardTableConfig {
+  rowLabel: (index: number) => string;
+  columnLabel: (index: number) => string;
+  cardPrefix: string;
+  emptyCell: string;
+  boldDelim: string;
+  maxOutputChars: number;
+}
+
+function convertCardTables(source: string, cfg: CardTableConfig): string {
+  const lines = source.split('\n');
+  const output: string[] = [];
+  let chars = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const headers = parseCardTableHeader(lines[i], lines[i + 1]);
+    if (!headers) {
+      output.push(lines[i]!);
+      continue;
+    }
+    const rows: string[][] = [];
+    i += 2;
+    while (i < lines.length && lines[i]!.trim() && lines[i]!.includes('|')) {
+      // A second header/delimiter pair starts a separate table.
+      if (parseCardTableHeader(lines[i], lines[i + 1])) break;
+      rows.push(splitCardCells(lines[i++]!));
+    }
+    i--;
+
+    let rendered: string;
+    if (rows.length === 0) {
+      rendered = headers.map((h) => wrapBoldChat(h, cfg.boldDelim)).join(' · ');
+      chars += rendered.length;
+      checkOutputBudget(chars, cfg.maxOutputChars);
+    } else if (headers.length === 1 && rows.every((row) => row.length <= 1)) {
+      const items: string[] = [wrapBoldChat(headers[0]!, cfg.boldDelim)];
+      chars += items[0]!.length;
+      for (const row of rows) {
+        const line = `• ${row[0] || cfg.emptyCell}`;
+        chars += line.length + 1;
+        checkOutputBudget(chars, cfg.maxOutputChars);
+        items.push(line);
+      }
+      rendered = items.join('\n');
+    } else {
+      const blocks: string[] = [];
+      for (let index = 0; index < rows.length; index++) {
+        const row = rows[index]!;
+        const title = row[0] || callLabelFn(cfg.rowLabel, index + 1, 'rowLabel');
+        const heading = `${cfg.cardPrefix}${wrapBoldChat(title, cfg.boldDelim)}`;
+        const fields: string[] = [];
+        let blockChars = heading.length;
+        const colCount = Math.max(headers.length, row.length);
+        for (let c = 1; c < colCount; c++) {
+          const header = headers[c] || callLabelFn(cfg.columnLabel, c + 1, 'columnLabel');
+          const label = header.replace(/^\*([^*]+)\*$/, '$1');
+          const value = (row[c] || cfg.emptyCell)
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/\n/g, '\n    ');
+          const field = `  • ${wrapBoldChat(`${label}:`, cfg.boldDelim)} ${value}`;
+          blockChars += field.length + 1;
+          checkOutputBudget(chars + blockChars, cfg.maxOutputChars);
+          fields.push(field);
+        }
+        chars += blockChars + (blocks.length > 0 ? 2 : 0);
+        checkOutputBudget(chars, cfg.maxOutputChars);
+        blocks.push(fields.length ? `${heading}\n${fields.join('\n')}` : heading);
+      }
+      rendered = blocks.join('\n\n');
+    }
+    output.push(rendered);
+  }
+  return output.join('\n');
+}
+
+function findClosingFence(
+  text: string,
+  from: number,
+  fenceChar: string,
+  minLen: number,
+): { index: number; end: number } | null {
+  let pos = from;
+  while (pos <= text.length) {
+    const nl = text.indexOf('\n', pos);
+    const lineEnd = nl < 0 ? text.length : nl;
+    let i = pos;
+    let spaces = 0;
+    while (i < lineEnd && text[i] === ' ' && spaces < 3) {
+      i++;
+      spaces++;
+    }
+    let count = 0;
+    while (i < lineEnd && text[i] === fenceChar) {
+      i++;
+      count++;
+    }
+    if (count >= minLen) {
+      while (i < lineEnd && (text[i] === ' ' || text[i] === '\t')) i++;
+      if (i === lineEnd) return { index: pos, end: lineEnd };
+    }
+    if (nl < 0) break;
+    pos = nl + 1;
+  }
+  return null;
+}
+
+function findClosingBackticks(text: string, from: number, len: number): number {
+  let pos = from;
+  while (pos < text.length) {
+    const idx = text.indexOf('`', pos);
+    if (idx < 0) return -1;
+    let end = idx + 1;
+    while (end < text.length && text[end] === '`') end++;
+    if (end - idx === len) return idx;
+    pos = end;
+  }
+  return -1;
+}
+
+function shieldCodeChat(text: string, store: (value: string) => string): string {
+  const runs = /`+|~{3,}/g;
+  const unclosedInline = new Set<number>();
+  let output = '';
+  let cursor = 0;
+  for (let match = runs.exec(text); match !== null; match = runs.exec(text)) {
+    const marker = match[0];
+    const start = match.index;
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    const lineEnd = text.indexOf('\n', runs.lastIndex);
+    const info = lineEnd < 0 ? '' : text.slice(runs.lastIndex, lineEnd);
+    const fenced =
+      marker.length >= 3 &&
+      lineEnd >= 0 &&
+      /^ {0,3}$/.test(text.slice(lineStart, start)) &&
+      !info.includes(marker[0]!);
+    let rendered: string;
+    let end: number;
+    if (fenced) {
+      const ending = findClosingFence(text, lineEnd + 1, marker[0]!, marker.length);
+      let body = text.slice(lineEnd + 1, ending ? ending.index : text.length);
+      if (ending && body.endsWith('\n')) body = body.slice(0, -1);
+      rendered = `\`\`\`\n${body}\n\`\`\``;
+      end = ending ? ending.end : text.length;
+    } else {
+      if (marker[0] !== '`' || unclosedInline.has(marker.length)) continue;
+      const close = findClosingBackticks(text, runs.lastIndex, marker.length);
+      if (close < 0) {
+        unclosedInline.add(marker.length);
+        continue;
+      }
+      end = close + marker.length;
+      rendered =
+        marker.length === 2
+          ? `\`\`\`${text.slice(runs.lastIndex, close)}\`\`\``
+          : text.slice(start, end);
+    }
+    output += text.slice(cursor, start) + store(rendered);
+    cursor = end;
+    runs.lastIndex = end;
+  }
+  return output + text.slice(cursor);
+}
+
+function parseLinkDestination(raw: string): string | null {
+  let sp = -1;
+  for (let i = 0; i < raw.length; i++) {
+    if (WS.test(raw[i]!)) {
+      sp = i;
+      break;
+    }
+  }
+  let dest = sp < 0 ? raw : raw.slice(0, sp);
+  if (!dest) return null;
+  if (sp >= 0) {
+    let t = sp;
+    while (t < raw.length && (raw[t] === ' ' || raw[t] === '\t')) t++;
+    const title = raw.slice(t);
+    if (
+      title.length < 2 ||
+      (title[0] !== '"' && title[0] !== "'") ||
+      (title[title.length - 1] !== '"' && title[title.length - 1] !== "'")
+    ) {
+      return null;
+    }
+  }
+  if (dest.startsWith('<')) dest = dest.slice(1);
+  if (dest.endsWith('>')) dest = dest.slice(0, -1);
+  return dest || null;
+}
+
+function shieldLinksChat(text: string, store: (value: string) => string): string {
+  if (!text.includes('](')) return text;
+  let output = '';
+  let cursor = 0;
+  let skipUntil = 0;
+  for (const match of text.matchAll(/!?\[([^[\]\n]*)\]\(/g)) {
+    const idx = match.index;
+    if (idx < cursor || idx < skipUntil) continue;
+    const start = idx + match[0].length;
+    let depth = 1;
+    let end = start;
+    for (; end < text.length && text[end] !== '\n'; end++) {
+      if (text[end] === '\\') {
+        end++;
+        continue;
+      }
+      if (text[end] === '(') depth++;
+      if (text[end] === ')' && --depth === 0) break;
+    }
+    if (depth !== 0) {
+      skipUntil = end;
+      continue;
+    }
+    const destination = parseLinkDestination(text.slice(start, end));
+    if (!destination) continue;
+    const name = match[1]!.trim();
+    output +=
+      text.slice(cursor, idx) +
+      (name && name !== destination ? `${name}: ` : '') +
+      store(destination);
+    cursor = end + 1;
+  }
+  return output + text.slice(cursor);
+}
+
+function isChatHorizontalRule(line: string): boolean {
+  let i = 0;
+  while (i < line.length && i < 3 && line[i] === ' ') i++;
+  const ch = line[i];
+  if (ch !== '*' && ch !== '-' && ch !== '_') return false;
+  let count = 0;
+  for (; i < line.length; i++) {
+    const c = line[i];
+    if (c === ch) count++;
+    else if (c !== ' ' && c !== '\t') return false;
+  }
+  return count >= 3;
+}
+
+function restoreShielded(
+  text: string,
+  prefix: string,
+  saved: string[],
+  maxOutputChars: number,
+): string {
+  if (saved.length === 0) {
+    checkOutputBudget(text.length, maxOutputChars);
+    return text;
+  }
+  const tokenRe = new RegExp(`${prefix}(\\d+)\x00`, 'g');
+  // Resolve saved entries in creation order: a later entry (e.g. a link) can
+  // only embed earlier tokens (e.g. code), so a single bottom-up pass resolves
+  // inside-out without recursion and enforces maxOutputChars before expansion.
+  const resolved = new Array<string>(saved.length);
+  for (let i = 0; i < saved.length; i++) {
+    const raw = saved[i]!;
+    resolved[i] = raw.includes(prefix)
+      ? raw.replace(tokenRe, (whole, id: string) => resolved[Number(id)] ?? whole)
+      : raw;
+  }
+  let expandedLen = 0;
+  let cursor = 0;
+  tokenRe.lastIndex = 0;
+  for (let m = tokenRe.exec(text); m !== null; m = tokenRe.exec(text)) {
+    expandedLen += m.index - cursor + (resolved[Number(m[1])]?.length ?? m[0].length);
+    checkOutputBudget(expandedLen, maxOutputChars);
+    cursor = m.index + m[0].length;
+  }
+  expandedLen += text.length - cursor;
+  checkOutputBudget(expandedLen, maxOutputChars);
+  return text.replace(tokenRe, (whole, id: string) => resolved[Number(id)] ?? whole);
+}
+
+function convertChatMode(
+  md: string,
+  options: {
+    rowLabel: (index: number) => string;
+    columnLabel: (index: number) => string;
+    tableStyle: MarkdownWhatsappTableStyle;
+    horizontalRule: string;
+    cardPrefix: string;
+    emptyCell: string;
+    maxOutputChars: number;
+  },
+): string {
+  const normalized = md.replace(/\r\n?/g, '\n');
+  // Pick an unused sentinel namespace in one linear scan so user text like
+  // "\x00WA0\x00" is never stripped or corrupted.
+  let maxX = -1;
+  for (
+    let pos = normalized.indexOf('\x00WA');
+    pos !== -1;
+    pos = normalized.indexOf('\x00WA', pos + 3)
+  ) {
+    let x = 0;
+    while (normalized.charCodeAt(pos + 3 + x) === 88) x++;
+    if (x > maxX) maxX = x;
+  }
+  const prefix = maxX < 0 ? '\x00WA' : `\x00WA${'X'.repeat(maxX + 1)}`;
+  const saved: string[] = [];
+  const store = (value: string): string => `${prefix}${saved.push(value) - 1}\x00`;
+
+  let text = shieldCodeChat(normalized, store);
+  text = shieldLinksChat(text, store);
+  text = text.replace(
+    /(?:https?:\/\/|www\.)[^\s<>\x00]+/gi,
+    (url, offset: number, source: string) => {
+      for (const marker of URL_END_MARKERS) {
+        if (
+          offset >= marker.length &&
+          source.startsWith(marker, offset - marker.length) &&
+          url.endsWith(marker)
+        ) {
+          return store(url.slice(0, -marker.length)) + marker;
+        }
+      }
+      return store(url);
+    },
+  );
+  text = text.replace(/\\([\\`*{}[\]()#+.!_>~|-])/g, (_m, literal: string) => store(literal));
+  text = text
+    .replace(/\*\*\*([^*\n]+)\*\*\*/g, '*_$1_*')
+    .replace(/(?<![\p{L}\p{N}_])___([^_\n]+)___(?![\p{L}\p{N}_])/gu, '*_$1_*')
+    .replace(/\*\*([^*\n]+)\*\*/g, '*$1*')
+    .replace(/(?<![\p{L}\p{N}_])__([^_\n]+)__(?![\p{L}\p{N}_])/gu, '_$1_')
+    .replace(/~~([^~\n]+)~~/g, '~$1~');
+
+  text =
+    options.tableStyle === 'cards'
+      ? convertCardTables(text, {
+          rowLabel: options.rowLabel,
+          columnLabel: options.columnLabel,
+          cardPrefix: options.cardPrefix,
+          emptyCell: options.emptyCell,
+          boldDelim: '*',
+          maxOutputChars: options.maxOutputChars,
+        })
+      : convertTables(text, options.rowLabel, options.maxOutputChars, '*');
+
+  const lines = text.split('\n');
+  const output: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i]!;
+    const heading = headingText(line);
+    if (heading) {
+      line = wrapBoldChat(heading, '*');
+    } else if (
+      line.trim() &&
+      !line.includes(prefix) &&
+      /^ {0,3}(?:={3,}|-{3,})[ \t]*$/.test(lines[i + 1] ?? '')
+    ) {
+      line = wrapBoldChat(line, '*');
+      i++;
+    } else if (isChatHorizontalRule(line)) {
+      line = options.horizontalRule;
+    } else {
+      line = line
+        .replace(
+          /^(\s*)[-+*][ \t]+\[([ xX])\][ \t]+/,
+          (_m, indent: string, check: string) => `${indent}${check === ' ' ? '☐' : '☑'} `,
+        )
+        .replace(/^(\s*)[-+*][ \t]+/, '$1• ')
+        .replace(/^(\s*)(\d+)\)[ \t]+/, '$1$2. ')
+        .replace(/^ {0,3}(?:>[ \t]*)+/, '> ');
+    }
+    output.push(trimBlanksEnd(line));
+  }
+
+  return restoreShielded(output.join('\n'), prefix, saved, options.maxOutputChars);
+}
+
+const isBlank = (char: string | undefined): boolean => char === ' ' || char === '\t';
+
+// A loop instead of /[ \t]+$/, which backtracks quadratically on long blank runs.
+function trimBlanksEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && isBlank(line[end - 1])) end--;
+  return line.slice(0, end);
+}
+
+// The text of an ATX heading without its optional closing `#` run, or ''.
+function headingText(line: string): string {
+  const open = /^ {0,3}#{1,6}[ \t]/.exec(line);
+  if (!open) return '';
+  let start = open[0].length;
+  while (isBlank(line[start])) start++;
+  const body = trimBlanksEnd(line.slice(start));
+  let cut = body.length;
+  while (body[cut - 1] === '#') cut--;
+  return cut < body.length && isBlank(body[cut - 1]) ? trimBlanksEnd(body.slice(0, cut)) : body;
 }
 
 function collapsedNewlineLength(s: string, from: number, to: number): number {
@@ -871,6 +1373,41 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
   if (typeof rowLabel !== 'function') {
     throw new ToolkitError('INVALID_INPUT', `rowLabel must be a function, got ${typeof rowLabel}.`);
   }
+  const columnLabel = options?.columnLabel === undefined ? defaultRowLabel : options.columnLabel;
+  if (typeof columnLabel !== 'function') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `columnLabel must be a function, got ${typeof columnLabel}.`,
+    );
+  }
+  const mode: MarkdownWhatsappMode = options?.mode === undefined ? 'default' : options.mode;
+  if (mode !== 'default' && mode !== 'chat') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `mode must be "default" or "chat", got ${formatInvalidValue(mode)}.`,
+    );
+  }
+  const tableStyle: MarkdownWhatsappTableStyle =
+    options?.tableStyle === undefined ? (mode === 'chat' ? 'cards' : 'blocks') : options.tableStyle;
+  if (tableStyle !== 'blocks' && tableStyle !== 'cards') {
+    throw new ToolkitError(
+      'INVALID_INPUT',
+      `tableStyle must be "blocks" or "cards", got ${formatInvalidValue(tableStyle)}.`,
+    );
+  }
+  const horizontalRule =
+    options?.horizontalRule === undefined ? '──────────' : options.horizontalRule;
+  if (typeof horizontalRule !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', 'horizontalRule must be a string.');
+  }
+  const cardPrefix = options?.cardPrefix === undefined ? '📋 ' : options.cardPrefix;
+  if (typeof cardPrefix !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', 'cardPrefix must be a string.');
+  }
+  const emptyCell = options?.emptyCell === undefined ? '—' : options.emptyCell;
+  if (typeof emptyCell !== 'string') {
+    throw new ToolkitError('INVALID_INPUT', 'emptyCell must be a string.');
+  }
   if (options?.maxOutputChars !== undefined) {
     validatePositive('maxOutputChars', options.maxOutputChars);
   }
@@ -883,6 +1420,18 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
 
   if (!md) return '';
   enforceCharLimit(md, limits.maxInputChars);
+
+  if (mode === 'chat') {
+    return convertChatMode(md, {
+      rowLabel,
+      columnLabel,
+      tableStyle,
+      horizontalRule,
+      cardPrefix,
+      emptyCell,
+      maxOutputChars: outputBudget,
+    });
+  }
 
   // 0. Strip sentinel-range control characters from the input so a pasted
   // U+0001–U+0005 cannot flip the parity of the placeholders below.
@@ -920,10 +1469,21 @@ export function markdownToWhatsapp(md: string, options?: MarkdownToWhatsappOptio
   s = stripReferenceDefinitions(s);
   s = convertReferenceLinks(s);
 
-  // 5. Tables: one labelled block per data row. Runs here — after links and
-  // images, before the inline emphasis rules — so a cell's own Markdown is
-  // still converted normally once it has been moved into its block.
-  s = convertTables(s, rowLabel, outputBudget);
+  // 5. Tables: one labelled block per data row (or card layout when opted in).
+  // Runs here — after links and images, before the inline emphasis rules — so
+  // a cell's own Markdown is still converted normally once it has been moved
+  // into its block.
+  s =
+    tableStyle === 'cards'
+      ? convertCardTables(s, {
+          rowLabel,
+          columnLabel,
+          cardPrefix,
+          emptyCell,
+          boldDelim: BOLD,
+          maxOutputChars: outputBudget,
+        })
+      : convertTables(s, rowLabel, outputBudget);
 
   // 6. Strip horizontal rules
   s = stripHorizontalRules(s);
