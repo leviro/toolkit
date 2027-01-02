@@ -338,3 +338,268 @@ export function assertOfficeArchive(
 export const DOCX_REQUIRED_ENTRIES = ['[Content_Types].xml', 'word/document.xml'];
 /** Parts every XLSX has. */
 export const XLSX_REQUIRED_ENTRIES = ['[Content_Types].xml', 'xl/workbook.xml'];
+
+// ---------------------------------------------------------------------------
+// Store-only ZIP writer (method 0, browser-safe, zero dependencies)
+// ---------------------------------------------------------------------------
+
+const UTF8_FLAG = 0x0800;
+const ZIP_VERSION = 20;
+const MAX_UINT16 = 0xffff;
+const MAX_UINT32 = 0xffffffff;
+const MAX_NAME_CODEPOINTS = 180;
+
+const utf8Encoder = new TextEncoder();
+
+let crcTable: Uint32Array | null = null;
+
+function getCrcTable(): Uint32Array {
+  if (crcTable) return crcTable;
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  crcTable = table;
+  return table;
+}
+
+function crc32(data: Uint8Array): number {
+  const table = getCrcTable();
+  let c = 0xffffffff;
+  for (let i = 0; i < data.length; i++) {
+    c = table[(c ^ data[i]!) & 0xff]! ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export interface StoreZipEntry {
+  /** Entry filename; directory segments, control chars, and leading dots are stripped. */
+  name: string;
+  /** Raw entry bytes (or UTF-8 string). */
+  data: Uint8Array | ArrayBuffer | ArrayBufferView | string;
+}
+
+export interface CreateStoreZipOptions {
+  /** Timestamp written into local and central headers (DOS format). Defaults to `new Date()`. */
+  now?: Date;
+  /** Fallback name when an entry's name sanitizes to empty. Defaults to `'file'`. */
+  fallbackName?: string;
+}
+
+function dosDateTime(when: Date): { dosTime: number; dosDate: number } {
+  const year = Math.min(2107, Math.max(1980, when.getFullYear()));
+  const dosTime =
+    (when.getHours() << 11) | (when.getMinutes() << 5) | Math.floor(when.getSeconds() / 2);
+  const dosDate = ((year - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
+  return { dosTime, dosDate };
+}
+
+function sanitizeZipLeaf(raw: string): string {
+  const normalized = raw.replace(/\\/g, '/');
+  const slash = normalized.lastIndexOf('/');
+  const leaf = slash === -1 ? normalized : normalized.slice(slash + 1);
+  const cleaned = leaf.replace(/\p{Cc}/gu, '');
+  let start = 0;
+  while (start < cleaned.length && cleaned[start] === '.') start++;
+  return start === 0 ? cleaned : cleaned.slice(start);
+}
+
+function uniqueZipName(name: string, used: Set<string>, fallback: string): string {
+  let base = sanitizeZipLeaf(name || fallback);
+  if (!base) base = fallback;
+  const chars = [...base];
+  if (chars.length > MAX_NAME_CODEPOINTS) {
+    base = chars.slice(0, MAX_NAME_CODEPOINTS).join('');
+  }
+  if (!used.has(base)) {
+    used.add(base);
+    return base;
+  }
+  const dot = base.lastIndexOf('.');
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const ext = dot > 0 ? base.slice(dot) : '';
+  let n = 2;
+  while (used.has(`${stem}-${n}${ext}`)) n += 1;
+  const next = `${stem}-${n}${ext}`;
+  used.add(next);
+  return next;
+}
+
+function entryDataToBytes(data: StoreZipEntry['data'], index: number): Uint8Array {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (typeof data === 'string') return utf8Encoder.encode(data);
+  throw new ToolkitError(
+    'INVALID_INPUT',
+    `Entry at index ${index} has unsupported data; expected Uint8Array, ArrayBuffer, ArrayBufferView, or string.`,
+    { details: { index, type: typeof data } },
+  );
+}
+
+/**
+ * Create a store-only ZIP archive (compression method 0, UTF-8 names).
+ *
+ * Useful for bundling already-compressed payloads (WebP, PNG, JPEG, PDF)
+ * without paying deflate CPU cost or pulling a compression library. Entry
+ * names are reduced to safe leaf names and deduplicated (`cat-2.webp`).
+ */
+export function createStoreZip(
+  entries: readonly StoreZipEntry[],
+  options?: CreateStoreZipOptions,
+): Uint8Array {
+  if (!Array.isArray(entries)) {
+    throw new ToolkitError('INVALID_INPUT', 'entries must be an array.', {
+      details: { type: typeof entries },
+    });
+  }
+  if (
+    options !== undefined &&
+    (options === null || typeof options !== 'object' || Array.isArray(options))
+  ) {
+    throw new ToolkitError('INVALID_INPUT', 'options must be an object.', {
+      details: { type: typeof options },
+    });
+  }
+  if (entries.length > MAX_UINT16) {
+    throw new ToolkitError(
+      'LIMIT_EXCEEDED',
+      `Store ZIP supports at most ${MAX_UINT16} entries, got ${entries.length}.`,
+      { details: { entries: entries.length, maxEntries: MAX_UINT16 } },
+    );
+  }
+
+  let when = new Date();
+  if (options?.now !== undefined) {
+    if (!(options.now instanceof Date) || Number.isNaN(options.now.getTime())) {
+      throw new ToolkitError('INVALID_INPUT', 'options.now must be a valid Date.');
+    }
+    when = options.now;
+  }
+
+  let fallback = 'file';
+  if (options?.fallbackName !== undefined) {
+    if (typeof options.fallbackName !== 'string') {
+      throw new ToolkitError('INVALID_INPUT', 'options.fallbackName must be a string.', {
+        details: { type: typeof options.fallbackName },
+      });
+    }
+    fallback = sanitizeZipLeaf(options.fallbackName) || 'file';
+  }
+
+  const { dosTime, dosDate } = dosDateTime(when);
+  const parts: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  const used = new Set<string>();
+  let offset = 0;
+  let centralDirSize = 0;
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry || typeof entry !== 'object') {
+      throw new ToolkitError('INVALID_INPUT', `Entry at index ${i} must be an object.`, {
+        details: { index: i },
+      });
+    }
+    if (entry.name !== undefined && typeof entry.name !== 'string') {
+      throw new ToolkitError('INVALID_INPUT', `Entry name at index ${i} must be a string.`, {
+        details: { index: i, type: typeof entry.name },
+      });
+    }
+
+    const name = utf8Encoder.encode(uniqueZipName(entry.name ?? '', used, fallback));
+    const data = entryDataToBytes(entry.data, i);
+    if (name.length > MAX_UINT16) {
+      throw new ToolkitError('LIMIT_EXCEEDED', `Entry name at index ${i} exceeds 65535 bytes.`, {
+        details: { index: i, nameBytes: name.length },
+      });
+    }
+    if (data.byteLength > MAX_UINT32) {
+      throw new ToolkitError('LIMIT_EXCEEDED', `Entry at index ${i} exceeds 4 GiB ZIP32 limit.`, {
+        details: { index: i, bytes: data.byteLength },
+      });
+    }
+    if (offset > MAX_UINT32) {
+      throw new ToolkitError('LIMIT_EXCEEDED', 'Archive exceeds 4 GiB ZIP32 offset limit.', {
+        details: { offset },
+      });
+    }
+
+    const crc = crc32(data);
+
+    const local = new Uint8Array(30 + name.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, LOCAL_SIGNATURE, true);
+    lv.setUint16(4, ZIP_VERSION, true);
+    lv.setUint16(6, UTF8_FLAG, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, dosTime, true);
+    lv.setUint16(12, dosDate, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.byteLength, true);
+    lv.setUint32(22, data.byteLength, true);
+    lv.setUint16(26, name.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(name, 30);
+    parts.push(local, data);
+
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, CENTRAL_SIGNATURE, true);
+    cv.setUint16(4, ZIP_VERSION, true);
+    cv.setUint16(6, ZIP_VERSION, true);
+    cv.setUint16(8, UTF8_FLAG, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.byteLength, true);
+    cv.setUint32(24, data.byteLength, true);
+    cv.setUint16(28, name.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    central.set(name, 46);
+    centrals.push(central);
+
+    offset += local.byteLength + data.byteLength;
+    centralDirSize += central.byteLength;
+  }
+
+  if (offset > MAX_UINT32 || centralDirSize > MAX_UINT32) {
+    throw new ToolkitError('LIMIT_EXCEEDED', 'Archive exceeds 4 GiB ZIP32 limit.', {
+      details: { offset, centralDirSize },
+    });
+  }
+
+  const eocd = new Uint8Array(EOCD_MIN_SIZE);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, EOCD_SIGNATURE, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralDirSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const out = new Uint8Array(offset + centralDirSize + EOCD_MIN_SIZE);
+  let cursor = 0;
+  for (const chunk of parts) {
+    out.set(chunk, cursor);
+    cursor += chunk.byteLength;
+  }
+  for (const chunk of centrals) {
+    out.set(chunk, cursor);
+    cursor += chunk.byteLength;
+  }
+  out.set(eocd, cursor);
+  return out;
+}

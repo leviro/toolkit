@@ -15,6 +15,14 @@ export {
   type TdeeResult,
 } from './calculators/body.js';
 export {
+  DEFAULT_MAX_EXPRESSION_DEPTH,
+  DEFAULT_MAX_EXPRESSION_LENGTH,
+  type EvaluateExpressionOptions,
+  type ExpressionErrorReason,
+  type ExpressionResult,
+  evaluateExpression,
+} from './calculators/expression.js';
+export {
   type CourseGrade,
   calculateGpa,
   type GpaOptions,

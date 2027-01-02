@@ -86,6 +86,17 @@ describe('decodeUnicodeEscapes', () => {
       expect.objectContaining({ code: 'INVALID_INPUT' }),
     );
   });
+
+  it('decodes JS/JSON escapes when jsEscapes: true is enabled', () => {
+    expect(
+      decodeUnicodeEscapes('\\u0627\\u0644\\x20\\n\\t\\r\\/\\"\\\'\\\\', { jsEscapes: true }),
+    ).toBe('ال \n\t/"\'\\');
+    expect(decodeUnicodeEscapes('\\ud83d\\ude00\\/', { jsEscapes: true })).toBe('😀/');
+    expect(decodeUnicodeEscapes('plain text', { jsEscapes: true })).toBe('plain text');
+    expect(() => decodeUnicodeEscapes('a', { jsEscapes: 'yes' as never })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
 });
 
 describe('countUnicodeEscapes / hasUnicodeEscapes', () => {

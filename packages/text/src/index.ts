@@ -12,6 +12,15 @@ export type { CaseMode, ConvertCaseOptions } from './convert-case.js';
 export { CASE_MODES, convertCase } from './convert-case.js';
 export type { CssOptions } from './css.js';
 export { beautifyCss, minifyCss } from './css.js';
+export type { DecodeBufferOptions } from './decode.js';
+export {
+  decodeBuffer,
+  decodeHtmlEntities,
+  decodeText,
+  detectCharset,
+  repairMojibake,
+  stripHtml,
+} from './decode.js';
 export type { DiffLinesOptions, DiffRow, DiffRowType } from './diff.js';
 export { diffLines } from './diff.js';
 export type { FancyStyle, FancyTextOptions } from './fancy.js';
@@ -47,4 +56,5 @@ export type { SqlOptions } from './sql.js';
 export { formatSql, minifySql } from './sql.js';
 export type { CountTextStatsOptions, TextStats } from './stats.js';
 export { countTextStats, DEFAULT_READING_WPM } from './stats.js';
+export type { DecodeUnicodeEscapesOptions } from './unicode.js';
 export { countUnicodeEscapes, decodeUnicodeEscapes, hasUnicodeEscapes } from './unicode.js';
