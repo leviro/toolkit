@@ -214,10 +214,11 @@ Assembles N images (one page each) into a PDF via `pdf-lib`. Options:
   (`page − 2 × margin`) using its displayed dimensions, aspect preserved,
   `'contain'` scaling up or down, `'scale-down'` never above 1 pt/px.
 - **Default path** runs pure JS for compliant JPEG/PNG within budget,
-  including JPEGs with EXIF orientation `2..8` (all 8 orientations, including
-  mirrored): metadata is stripped losslessly and orientation is applied via
-  the PDF page transformation matrix with no decoding, no re-encoding, and no
-  raster engine. CMYK, ICC/Adobe color-transform, oversized, or non-JPEG/PNG
+  including JPEGs with EXIF orientation `2..8`: metadata is stripped
+  losslessly, with no decoding, no re-encoding, and no raster engine.
+- **Turning:** `autoOrient: true` follows the EXIF orientation (off by
+  default, so stored pixels are placed as they are). `rotate` turns every
+  image clockwise by a multiple of 90. Both are PDF page transforms. CMYK, ICC/Adobe color-transform, oversized, or non-JPEG/PNG
   inputs still require `engine` or the optional `sharp` peer.
 - **Custom decoder:** `decodeImage(input, { index, signal, budget, limits })`
   returns `Uint8Array | { bytes, format? }`. Its result must be JPEG or PNG

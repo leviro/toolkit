@@ -87,6 +87,14 @@ export interface ImagesToPdfOptions {
   imageFit?: PdfImageFit;
   /** Page margin in points (`0..200`, default `0`). */
   margin?: number;
+  /**
+   * Turn a JPEG the way its EXIF orientation says (default `false`: the stored
+   * pixels are placed as they are). A JPEG that needs the raster engine is
+   * oriented by that engine.
+   */
+  autoOrient?: boolean;
+  /** Turn every image clockwise by a multiple of 90 degrees (default `0`). */
+  rotate?: number;
   /** Per-image pixel budget (`width`, `height`, `maxPixels`). */
   budget?: RasterBudget;
   /**
@@ -172,6 +180,17 @@ function orientationMatrix(
   }
 }
 
+/** The EXIF orientation that results from turning each one 90 degrees clockwise. */
+const TURN_CLOCKWISE: Record<number, number> = { 1: 6, 6: 3, 3: 8, 8: 1, 2: 7, 7: 4, 4: 5, 5: 2 };
+
+function turnOrientation(orientation: number, degrees: number): number {
+  let result = TURN_CLOCKWISE[orientation] === undefined ? 1 : orientation;
+  for (let turns = (((degrees / 90) % 4) + 4) % 4; turns > 0; turns--) {
+    result = TURN_CLOCKWISE[result] ?? 1;
+  }
+  return result;
+}
+
 function drawOrientedImage(
   page: PDFPage,
   embedded: PDFImage,
@@ -214,6 +233,13 @@ export async function imagesToPdf(
   enforcePages(inputs.length, limits.maxPages, 'Images PDF');
   const { pageSize, imageFit, margin } = validatePageLayout(options);
 
+  const { autoOrient = false, rotate = 0 } = options;
+  if (typeof autoOrient !== 'boolean') {
+    throw new ToolkitError('INVALID_INPUT', 'options.autoOrient must be a boolean.');
+  }
+  if (!Number.isSafeInteger(rotate) || rotate % 90 !== 0) {
+    throw new ToolkitError('INVALID_INPUT', 'options.rotate must be a multiple of 90.');
+  }
   if (options.decodeImage !== undefined && typeof options.decodeImage !== 'function') {
     throw new ToolkitError('INVALID_INPUT', 'options.decodeImage must be a function.');
   }
@@ -366,6 +392,8 @@ export async function imagesToPdf(
         );
       }
       throwIfAbortedWithContext(ctx.signal);
+
+      orientation = turnOrientation(autoOrient ? orientation : 1, rotate);
 
       const swapsAxes = orientation >= 5 && orientation <= 8;
       const displayWidth = swapsAxes ? embedded.height : embedded.width;

@@ -379,7 +379,7 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
         com: 'strip-me-comment',
         scan: scanMarker,
       });
-      const out = await imagesToPdf([jpeg], { margin, engine: unexpectedEngine });
+      const out = await imagesToPdf([jpeg], { margin, autoOrient: true, engine: unexpectedEngine });
       expect(await pdfPageSizes(out), `orientation ${c.orientation} page size`).toEqual([
         c.pageSize,
       ]);
@@ -401,7 +401,7 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
 
     // Grayscale and JFIF-less oriented phone JPEGs also pass through without an engine.
     const noJfif = buildJpeg({ width: 12, height: 8, orientation: 6, jfif: false, components: 1 });
-    const noJfifPdf = await imagesToPdf([noJfif]);
+    const noJfifPdf = await imagesToPdf([noJfif], { autoOrient: true });
     expect(await pdfPageSizes(noJfifPdf)).toEqual([[8, 12]]);
     expect(await readPageImageMatrix(noJfifPdf)).toEqual([0, -12, 8, 0, 0, 12]);
   });
@@ -415,6 +415,7 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
     const containPdf = await imagesToPdf([smallPortrait], {
       pageSize: 'a4',
       imageFit: 'contain',
+      autoOrient: true,
     });
     const containM = await readPageImageMatrix(containPdf);
     const expectedScale = a4H / 20;
@@ -432,6 +433,7 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
     const smallDownPdf = await imagesToPdf([smallPortrait], {
       pageSize: 'a4',
       imageFit: 'scale-down',
+      autoOrient: true,
     });
     const smallDownM = await readPageImageMatrix(smallDownPdf);
     expect(smallDownM[0]).toBeCloseTo(0, 6);
@@ -456,6 +458,7 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
       pageSize: 'a4-landscape',
       imageFit: 'scale-down',
       margin,
+      autoOrient: true,
     });
     const landM = await readPageImageMatrix(landPdf);
     // Orientation 8 CTM: [0, h, -w, 0, x + w, y]
@@ -521,6 +524,31 @@ describe('imagesToPdf — pure JPEG/PNG assembly', () => {
     expect(tiffRequests[0]?.width).toBeUndefined();
     expect(await pdfPageSizes(tiffOut)).toEqual([[4, 3]]);
   });
+
+  it('keeps stored pixels unless asked, and turns clockwise on request', async () => {
+    const rotatedExif = buildJpeg({ width: 20, height: 10, orientation: 6 });
+    const plain = await imagesToPdf([rotatedExif]);
+    expect(await pdfPageSizes(plain)).toEqual([[20, 10]]);
+    expect(await readPageImageMatrix(plain)).toEqual([20, 0, 0, 10, 0, 0]);
+
+    const upright = buildJpeg({ width: 20, height: 10 });
+    const quarter = await imagesToPdf([upright], { rotate: 90 });
+    const exifSix = await imagesToPdf([rotatedExif], { autoOrient: true });
+    expect(await readPageImageMatrix(quarter)).toEqual(await readPageImageMatrix(exifSix));
+    expect(await pdfPageSizes(quarter)).toEqual([[10, 20]]);
+    expect(await readPageImageMatrix(await imagesToPdf([upright], { rotate: -270 }))).toEqual(
+      await readPageImageMatrix(quarter),
+    );
+    // A quarter turn on top of a quarter turn is a half turn.
+    expect(
+      await readPageImageMatrix(await imagesToPdf([rotatedExif], { autoOrient: true, rotate: 90 })),
+    ).toEqual(await readPageImageMatrix(await imagesToPdf([upright], { rotate: 180 })));
+
+    expect(await codeOf(() => imagesToPdf([upright], { rotate: 45 }))).toBe('INVALID_INPUT');
+    expect(await codeOf(() => imagesToPdf([upright], { autoOrient: 1 as never }))).toBe(
+      'INVALID_INPUT',
+    );
+  });
 });
 
 describe('imagesToPdf — injected decodeImage hook', () => {
@@ -563,6 +591,7 @@ describe('imagesToPdf — injected decodeImage hook', () => {
     const oriented = buildJpeg({ width: 20, height: 10, orientation: 6 });
     const out = await imagesToPdf([oriented], {
       decodeImage: async (input) => input,
+      autoOrient: true,
     });
     expect(await pdfPageSizes(out)).toEqual([[10, 20]]);
     expect(await readPageImageMatrix(out)).toEqual([0, -20, 10, 0, 0, 20]);
