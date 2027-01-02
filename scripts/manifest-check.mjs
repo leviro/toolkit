@@ -209,6 +209,7 @@ export const OPERATION_EXPORTS = {
   'utils.calculators.savings': { entry: './calculators', symbols: ['calculateSavings'] },
   'utils.calculators.gpa': { entry: './calculators', symbols: ['calculateGpa'] },
   'utils.calculators.zakat': { entry: './calculators', symbols: ['calculateZakat'] },
+  'utils.calculators.expression': { entry: './calculators', symbols: ['evaluateExpression'] },
   'utils.color.convert': {
     entry: './color',
     symbols: ['hexToRgb', 'rgbToHex', 'rgbToHsl', 'hslToRgb', 'hexToRgbString', 'rgbStringToHex'],

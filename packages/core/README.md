@@ -49,13 +49,14 @@ sniffFormat(bytes); // { category: 'pdf', mime: 'application/pdf', ext: '.pdf' }
 // Categories: pdf, png, jpeg, gif, zip, gzip, webp
 ```
 
-### Archive guards (ZIP-bomb defense)
+### Archive guards & store-only ZIP writer
 
 ```ts
 import {
   inspectZip, // read central directory; null if not a ZIP
   assertSafeArchive, // bomb/ratio/entry/zip-slip/ZIP64 rejection
   assertOfficeArchive, // + required DOCX/XLSX parts (rejects polyglots)
+  createStoreZip, // store-only (method 0) ZIP writer, UTF-8 names, pure TS CRC-32
   OFFICE_ARCHIVE_LIMITS, // { maxEntries: 2000, maxTotalBytes: 400MB, maxEntryBytes: 200MB, maxRatio: 200 }
   DOCX_REQUIRED_ENTRIES,
   XLSX_REQUIRED_ENTRIES,
@@ -65,6 +66,16 @@ import {
 // without costing anything. Throws ToolkitError('ARCHIVE_BOMB' | ...).
 assertSafeArchive(xlsxBytes, 'XLSX');
 assertOfficeArchive(docxBytes, 'DOCX', DOCX_REQUIRED_ENTRIES);
+
+// Bundle already-compressed payloads (WebP, PNG, JPEG) without deflate overhead.
+// Strips paths/control chars/leading dots and deduplicates collisions (`cat-2.webp`).
+const archive = createStoreZip(
+  [
+    { name: 'cat.webp', data: webpBytes },
+    { name: '../ملصق.webp', data: arabicBytes },
+  ],
+  { now: new Date(), fallbackName: 'file' },
+);
 ```
 
 ### Cancellation, timeouts, progress

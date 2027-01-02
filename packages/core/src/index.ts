@@ -9,10 +9,17 @@ export type { SanitizeFilenameOptions } from './filename.js';
 export { sanitizeFilename, sourceStem } from './filename.js';
 export type { FormatDetection } from './sniff.js';
 export { sniffFormat } from './sniff.js';
-export type { ArchiveLimits, ZipEntry, ZipInspection } from './zip.js';
+export type {
+  ArchiveLimits,
+  CreateStoreZipOptions,
+  StoreZipEntry,
+  ZipEntry,
+  ZipInspection,
+} from './zip.js';
 export {
   assertOfficeArchive,
   assertSafeArchive,
+  createStoreZip,
   DOCX_REQUIRED_ENTRIES,
   inspectZip,
   OFFICE_ARCHIVE_LIMITS,

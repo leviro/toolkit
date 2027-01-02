@@ -243,6 +243,13 @@ export const UTILS_TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
       silverPricePerGram: { type: 'number', exclusiveMinimum: 0 },
     }),
   }),
+  descriptor('utils.calculators.expression', {
+    defaultLimits: { maxLength: 300, maxDepth: 256 },
+    inputSchema: objSchema({
+      maxLength: { type: 'integer', minimum: 1, default: 300 },
+      maxDepth: { type: 'integer', minimum: 1, default: 256 },
+    }),
+  }),
   // /color
   descriptor('utils.color.convert', {
     inputSchema: objSchema(),

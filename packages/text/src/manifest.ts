@@ -115,9 +115,31 @@ export const textDescriptors: ToolDescriptor<typeof DEFAULT_LIMITS>[] = [
       readingWpm: { type: 'number', minimum: 1, default: 200 },
     }),
   }),
-  descriptor('text.decodeUnicodeEscapes', { inputSchema: legacyInputSchema() }),
+  descriptor('text.decodeUnicodeEscapes', {
+    inputSchema: legacyInputSchema({
+      jsEscapes: {
+        type: 'boolean',
+        default: false,
+        description: 'Also decode JS/JSON escapes (\\xXX, \\n, \\t, \\r, \\/, \\", \\\', \\\\)',
+      },
+    }),
+  }),
   descriptor('text.countUnicodeEscapes', { inputSchema: legacyInputSchema() }),
   descriptor('text.hasUnicodeEscapes', { inputSchema: legacyInputSchema() }),
+  descriptor('text.decodeHtmlEntities', { inputSchema: legacyInputSchema() }),
+  descriptor('text.repairMojibake', { inputSchema: legacyInputSchema() }),
+  descriptor('text.decodeText', { inputSchema: legacyInputSchema() }),
+  descriptor('text.detectCharset', { inputSchema: legacyInputSchema() }),
+  descriptor('text.decodeBuffer', {
+    inputSchema: {
+      type: 'object',
+      properties: {
+        maxBytes: { type: 'integer', minimum: 1 },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
+  descriptor('text.stripHtml', { inputSchema: legacyInputSchema() }),
   // --- 0.2.0 operations (root entry) ---
   descriptor('text.convertCase', {
     inputSchema: {

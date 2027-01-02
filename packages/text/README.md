@@ -247,14 +247,59 @@ import { decodeUnicodeEscapes } from '@leviro/toolkit-text';
 
 decodeUnicodeEscapes('"name": "\\u0627\\u0633\\u0627\\u0645\\u0629"');
 // => '"name": "اسامة"'
+
+decodeUnicodeEscapes('a\\nb\\x21\\/', { jsEscapes: true });
+// => 'a\nb!/'
 ```
 
 Replaces `\uXXXX` escape sequences — how JSON and API payloads ship text they
 cannot carry as raw non-ASCII — with the characters they denote. Arabic is the
-primary use case; the function is script-agnostic. Only the four-hex-digit
-form is decoded (`\u{627}`, `\x41`, and malformed escapes are left as
-written); adjacent surrogate escapes combine into astral characters
-(`\ud83d\ude00` → 😀). Companions: `countUnicodeEscapes`, `hasUnicodeEscapes`.
+primary use case; the function is script-agnostic. By default only the
+four-hex-digit form is decoded (`\u{627}`, `\x41`, and malformed escapes are
+left as written); adjacent surrogate escapes combine into astral characters
+(`\ud83d\ude00` → 😀). Pass `{ jsEscapes: true }` to also decode JS/JSON
+escapes (`\xXX`, `\n`, `\t`, `\r` removed, `\/`, `\"`, `\'`, `\\`).
+Companions: `countUnicodeEscapes`, `hasUnicodeEscapes`.
+
+### Web / HTML text decoding
+
+```ts
+import {
+  decodeHtmlEntities,
+  repairMojibake,
+  decodeText,
+  detectCharset,
+  decodeBuffer,
+  stripHtml,
+} from '@leviro/toolkit-text';
+
+decodeHtmlEntities('&#1575;&#1604; &quot;hi&quot; &amp; &#x627;'); // 'ال "hi" & ا'
+repairMojibake('...'); // recovers UTF-8 bytes mis-decoded as Latin-1 (Arabic-aware score)
+decodeText('  \\u0645\\u0631\\u062d\\u0628\\u0627&nbsp;a\\/b  '); // 'مرحبا a/b'
+detectCharset('text/html; charset=windows-1256'); // 'windows-1256'
+decodeBuffer(bytes, 'text/html'); // sniffs header / first-2 KB <meta charset>, falls back to UTF-8
+stripHtml('<p>Hi</p><script>x()</script><p>there</p>'); // 'Hi\n there'
+```
+
+- **`decodeHtmlEntities(text, options?)`**: decodes hex (`&#x...;`), decimal
+  (`&#...;`), and 25 common named HTML entities (`&amp;`, `&nbsp;`, `&mdash;`,
+  `&laquo;`, …). Out-of-range numeric code points and unknown names stay literal.
+- **`repairMojibake(text, options?)`**: detects UTF-8-as-Latin-1 mojibake pairs,
+  re-decodes via `TextDecoder` (browser + Node safe), rejects replacement
+  characters, and keeps the repair only when it improves the Arabic/ASCII score.
+- **`decodeText(text, options?)`**: runs `decodeUnicodeEscapes(..., { jsEscapes: true })`
+  → `decodeHtmlEntities` → `repairMojibake` → collapses whitespace, NBSP,
+  zero-width, and bidi marks → trims.
+- **`detectCharset(contentType?, headSample?, options?)`**: extracts charset
+  from HTTP `Content-Type` or HTML `<meta>` tags in linear time; defaults to `'utf-8'`.
+- **`decodeBuffer(input, contentType?, options?)`**: decodes `Uint8Array` /
+  `ArrayBuffer` / `ArrayBufferView` using `detectCharset` on the header and
+  first 2 KB; falls back to UTF-8 on unknown charsets. Enforces `maxBytes`
+  (default `limits.maxInputChars`, 5 MB) before decoding.
+- **`stripHtml(html, options?)`**: single-pass linear HTML-to-plain-text
+  extractor. Drops `<script>`, `<style>`, `<noscript>`, and comments (unclosed
+  hidden blocks hide the rest of the document); maps closing block tags and
+  `<br>` to `\n`; decodes HTML entities and normalizes whitespace/newlines.
 
 ## Errors
 
