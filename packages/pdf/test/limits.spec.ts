@@ -8,7 +8,7 @@ import { inspectPdf } from '../src/inspect.js';
 import { DEFAULT_PDF_LIMITS, resolveLimits } from '../src/limits.js';
 import { mergePdf } from '../src/merge.js';
 import { organizePdf } from '../src/organize.js';
-import { splitPdf } from '../src/split.js';
+import { splitPdf, splitPdfMany } from '../src/split.js';
 import { makeOrderDoc } from './helpers.js';
 
 const LIMIT_KEYS = Object.keys(DEFAULT_PDF_LIMITS) as Array<keyof typeof DEFAULT_PDF_LIMITS>;
@@ -54,6 +54,7 @@ describe('resolveLimits — positive safe integers, uniformly', () => {
           ['mergePdf', mergePdf([doc], { limits })],
           ['splitPdf(ranges)', splitPdf(doc, { ranges: '1', limits })],
           ['splitPdf(chunks)', splitPdf(doc, { chunkPages: 1, limits })],
+          ['splitPdfMany', splitPdfMany(doc, { ranges: ['1'], limits })],
           ['organizePdf', organizePdf(doc, { order: [0] }, { limits })],
           ['inspectPdf', inspectPdf(doc, { limits })],
         ];
@@ -123,6 +124,7 @@ describe('splitPdf — cumulative output budget (maxTotalOutputBytes)', () => {
     const { parsePageRanges } = await import('../src/ranges.js');
     expect(() => parsePageRanges('1', null as never)).toThrow(/options/);
     await expect(splitPdf(doc, null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(splitPdfMany(doc, null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(mergePdf([doc], null as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(organizePdf(doc, { order: [0] }, null as never)).rejects.toMatchObject({
       code: 'INVALID_INPUT',

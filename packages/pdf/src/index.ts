@@ -59,5 +59,5 @@ export {
   planRasterWithinBudget,
   rasterWithinBudget,
 } from './raster.js';
-export type { SplitChunksOptions, SplitRangesOptions } from './split.js';
-export { splitPdf } from './split.js';
+export type { SplitChunksOptions, SplitManyOptions, SplitRangesOptions } from './split.js';
+export { splitPdf, splitPdfMany } from './split.js';
