@@ -1,5 +1,12 @@
 # @leviro/toolkit-documents
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [ad9144b]
+  - @leviro/toolkit-core@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes

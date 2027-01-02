@@ -1,5 +1,16 @@
 # @leviro/toolkit-utils
 
+## 0.3.0
+
+### Minor Changes
+
+- ad9144b: Add `evaluateExpression` safe recursive-descent math evaluator (no `eval()`) supporting Arabic/Persian digits, percentage rules, implicit multiplication, factorial, constants, whitelisted math functions, and structured `ToolkitError` diagnostics.
+
+### Patch Changes
+
+- Updated dependencies [ad9144b]
+  - @leviro/toolkit-core@0.3.0
+
 ## 0.2.2
 
 ### Patch Changes

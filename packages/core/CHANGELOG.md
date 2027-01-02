@@ -1,5 +1,11 @@
 # @leviro/toolkit-core
 
+## 0.3.0
+
+### Minor Changes
+
+- ad9144b: Add browser-safe, zero-dependency `createStoreZip` store-only ZIP writer (method 0, UTF-8 names, pure-TS CRC-32, leaf sanitization and collision deduplication).
+
 ## 0.2.1
 
 ### Patch Changes

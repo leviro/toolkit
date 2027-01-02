@@ -1,5 +1,13 @@
 # @leviro/toolkit-pdf
 
+## 0.3.3
+
+### Patch Changes
+
+- Updated dependencies [ad9144b]
+  - @leviro/toolkit-core@0.3.0
+  - @leviro/toolkit-image@0.2.2
+
 ## 0.3.2
 
 ### Patch Changes
