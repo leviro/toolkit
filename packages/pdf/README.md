@@ -23,6 +23,7 @@ npm install pdfjs-dist   # >=6.2.108 <7
 import {
   mergePdf,
   splitPdf,
+  splitPdfMany,
   organizePdf,
   inspectPdf,
   parsePageRanges,
@@ -37,6 +38,7 @@ import {
 const merged = await mergePdf([pdfA, pdfB]); // input order, all pages
 const part = await splitPdf(pdf, { ranges: '1-3,7' }); // one document
 const parts = await splitPdf(pdf, { chunkPages: 10 }); // Uint8Array[]
+const grouped = await splitPdfMany(pdf, { ranges: ['1-3', '4-6,9'] }); // parse once → Uint8Array[]
 const organized = await organizePdf(pdf, {
   order: [2, 0, 1, 1], // 0-based source pages: reorder, drop, duplicate
   rotations: { 0: 90 }, // extra degrees per SOURCE page
@@ -98,6 +100,25 @@ Two shapes, chosen by options:
   interrupted, so the cumulative check runs after a part's bytes exist;
   the transient memory bound is `maxTotalOutputBytes` + one in-flight part
   (≤ `maxOutputBytes`), not the budget alone.
+
+### `splitPdfMany(input, options)`
+
+Parses the input PDF **once** and returns **`Uint8Array[]`** — one output
+document per range spec in `options.ranges` (non-empty `string[]`). Shares
+`splitPdf`'s range validation (`tolerant?: boolean`, strict by default) and
+guard rails:
+
+- Every range group is validated and expanded **before** copying begins, so
+  a malformed spec (`MALFORMED_INPUT`), empty selection (`INVALID_INPUT`), or
+  page-budget overflow (`LIMIT_EXCEEDED`) fails immediately without partial
+  serialization work.
+- Output page count is capped at `maxPages` both **per group** (even in
+  `tolerant: true` mode) and **cumulatively across all groups**.
+- Output bytes are capped at `maxOutputBytes` **per part** and
+  `maxTotalOutputBytes` **cumulatively** before each part is retained (same
+  atomic-save transient bound as chunked `splitPdf`).
+- Reports one `process` progress event per output part and checks
+  cancellation/timeout before and after each copy and save.
 
 ### `organizePdf(input, plan, options?)`
 
@@ -229,7 +250,7 @@ maxPixels? }` without upscaling, preserving aspect ratio and guaranteeing
 | `maxPages`            | 10,000     | per document and output — checked **before any copying/rendering**                                                             |
 | `maxPixels`           | 40,000,000 | decoded/rendered pixel area (`width × height`), checked before pixel buffers or canvases exist                                 |
 | `maxOutputBytes`      | 200 MB     | after `save()`/encoding, per returned artifact (also per decoded page/image)                                                   |
-| `maxTotalOutputBytes` | 400 MB     | cumulative output for chunked splits and `/browser-render`, checked before retention                                           |
+| `maxTotalOutputBytes` | 400 MB     | cumulative output for chunked splits, `splitPdfMany`, and `/browser-render`, checked before retention                          |
 | `maxTextChars`        | 2,000,000  | `/text-extract` total characters in final `result.text` (including `hasEOL` and `\n\n` page separators), checked incrementally |
 
 Defaults are conservative service-upload-style budgets, enforced with a
@@ -361,8 +382,8 @@ Static metadata only — no engine imports, no pdf-lib, no pdfjs-dist:
 import { manifest, PDF_TOOL_DESCRIPTORS } from '@leviro/toolkit-pdf/manifest';
 ```
 
-Exports `PDF_TOOL_DESCRIPTORS` (also the default export and `manifest`), 12
-`ToolDescriptor` entries: `pdf.merge`, `pdf.split`, `pdf.organize`,
+Exports `PDF_TOOL_DESCRIPTORS` (also the default export and `manifest`), 13
+`ToolDescriptor` entries: `pdf.merge`, `pdf.split`, `pdf.splitMany`, `pdf.organize`,
 `pdf.inspect`, `pdf.parsePageRanges`, `pdf.imagesToPdf`, `pdf.jpegForPdf`,
 `pdf.rasterWithinBudget`, `pdf.inspectImageHeader`,
 `pdf.planRasterWithinBudget`, `pdf.browserRender`, `pdf.textExtract`.

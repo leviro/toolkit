@@ -127,6 +127,7 @@ export const OPERATION_EXPORTS = {
   // @leviro/toolkit-pdf
   'pdf.merge': { entry: '.', symbols: ['mergePdf'] },
   'pdf.split': { entry: '.', symbols: ['splitPdf'] },
+  'pdf.splitMany': { entry: '.', symbols: ['splitPdfMany'] },
   'pdf.organize': { entry: '.', symbols: ['organizePdf'] },
   'pdf.inspect': { entry: '.', symbols: ['inspectPdf'] },
   'pdf.parsePageRanges': { entry: '.', symbols: ['parsePageRanges'] },

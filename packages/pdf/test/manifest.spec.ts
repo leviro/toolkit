@@ -11,6 +11,7 @@ const PACKAGE_JSON = JSON.parse(
 const EXPECTED_IDS = [
   'pdf.merge',
   'pdf.split',
+  'pdf.splitMany',
   'pdf.organize',
   'pdf.inspect',
   'pdf.parsePageRanges',
@@ -51,6 +52,7 @@ describe('pdf manifest', () => {
     for (const id of [
       'pdf.merge',
       'pdf.split',
+      'pdf.splitMany',
       'pdf.organize',
       'pdf.inspect',
       'pdf.parsePageRanges',
@@ -122,6 +124,14 @@ describe('pdf manifest', () => {
     const parseRanges = PDF_TOOL_DESCRIPTORS.find((d) => d.id === 'pdf.parsePageRanges');
     expect(parseRanges?.inputSchema).toMatchObject({
       required: ['spec', 'pageCount'],
+    });
+    const splitMany = PDF_TOOL_DESCRIPTORS.find((d) => d.id === 'pdf.splitMany');
+    expect(splitMany?.inputSchema).toMatchObject({
+      required: ['ranges'],
+      properties: {
+        ranges: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
+        tolerant: { type: 'boolean', default: false },
+      },
     });
   });
 

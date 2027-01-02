@@ -79,6 +79,27 @@ export const PDF_TOOL_DESCRIPTORS: ToolDescriptor[] = [
       oneOf: [{ required: ['ranges'] }, { required: ['chunkPages'] }],
     },
   }),
+  descriptor('pdf.splitMany', {
+    defaultLimits: {
+      maxFileBytes: 62_914_560,
+      maxPages: 10_000,
+      maxOutputBytes: 209_715_200,
+      maxTotalOutputBytes: 419_430_400,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['ranges'],
+      properties: {
+        ranges: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+          minItems: 1,
+        },
+        tolerant: { type: 'boolean', default: false },
+        limits: LIMITS_SCHEMA,
+      },
+    },
+  }),
   descriptor('pdf.organize', {
     defaultLimits: {
       maxFileBytes: 62_914_560,
